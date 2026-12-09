@@ -11,6 +11,7 @@
  * O fornecedor cota sempre a revisão corrente, só enquanto ela está em rascunho e até a data limite;
  * depois disso o link mostra o que foi enviado, só para leitura.
  */
+import { VALIDITY_PAST_MESSAGE, validityInPast } from '../../../shared/domain/quote/proposal-terms'
 import type {
   CreateQuoteInviteInput,
   QuoteInviteCreatedDTO,
@@ -293,6 +294,7 @@ export async function submitQuote(
 ): Promise<QuotePortalDataDTO> {
   const now = ctx.now()
   const { inv, data, cs } = await editableContext(repos, token, session, now)
+  if (validityInPast(input.terms.proposalValidUntil, todayInBrasilia(now))) throw new AppError('QUOTE_INVALID', VALIDITY_PAST_MESSAGE, 422)
   const errors = quoteSubmissionErrors(
     data.items.map((i) => i.id),
     input.prices,

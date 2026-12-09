@@ -132,6 +132,17 @@ describe('link de cotação — fornecedor', () => {
     expect(r.data.error.code).toBe('QUOTE_INVALID')
   })
 
+  it('validade da proposta no passado e prazo que não é número de dias úteis são recusados', async () => {
+    const prices = qc.items.map((i) => ({ itemId: i.id, unitPrice: null, unavailable: true, notes: null }))
+    const terms = { deliveryTerms: '15', paymentTerms: null, readjustmentTerms: null, notes: null, proposalRef: null, proposalValidUntil: future(5) }
+    const past = await portal<{ error: { message: string } }>('PUT', `${token}/proposta`, { prices, terms: { ...terms, proposalValidUntil: future(-2) } }, cookie)
+    expect(past.status).toBe(422)
+    expect(past.data.error.message).toBe('A validade da proposta não pode ser anterior a hoje.')
+    const text = await portal<{ error: { message: string } }>('PUT', `${token}/proposta`, { prices, terms: { ...terms, deliveryTerms: '15 dias' } }, cookie)
+    expect(text.status).toBe(422)
+    expect(text.data.error.message).toMatch(/dias úteis, só números/)
+  })
+
   it('envia preços e "Não possuo": entram no mapa, fornecedor vira "respondeu" com as condições', async () => {
     const [first, ...rest] = qc.items
     const r = await portal<QuotePortalDataDTO>('PUT', `${token}/proposta`, {
@@ -139,7 +150,7 @@ describe('link de cotação — fornecedor', () => {
         { itemId: first!.id, unitPrice: '12.34', unavailable: false, notes: 'Marca X' },
         ...rest.map((i) => ({ itemId: i.id, unitPrice: null, unavailable: true, notes: null })),
       ],
-      terms: { deliveryTerms: '15 dias', paymentTerms: '28 ddl', readjustmentTerms: null, notes: null, proposalRef: 'PROP-77', proposalValidUntil: future(30) },
+      terms: { deliveryTerms: '15', paymentTerms: '28 ddl', readjustmentTerms: null, notes: null, proposalRef: 'PROP-77', proposalValidUntil: future(30) },
     }, cookie)
     expect(r.status).toBe(200)
     expect(r.data.submittedAt).not.toBeNull()
@@ -148,7 +159,7 @@ describe('link de cotação — fornecedor', () => {
     const mine = d.prices.filter((p) => p.competitionSupplierId === supplierCs)
     expect(mine.find((p) => p.itemId === first!.id)).toMatchObject({ unitPrice: '12.34', unavailable: false, notes: 'Marca X' })
     for (const i of rest) expect(mine.find((p) => p.itemId === i.id)).toMatchObject({ unitPrice: null, unavailable: true })
-    expect(d.suppliers.find((s) => s.id === supplierCs)).toMatchObject({ status: 'responded', deliveryTerms: '15 dias', paymentTerms: '28 ddl', proposalRef: 'PROP-77' })
+    expect(d.suppliers.find((s) => s.id === supplierCs)).toMatchObject({ status: 'responded', deliveryTerms: '15', paymentTerms: '28 ddl', proposalRef: 'PROP-77' })
 
     const list = (await call<QuoteInvitesDTO>('GET', `/competitions/${qc.competition.id}/quote-invites`)).data
     expect(list.invites[0]).toMatchObject({ status: 'submitted', submitCount: 1 })
@@ -159,6 +170,16 @@ describe('link de cotação — fornecedor', () => {
     await call('PUT', `/revisions/${qc.revision.id}/prices`, { prices: [{ competitionSupplierId: supplierCs, itemId: item.id, unitPrice: '5' }] })
     const d = (await call<CompetitionDetailDTO>('GET', `/competitions/${qc.competition.id}`)).data
     expect(d.prices.find((p) => p.competitionSupplierId === supplierCs && p.itemId === item.id)).toMatchObject({ unitPrice: '5', unavailable: false })
+  })
+
+  it('no cartão do fornecedor: validade nova no passado é recusada, a já gravada pode ficar', async () => {
+    const path = `/revisions/${qc.revision.id}/suppliers/${supplierCs}`
+    const past = await call<{ error: { message: string } }>('PATCH', path, { proposalValidUntil: future(-3) })
+    expect(past.status).toBe(422)
+    expect(past.data.error.message).toBe('A validade da proposta não pode ser anterior a hoje.')
+    expect((await call('PATCH', path, { proposalValidUntil: future(0) })).status).toBe(200)
+    expect((await call('PATCH', path, { deliveryTerms: 'trinta' })).status).toBe(422)
+    expect((await call('PATCH', path, { deliveryTerms: '30' })).status).toBe(200)
   })
 
   it('anexa a proposta em PDF, que aparece nos anexos do QC', async () => {

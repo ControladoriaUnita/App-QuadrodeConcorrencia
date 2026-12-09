@@ -2,6 +2,8 @@
  * Casos de uso do Quadro de Concorrência.
  * Orquestram domínio puro (shared/domain) + repositórios. Sem acoplamento a HTTP ou UI.
  */
+import { VALIDITY_PAST_MESSAGE, validityInPast } from '../../../shared/domain/quote/proposal-terms'
+import { todayInBrasilia } from '../../../shared/domain/quote/quote-portal'
 import type {
   AddQcItemInput,
   BudgetLineDTO,
@@ -339,6 +341,11 @@ export async function addSupplier(repos: Repositories, ctx: RequestContext, revi
 export async function updateSupplier(repos: Repositories, ctx: RequestContext, revisionId: string, competitionSupplierId: string, input: UpdateSupplierTermsInput) {
   const { ref, data } = await loadDraft(repos, ctx, revisionId, 'proposal.edit')
   assertInRevision(data, { suppliers: [competitionSupplierId] })
+  // Validade nova no passado é recusada; a já gravada (proposta antiga) pode continuar
+  const current = data.suppliers.find((x) => x.id === competitionSupplierId)?.proposalValidUntil ?? null
+  if (input.proposalValidUntil !== current && validityInPast(input.proposalValidUntil, todayInBrasilia(ctx.now()))) {
+    throw new AppError('VALIDATION', VALIDITY_PAST_MESSAGE, 422)
+  }
   await repos.competitions.updateSupplier(competitionSupplierId, input)
   await recomputeAndSync(repos, ctx, ref.competitionId, revisionId)
 }

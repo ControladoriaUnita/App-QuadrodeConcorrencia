@@ -7,6 +7,9 @@ import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
 import type { CompetitionDetailDTO, QcSupplierDTO, UpdateSupplierTermsInput } from '@shared/contracts'
 import type { QcMap } from '@shared/domain/competition/qc-map'
 import { Badge, Button, Card, CardBody, CardHeader, Combobox, ConfirmDialog, EmptyState, Field, Input, Select, Textarea } from '@/components/ui'
+import { businessDaysFromStored, digitsOnly, VALIDITY_PAST_MESSAGE, validityInPast } from '@shared/domain/quote/proposal-terms'
+import { todayInBrasilia } from '@shared/domain/quote/quote-portal'
+import { cn } from '@/utils/cn'
 import { formatBRL, formatDate, formatTaxId } from '@/utils/format'
 import { useSuppliers } from './api'
 import { supplierStatus } from './status'
@@ -118,7 +121,8 @@ function SupplierCard({
 }) {
   const [form, setForm] = useState({
     status: s.status,
-    deliveryTerms: s.deliveryTerms ?? '',
+    // Dias úteis, só o número (valor antigo em texto vira o número)
+    deliveryTerms: businessDaysFromStored(s.deliveryTerms),
     paymentTerms: s.paymentTerms ?? '',
     readjustmentTerms: s.readjustmentTerms ?? '',
     notes: s.notes ?? '',
@@ -130,9 +134,13 @@ function SupplierCard({
   })
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }))
   const nul = (v: string) => (v.trim() === '' ? null : v)
+  const [today] = useState(() => todayInBrasilia(new Date()))
+  // Validade nova no passado não vale; a já gravada (proposta antiga) pode ficar
+  const validityPast = form.proposalValidUntil !== (s.proposalValidUntil ?? '') && validityInPast(form.proposalValidUntil, today)
   const dirty =
     form.status !== s.status ||
-    (['deliveryTerms', 'paymentTerms', 'readjustmentTerms', 'notes', 'strengths', 'weaknesses', 'proposalRef', 'proposalReceivedOn', 'proposalValidUntil'] as const).some(
+    (form.deliveryTerms || null) !== (businessDaysFromStored(s.deliveryTerms) || null) ||
+    (['paymentTerms', 'readjustmentTerms', 'notes', 'strengths', 'weaknesses', 'proposalRef', 'proposalReceivedOn', 'proposalValidUntil'] as const).some(
       (k) => (form[k] || null) !== (s[k] || null),
     )
 
@@ -184,11 +192,26 @@ function SupplierCard({
         <Field label="Recebida em">
           <Input type="date" value={form.proposalReceivedOn} onChange={set('proposalReceivedOn')} disabled={!editable} />
         </Field>
-        <Field label="Validade da proposta">
-          <Input type="date" value={form.proposalValidUntil} onChange={set('proposalValidUntil')} disabled={!editable} />
+        <Field label="Validade da proposta" hint="A partir de hoje" error={validityPast ? VALIDITY_PAST_MESSAGE : null}>
+          <Input
+            type="date"
+            min={today}
+            value={form.proposalValidUntil}
+            onChange={set('proposalValidUntil')}
+            disabled={!editable}
+            className={cn(validityPast && 'border-error')}
+          />
         </Field>
-        <Field label="Prazo de execução / entrega">
-          <Input value={form.deliveryTerms} onChange={set('deliveryTerms')} disabled={!editable} />
+        <Field label="Prazo de execução (dias úteis)">
+          <Input
+            inputMode="numeric"
+            placeholder="Ex.: 20"
+            maxLength={4}
+            className="tabular"
+            value={form.deliveryTerms}
+            onChange={(e) => setForm((f) => ({ ...f, deliveryTerms: digitsOnly(e.target.value) }))}
+            disabled={!editable}
+          />
         </Field>
         <Field label="Condição de pagamento">
           <Input value={form.paymentTerms} onChange={set('paymentTerms')} disabled={!editable} />
@@ -210,7 +233,7 @@ function SupplierCard({
             <Button
               variant="secondary"
               size="sm"
-              disabled={!dirty}
+              disabled={!dirty || validityPast}
               onClick={() =>
                 onSave({
                   status: form.status,

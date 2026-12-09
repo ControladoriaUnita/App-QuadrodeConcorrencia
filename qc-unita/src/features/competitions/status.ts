@@ -52,7 +52,7 @@ export const fieldLabel: Record<string, string> = {
   serviceStartOn: 'Início do serviço', service_start_on: 'Início do serviço', serviceEndOn: 'Término do serviço', service_end_on: 'Término do serviço',
   contractTypeId: 'Tipo de contrato', contract_type_id: 'Tipo de contrato', budgetUsedAmount: 'Verba já utilizada', budget_used_amount: 'Verba já utilizada',
   budgetAdjustmentAmount: 'Acréscimos/Reduções', budget_adjustment_amount: 'Acréscimos/Reduções', comment: 'Comentário',
-  deliveryTerms: 'Prazo', delivery_terms: 'Prazo', paymentTerms: 'Pagamento', payment_terms: 'Pagamento',
+  deliveryTerms: 'Prazo (dias úteis)', delivery_terms: 'Prazo (dias úteis)', paymentTerms: 'Pagamento', payment_terms: 'Pagamento',
   readjustmentTerms: 'Reajuste', readjustment_terms: 'Reajuste', decidedAt: 'Decidido em', decided_at: 'Decidido em',
   frozenAt: 'Congelada em', frozen_at: 'Congelada em', snapshotHash: 'Hash do snapshot', snapshot_hash: 'Hash do snapshot',
   pctMaterial: '% Material', pct_material: '% Material', pctEquipment: '% Equipamento', pct_equipment: '% Equipamento',

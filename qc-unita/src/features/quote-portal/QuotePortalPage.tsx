@@ -9,7 +9,8 @@ import { useMemo, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router-dom'
 import { FileText, KeyRound, Mail, Paperclip, Send } from 'lucide-react'
 import type { QuotePortalDataDTO, QuotePortalTermsDTO } from '@shared/contracts'
-import { quoteSubmissionErrors, quoteTotal, type QuoteLine } from '@shared/domain/quote/quote-portal'
+import { businessDaysFromStored, digitsOnly, VALIDITY_PAST_MESSAGE, validityInPast } from '@shared/domain/quote/proposal-terms'
+import { quoteSubmissionErrors, quoteTotal, todayInBrasilia, type QuoteLine } from '@shared/domain/quote/quote-portal'
 import logoWhite from '@/assets/brand/logo-unita-white.png'
 import { Alert, Button, Card, CardBody, CardHeader, DecimalInput, Field, Input, Spinner, Textarea } from '@/components/ui'
 import { cn } from '@/utils/cn'
@@ -144,17 +145,25 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
   const [lines, setLines] = useState<Record<string, LineState>>(() =>
     Object.fromEntries(data.items.map((i) => [i.id, { unitPrice: i.unitPrice, unavailable: i.unavailable, notes: i.notes ?? '' }])),
   )
-  const [terms, setTerms] = useState(() =>
-    Object.fromEntries(Object.keys(emptyTerms).map((k) => [k, data.terms[k as keyof QuotePortalTermsDTO] ?? ''])) as typeof emptyTerms,
-  )
+  const [terms, setTerms] = useState(() => {
+    const t = Object.fromEntries(Object.keys(emptyTerms).map((k) => [k, data.terms[k as keyof QuotePortalTermsDTO] ?? ''])) as typeof emptyTerms
+    // Prazo guardado antes da regra de dias úteis (texto) aparece só com o número
+    return { ...t, deliveryTerms: businessDaysFromStored(t.deliveryTerms) }
+  })
+  const [today] = useState(() => todayInBrasilia(new Date()))
+
   const [tried, setTried] = useState(false)
   const fileRef = useRef<HTMLInputElement>(null)
 
   const asLines: QuoteLine[] = data.items.map((i) => ({ itemId: i.id, unitPrice: lines[i.id]!.unitPrice, unavailable: lines[i.id]!.unavailable }))
-  const errors = quoteSubmissionErrors(
-    data.items.map((i) => i.id),
-    asLines,
-  )
+  const validityPast = validityInPast(terms.proposalValidUntil, today)
+  const errors = [
+    ...quoteSubmissionErrors(
+      data.items.map((i) => i.id),
+      asLines,
+    ),
+    ...(validityPast ? [VALIDITY_PAST_MESSAGE] : []),
+  ]
   const total = useMemo(() => quoteTotal(data.items, asLines), [data.items, lines]) // eslint-disable-line react-hooks/exhaustive-deps
   const answered = asLines.filter((l) => l.unavailable || l.unitPrice !== null).length
   const missing = (id: string) => tried && !lines[id]!.unavailable && lines[id]!.unitPrice === null
@@ -280,8 +289,16 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
       <Card>
         <CardHeader title="Condições comerciais" />
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Prazo de entrega / execução">
-            <Input value={terms.deliveryTerms} onChange={setTerm('deliveryTerms')} disabled={!editable} maxLength={2000} />
+          <Field label="Prazo de execução (dias úteis)">
+            <Input
+              inputMode="numeric"
+              placeholder="Ex.: 20"
+              value={terms.deliveryTerms}
+              onChange={(e) => setTerms((t) => ({ ...t, deliveryTerms: digitsOnly(e.target.value) }))}
+              disabled={!editable}
+              maxLength={4}
+              className="tabular"
+            />
           </Field>
           <Field label="Condição de pagamento">
             <Input value={terms.paymentTerms} onChange={setTerm('paymentTerms')} disabled={!editable} maxLength={2000} />
@@ -292,8 +309,15 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
           <Field label="Nº da proposta">
             <Input value={terms.proposalRef} onChange={setTerm('proposalRef')} disabled={!editable} maxLength={100} />
           </Field>
-          <Field label="Validade da proposta">
-            <Input type="date" value={terms.proposalValidUntil} onChange={setTerm('proposalValidUntil')} disabled={!editable} />
+          <Field label="Validade da proposta" hint="A partir de hoje" error={validityPast ? VALIDITY_PAST_MESSAGE : null}>
+            <Input
+              type="date"
+              min={today}
+              value={terms.proposalValidUntil}
+              onChange={setTerm('proposalValidUntil')}
+              disabled={!editable}
+              className={cn(validityPast && 'border-error')}
+            />
           </Field>
           <Field label="Observações gerais" className="sm:col-span-2 lg:col-span-3">
             <Textarea rows={3} value={terms.notes} onChange={setTerm('notes')} disabled={!editable} maxLength={4000} />

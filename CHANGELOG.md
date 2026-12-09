@@ -20,10 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v26 |
-| dev | v28 |
+| produção | v28 |
+| dev | v29 |
 
-## v28 — dev (2026-12-09)
+## v29 — dev (2026-12-09)
+
+- **Validade da proposta a partir de hoje:** no link do fornecedor e no cartão do fornecedor no QC, o calendário não deixa escolher datas passadas e uma data anterior a hoje (horário de Brasília) mostra aviso e não é salva; o servidor também recusa. No cartão do QC, a validade já gravada de uma proposta antiga pode continuar; só a data nova precisa ser de hoje em diante.
+- **Prazo de execução em dias úteis:** o campo passa a se chamar "Prazo de execução (dias úteis)" nas duas telas e aceita só números (até 4 dígitos); letras são ignoradas ao digitar e o servidor recusa texto. Prazos antigos gravados em texto (ex.: "30 dias após mobilização") aparecem só com o número.
+- Testes novos: regras (`proposal-terms.test.ts`), API do link e do cartão do fornecedor, e o teste de tela do link de cotação.
+- `verificar`: 294 testes do Vitest (9 pulados), 45 de tela e build.
+
+## v28 — produção (2026-12-09)
 
 - **Corrige o deploy da v27, que falhou na Vercel:** as variáveis novas de produção (`APP_URL`, `MAIL_SENDER`, `QUOTE_SESSION_SECRET`) entravam nos testes que rodam dentro do build e derrubavam 6 testes do link de cotação (o link saía com o endereço de produção e o cookie era assinado com outro segredo). Os testes (Vitest e Playwright) agora fixam essas variáveis vazias, como já faziam com as `MS_GRAPH_*`. Nenhuma mudança no app: o conteúdo é o da v27.
 - Conferido com `verificar:vercel` simulando as variáveis de produção.

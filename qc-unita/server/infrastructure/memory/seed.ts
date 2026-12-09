@@ -187,10 +187,10 @@ async function seed(db: MemoryDb) {
     )
     await qc.upsertPrices(s.repos, s.ctx, revisionId, { prices })
     const terms = [
-      ['30 dias após mobilização', '30/60 dias, medição mensal', 'INCC anual'],
-      ['45 dias', '28 dias após medição', 'Fixo e irreajustável'],
-      ['35 dias', 'Medição quinzenal', 'INCC após 12 meses'],
-      ['40 dias', '30 dias', 'IPCA anual'],
+      ['30', '30/60 dias, medição mensal', 'INCC anual'],
+      ['45', '28 dias após medição', 'Fixo e irreajustável'],
+      ['35', 'Medição quinzenal', 'INCC após 12 meses'],
+      ['40', '30 dias', 'IPCA anual'],
     ]
     for (const [i, csId] of ids.entries()) {
       const [deliveryTerms, paymentTerms, readjustmentTerms] = terms[i % terms.length]!

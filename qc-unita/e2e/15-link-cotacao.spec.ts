@@ -36,7 +36,13 @@ test('fornecedor responde a cotação pelo link e o mapa recebe os preços', asy
 
   await page.getByLabel('Não possuo Areia média - (NBR 7211)').check()
   await expect(page.getByLabel('Preço unitário de Areia média - (NBR 7211)')).toBeDisabled()
-  await page.getByLabel('Prazo de entrega / execução').fill('20 dias')
+  // Prazo em dias úteis: só números
+  const prazo = page.getByLabel('Prazo de execução (dias úteis)')
+  await prazo.clear()
+  await prazo.pressSequentially('2a0 dias')
+  await expect(prazo).toHaveValue('20')
+  // Validade da proposta: a partir de hoje
+  await expect(page.getByLabel('Validade da proposta')).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/)
   await page.getByRole('button', { name: /Enviar cotação|Reenviar cotação/ }).click()
   await expect(page.getByText('Cotação enviada')).toBeVisible()
 

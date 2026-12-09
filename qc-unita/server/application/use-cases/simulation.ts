@@ -298,7 +298,7 @@ async function quote(sim: Sim, competitionId: string, revisionId: string) {
     await qc.updateSupplier(repos, ctx, revisionId, csId, {
       status: 'responded',
       proposalReceivedOn: sim.addDays(-3),
-      deliveryTerms: ['30 dias após mobilização', '45 dias', '35 dias'][i] ?? '30 dias',
+      deliveryTerms: ['30', '45', '35'][i] ?? '30',
       paymentTerms: ['30/60 dias, medição mensal', '28 dias após medição', 'Medição quinzenal'][i] ?? '30 dias',
       readjustmentTerms: ['INCC anual', 'Fixo e irreajustável', 'IPCA anual'][i] ?? 'INCC anual',
     })

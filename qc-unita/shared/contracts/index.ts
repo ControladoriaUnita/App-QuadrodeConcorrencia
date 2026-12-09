@@ -3,6 +3,7 @@
  * Valores decimais trafegam SEMPRE como string ("1234.5600").
  */
 import { z } from 'zod'
+import { BUSINESS_DAYS_MESSAGE, BUSINESS_DAYS_PATTERN } from '../domain/quote/proposal-terms'
 
 // ----------------------------------------------------------------------------- primitivos
 export const decimalString = z
@@ -1010,7 +1011,8 @@ export const addSupplierSchema = z.object({ supplierId: uuid })
 export const updateSupplierTermsSchema = z
   .object({
     status: z.enum(['invited', 'responded', 'declined', 'disqualified']),
-    deliveryTerms: z.string().max(2000).nullable(),
+    /** Prazo de execução em dias úteis (só números) */
+    deliveryTerms: z.string().regex(BUSINESS_DAYS_PATTERN, BUSINESS_DAYS_MESSAGE).nullable(),
     paymentTerms: z.string().max(2000).nullable(),
     readjustmentTerms: z.string().max(2000).nullable(),
     notes: z.string().max(4000).nullable(),
@@ -1514,7 +1516,8 @@ export const quoteSubmitSchema = z.object({
     )
     .max(5000),
   terms: z.object({
-    deliveryTerms: optionalText(2000),
+    /** Prazo de execução em dias úteis (só números) */
+    deliveryTerms: z.string().trim().regex(BUSINESS_DAYS_PATTERN, BUSINESS_DAYS_MESSAGE).nullable(),
     paymentTerms: optionalText(2000),
     readjustmentTerms: optionalText(2000),
     notes: optionalText(4000),
