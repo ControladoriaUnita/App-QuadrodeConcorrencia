@@ -1,8 +1,7 @@
-import { Navigate, Route, Routes, useParams, useSearchParams } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import { AppShell } from '@/components/layout/AppShell'
 import { Spinner } from '@/components/ui'
 import { LoginPage } from '@/features/auth/LoginPage'
-import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage'
 import { SuppliersPage } from '@/features/catalog/SuppliersPage'
 import { UauCatalogPage } from '@/features/catalog/UauCatalogPage'
 import { CompetitionPage } from '@/features/competitions/CompetitionPage'
@@ -27,10 +26,12 @@ const loading = (
 )
 
 function Protected() {
-  const { hasSession, recovering, loading: busy } = useAuth()
-  // Link de "esqueci minha senha" caiu na página inicial: leva para definir a senha
-  if (recovering) return <Navigate to="/redefinir-senha" replace />
-  if (!hasSession) return <Navigate to="/entrar" replace />
+  const { hasSession, sessionEmail, accessDenied, loading: busy } = useAuth()
+  const location = useLocation()
+  // Ainda lendo a sessão salva no navegador (ou a que a Microsoft acabou de devolver no endereço)
+  if (sessionEmail === undefined) return loading
+  // Sem sessão: vai para a tela de entrar levando o erro que o Supabase deixou no endereço, se houver
+  if (!hasSession || accessDenied) return <Navigate to={`/entrar${location.search}${location.hash}`} replace />
   if (busy) return loading
   return <AppShell />
 }
@@ -58,7 +59,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/entrar" element={<LoginPage />} />
-      <Route path="/redefinir-senha" element={<ResetPasswordPage />} />
+      {/* Links antigos de "esqueci minha senha": o login agora é só com a Microsoft */}
+      <Route path="/redefinir-senha" element={<Navigate to="/entrar" replace />} />
       <Route element={<Protected />}>
         <Route index element={<Home />} />
         <Route path="/obras" element={<WorkSelectPage />} />

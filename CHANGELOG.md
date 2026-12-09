@@ -20,10 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v23 |
-| dev | v24 |
+| produção | v24 |
+| dev | v25 |
 
-## v24 — dev (2026-11-26)
+## v25 — dev (2026-12-09)
+
+- **Login só com a conta Microsoft 365:** a tela de entrar passou a ser a tela Unità das outras ferramentas (Kit - Tela de Login Unità) com o botão **Entrar com Microsoft 365** (Kit - Login Microsoft, trilha B: o próprio Supabase faz o login, então as regras de acesso e os papéis não mudam). Saíram o e-mail e senha, o "esqueci minha senha" e a tela de redefinir senha (links antigos levam para a tela de entrar).
+- Conta da Unità sem cadastro (ou inativa) no QC vê "Seu usuário ainda não tem acesso" e pode entrar com outra conta. Os erros que a Microsoft e o Supabase devolvem aparecem em português na tela.
+- **Antes de liberar:** registro "Quadro de Concorrência" no Entra e provedor Azure no Supabase — passo a passo em `qc-unita/docs/LOGIN_MICROSOFT.md`. Sem isso ninguém entra.
+- Sem migration. `verificar`: 256 testes do Vitest (9 pulados), 43 de tela e build.
+
+## v24 — produção (2026-11-26)
 
 - **Preenchimento mais rápido no mapa e na solicitação:** cada valor salvo no mapa regravava, um pedido por vez, o total de todos os preços (insumos × fornecedores) e apagava e reinseria todas as melhores condições. Num mapa de 30 insumos e 4 fornecedores eram mais de 130 idas ao Supabase em fila por campo. Agora só o que mudou é gravado, em paralelo. O recálculo reaproveita o mapa já lido para atualizar a solicitação, e a abertura do QC e da solicitação faz as leituras ao mesmo tempo (o orçamento grande vem em páginas paralelas).
 - **Corrige erro ao salvar campos em sequência:** duas gravações seguidas no mapa podiam colidir na chave única das melhores condições e uma delas falhava.
