@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from
 import { AppShell } from '@/components/layout/AppShell'
 import { Spinner } from '@/components/ui'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { QuotePortalPage } from '@/features/quote-portal/QuotePortalPage'
 import { SuppliersPage } from '@/features/catalog/SuppliersPage'
 import { UauCatalogPage } from '@/features/catalog/UauCatalogPage'
 import { CompetitionPage } from '@/features/competitions/CompetitionPage'
@@ -59,6 +60,8 @@ export function App() {
   return (
     <Routes>
       <Route path="/entrar" element={<LoginPage />} />
+      {/* Link de cotação do fornecedor: sem login da Unità */}
+      <Route path="/cotacao/:token" element={<QuotePortalPage />} />
       {/* Links antigos de "esqueci minha senha": o login agora é só com a Microsoft */}
       <Route path="/redefinir-senha" element={<Navigate to="/entrar" replace />} />
       <Route element={<Protected />}>

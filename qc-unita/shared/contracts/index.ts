@@ -190,6 +190,8 @@ export interface QcPriceDTO {
   itemId: string
   unitPrice: string | null
   notes: string | null
+  /** O fornecedor marcou "Não possuo" (pelo link de cotação): sem preço, fora da comparação */
+  unavailable?: boolean
 }
 
 export interface BestOverrideDTO {
@@ -1402,3 +1404,131 @@ export interface UploadTicketDTO {
 
 export const confirmUploadSchema = z.object({ ...attachmentMeta, storagePath: z.string().min(10).max(600) })
 export type ConfirmUploadInput = z.infer<typeof confirmUploadSchema>
+
+// ----------------------------------------------------------------------------- link de cotação
+/**
+ * Link de cotação para os fornecedores do mapa (migration 030). O fornecedor abre o link, recebe um
+ * código de 6 dígitos no e-mail e preenche o unitário (ou "Não possuo") de cada insumo do mapa.
+ */
+export type QuoteInviteStatus = 'sent' | 'opened' | 'submitted' | 'expired'
+
+export interface QuoteInviteDTO {
+  id: string
+  supplierId: string
+  /** Fornecedor na revisão corrente (null se saiu do QC) */
+  competitionSupplierId: string | null
+  supplierName: string
+  email: string
+  deadline: string
+  status: QuoteInviteStatus
+  sentAt: string | null
+  verifiedAt: string | null
+  lastAccessAt: string | null
+  submittedAt: string | null
+  submitCount: number
+  createdAt: string
+}
+
+export interface QuoteInvitesDTO {
+  /** Data limite em uso (a do link mais recente), para sugerir nos próximos */
+  deadline: string | null
+  invites: QuoteInviteDTO[]
+  /** graph = e-mail enviado pelo Microsoft 365; log = envio ainda não configurado (só registrado) */
+  emailMode: 'graph' | 'log'
+}
+
+/** Resposta ao gerar um link: o endereço completo só existe neste momento (no banco fica só o hash) */
+export interface QuoteInviteCreatedDTO {
+  invite: QuoteInviteDTO
+  url: string
+  emailSent: boolean
+  emailError: string | null
+}
+
+export const createQuoteInviteSchema = z.object({
+  competitionSupplierId: uuid,
+  email: z.string().trim().toLowerCase().email('E-mail inválido'),
+  deadline: isoDate,
+})
+export type CreateQuoteInviteInput = z.infer<typeof createQuoteInviteSchema>
+
+export const quoteDeadlineSchema = z.object({ deadline: isoDate })
+
+// --- portal do fornecedor (sem login)
+export interface QuotePortalStateDTO {
+  stage: 'needs_code' | 'ready'
+  emailHint: string
+  supplierName: string
+  competitionTitle: string
+  workName: string
+  deadline: string
+}
+
+export interface QuotePortalItemDTO {
+  id: string
+  code: string
+  description: string
+  unit: string
+  quantity: string
+  unitPrice: string | null
+  unavailable: boolean
+  notes: string | null
+}
+
+export interface QuotePortalTermsDTO {
+  deliveryTerms: string | null
+  paymentTerms: string | null
+  readjustmentTerms: string | null
+  notes: string | null
+  proposalRef: string | null
+  proposalValidUntil: string | null
+}
+
+export interface QuotePortalDataDTO {
+  supplierName: string
+  competition: { code: string; title: string; description: string | null }
+  workName: string
+  deadline: string
+  canEdit: boolean
+  /** Por que não dá mais para alterar (prazo encerrado, QC em aprovação…) */
+  lockedReason: string | null
+  items: QuotePortalItemDTO[]
+  terms: QuotePortalTermsDTO
+  submittedAt: string | null
+  attachments: { id: string; fileName: string; sizeBytes: number | null; uploadedAt: string }[]
+}
+
+export const quoteCodeSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, 'O código tem 6 dígitos.') })
+
+const optionalText = (max: number) => z.string().trim().max(max).nullable().transform((v) => (v ? v : null))
+
+export const quoteSubmitSchema = z.object({
+  prices: z
+    .array(
+      z.object({
+        itemId: uuid,
+        unitPrice: nonNegativeDecimal('Preço não pode ser negativo').nullable(),
+        unavailable: z.boolean(),
+        notes: optionalText(1000),
+      }),
+    )
+    .max(5000),
+  terms: z.object({
+    deliveryTerms: optionalText(2000),
+    paymentTerms: optionalText(2000),
+    readjustmentTerms: optionalText(2000),
+    notes: optionalText(4000),
+    proposalRef: optionalText(100),
+    proposalValidUntil: isoDate.nullable(),
+  }),
+})
+export type QuoteSubmitInput = z.infer<typeof quoteSubmitSchema>
+
+export const QUOTE_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
+const quoteFile = {
+  fileName: z.string().trim().min(1).max(200),
+  mimeType: z.literal('application/pdf', { errorMap: () => ({ message: 'Envie a proposta em PDF.' }) }),
+  sizeBytes: z.number().int().positive().max(QUOTE_ATTACHMENT_MAX_BYTES, 'Arquivo acima de 20 MB.'),
+}
+export const quoteUploadSchema = z.object(quoteFile)
+export const quoteConfirmUploadSchema = z.object({ ...quoteFile, storagePath: z.string().min(10).max(600) })

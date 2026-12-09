@@ -118,7 +118,8 @@ export function useQcMutations(competitionId: string, revisionId: string) {
           const prices = [...d.prices]
           for (const p of b.prices) {
             const i = prices.findIndex((x) => x.itemId === p.itemId && x.competitionSupplierId === p.competitionSupplierId)
-            const row = { competitionSupplierId: p.competitionSupplierId, itemId: p.itemId, unitPrice: p.unitPrice, notes: p.notes ?? prices[i]?.notes ?? null }
+            // Preço digitado tira o "Não possuo" (o servidor faz o mesmo)
+            const row = { competitionSupplierId: p.competitionSupplierId, itemId: p.itemId, unitPrice: p.unitPrice, notes: p.notes ?? prices[i]?.notes ?? null, unavailable: p.unitPrice === null ? prices[i]?.unavailable : false }
             if (i >= 0) prices[i] = row
             else prices.push(row)
           }

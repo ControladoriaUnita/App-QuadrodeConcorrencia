@@ -10,6 +10,7 @@ import { Badge, Button, Card, CardBody, CardHeader, Combobox, ConfirmDialog, Emp
 import { formatBRL, formatDate, formatTaxId } from '@/utils/format'
 import { useSuppliers } from './api'
 import { supplierStatus } from './status'
+import { QuoteLinksCard } from './QuoteLinksCard'
 
 interface Props {
   detail: CompetitionDetailDTO
@@ -60,6 +61,8 @@ export function SuppliersPanel({ detail, map, today, adding, onAdd, onUpdate, on
         </Card>
       )}
 
+      <QuoteLinksCard detail={detail} />
+
       {detail.suppliers.length === 0 ? (
         <Card>
           <EmptyState title="Nenhum fornecedor convidado" description="Convide os fornecedores que vão cotar. Para quadros internos, use o “Sem Fornecedor”." />
@@ -68,7 +71,8 @@ export function SuppliersPanel({ detail, map, today, adding, onAdd, onUpdate, on
         <div className="grid gap-3 lg:grid-cols-2 2xl:grid-cols-3">
           {detail.suppliers.map((s) => (
             <SupplierCard
-              key={`${s.id}-${detail.revision.id}`}
+              // Remonta quando o fornecedor responde pelo link (situação e condições novas)
+              key={`${s.id}-${detail.revision.id}-${s.status}-${s.proposalReceivedOn}`}
               s={s}
               total={map.summaryBySupplier.get(s.id)?.total.toFixed() ?? null}
               rank={map.summaryBySupplier.get(s.id)?.rank ?? null}

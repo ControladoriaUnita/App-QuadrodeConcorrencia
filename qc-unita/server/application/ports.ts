@@ -205,7 +205,7 @@ export interface CompetitionRepository {
   addSupplier(revisionId: string, supplier: SupplierDTO, sortOrder: number): Promise<string>
   updateSupplier(competitionSupplierId: string, patch: UpdateSupplierTermsInput): Promise<void>
   removeSupplier(competitionSupplierId: string): Promise<void>
-  upsertPrices(revisionId: string, prices: { competitionSupplierId: string; itemId: string; unitPrice: string | null; notes?: string | null }[]): Promise<void>
+  upsertPrices(revisionId: string, prices: { competitionSupplierId: string; itemId: string; unitPrice: string | null; notes?: string | null; unavailable?: boolean }[]): Promise<void>
   persistComputed(revisionId: string, computed: ComputedPersistence): Promise<void>
   cloneRevision(revisionId: string, reason: string): Promise<string>
   /** Inclui insumos referência (com suas linhas do orçamento) numa revisão existente */
@@ -456,7 +456,8 @@ export interface AttachmentRecord extends Omit<AttachmentDTO, 'canDelete'> {
 export interface AttachmentRepository {
   list(filter: { workId: string; entityType?: AttachmentEntity; entityId?: string }): Promise<AttachmentRecord[]>
   get(id: string): Promise<AttachmentRecord | null>
-  create(data: Omit<AttachmentRecord, 'id' | 'uploadedBy' | 'uploadedAt'>, actorId: string): Promise<string>
+  /** actorId null = enviado pelo fornecedor no link de cotação */
+  create(data: Omit<AttachmentRecord, 'id' | 'uploadedBy' | 'uploadedAt'>, actorId: string | null): Promise<string>
   delete(id: string): Promise<void>
 }
 
@@ -500,6 +501,44 @@ export interface OutOfScopeRepository {
   delete(id: string): Promise<void>
 }
 
+// ----------------------------------------------------------------------------- link de cotação
+/** Convite do link de cotação (migration 030). Token e código só como hash. */
+export interface QuoteInviteRecord {
+  id: string
+  competitionId: string
+  supplierId: string
+  email: string
+  tokenHash: string
+  deadline: string
+  codeHash: string | null
+  codeExpiresAt: string | null
+  codeAttempts: number
+  verifiedAt: string | null
+  lastAccessAt: string | null
+  submittedAt: string | null
+  submitCount: number
+  sentAt: string | null
+  revokedAt: string | null
+  createdAt: string
+  createdBy: string | null
+}
+
+export type QuoteInvitePatch = Partial<
+  Pick<QuoteInviteRecord, 'codeHash' | 'codeExpiresAt' | 'codeAttempts' | 'verifiedAt' | 'lastAccessAt' | 'submittedAt' | 'submitCount' | 'sentAt' | 'revokedAt' | 'deadline'>
+>
+
+export interface QuoteRepository {
+  /** Links ativos (não cancelados) do QC */
+  listActive(competitionId: string): Promise<QuoteInviteRecord[]>
+  get(id: string): Promise<QuoteInviteRecord | null>
+  getByTokenHash(tokenHash: string): Promise<QuoteInviteRecord | null>
+  /** Cria o link; o link ativo anterior do mesmo fornecedor no QC é cancelado antes */
+  create(data: Pick<QuoteInviteRecord, 'competitionId' | 'supplierId' | 'email' | 'tokenHash' | 'deadline'>, actorId: string | null): Promise<string>
+  update(id: string, patch: QuoteInvitePatch): Promise<void>
+  /** Muda a data limite de todos os links ativos do QC */
+  setDeadline(competitionId: string, deadline: string): Promise<void>
+}
+
 export interface Repositories {
   identity: IdentityRepository
   attachments: AttachmentRepository
@@ -516,4 +555,5 @@ export interface Repositories {
   indirect: IndirectRepository
   outOfScope: OutOfScopeRepository
   approvalFlows: ApprovalFlowRepository
+  quotes: QuoteRepository
 }

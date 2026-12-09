@@ -68,6 +68,11 @@ export function QcGrid({ detail, map, today, saving, onPrice, onUpdateItem, onAd
     const m = new Map(detail.prices.map((p) => [`${p.itemId}::${p.competitionSupplierId}`, p.unitPrice]))
     return (itemId: string, supplierId: string) => m.get(`${itemId}::${supplierId}`) ?? null
   }, [detail.prices])
+  /** O fornecedor marcou "Não possuo" no link de cotação */
+  const unavailableOf = useMemo(() => {
+    const m = new Set(detail.prices.filter((p) => p.unavailable && p.unitPrice === null).map((p) => `${p.itemId}::${p.competitionSupplierId}`))
+    return (itemId: string, supplierId: string) => m.has(`${itemId}::${supplierId}`)
+  }, [detail.prices])
   const supplierById = new Map(suppliers.map((s) => [s.id, s]))
   const refById = new Map(detail.references.map((r) => [r.id, r]))
   const domainItemById = useMemo(() => new Map(map.items.map((i) => [i.id, i])), [map.items])
@@ -326,6 +331,7 @@ export function QcGrid({ detail, map, today, saving, onPrice, onUpdateItem, onAd
 
                   {suppliers.map((s) => {
                     const unit = priceOf(item.id, s.id)
+                    const unavailable = unavailableOf(item.id, s.id)
                     const isBest = best?.competitionSupplierId === s.id
                     const total = unit !== null && Decimal.from(unit).isPositive() ? lineTotal(Decimal.from(unit), qty) : null
                     const aboveBudget = unit !== null && budgetUnit.isPositive() && Decimal.from(unit).gt(budgetUnit)
@@ -350,16 +356,18 @@ export function QcGrid({ detail, map, today, saving, onPrice, onUpdateItem, onAd
                               gridColumn={`p-${s.id}`}
                               aria-label={`Preço unitário de ${shortName(s)} para ${item.code}`}
                               onCommit={(v) => onPrice(s.id, item.id, v)}
+                              placeholder={unavailable ? 'não possui' : undefined}
+                              title={unavailable ? 'O fornecedor marcou “Não possuo” no link de cotação' : undefined}
                               className={cn(isBest && 'font-semibold text-success', aboveBudget && !isBest && 'text-error')}
                             />
                           ) : (
-                            <span className={cn('flex-1 px-2', isBest && 'font-semibold text-success', aboveBudget && !isBest && 'text-error')}>
-                              {unit === null ? EMPTY : formatDecimal(unit)}
+                            <span className={cn('flex-1 px-2', isBest && 'font-semibold text-success', aboveBudget && !isBest && 'text-error', unavailable && 'text-ink-400')}>
+                              {unit === null ? (unavailable ? 'não possui' : EMPTY) : formatDecimal(unit)}
                             </span>
                           )}
                           </div>
                         </td>
-                        <td className={cn(td, cellBg, isBest ? 'font-semibold text-success' : 'text-ink-700')}>{total ? formatDecimal(total) : EMPTY}</td>
+                        <td className={cn(td, cellBg, isBest ? 'font-semibold text-success' : 'text-ink-700')}>{total ? formatDecimal(total) : unavailable ? <span className="text-xs text-ink-400">Não possui</span> : EMPTY}</td>
                       </Fragment>
                     )
                   })}

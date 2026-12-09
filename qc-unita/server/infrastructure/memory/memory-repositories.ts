@@ -25,6 +25,7 @@ import type { ErpBudget } from '../erp/erp-provider'
 import { uid, type AuditCtx, type MemoryDb, type Row } from './memory-db'
 import { assignLineKeys } from '../../../shared/domain/budget/excel-import'
 import { createMemoryAttachments, createMemoryStorage } from './memory-attachments'
+import { createMemoryQuotes } from './memory-quotes'
 import { createMemoryBudgetMappings, createMemoryIndirect } from './memory-budget-mappings'
 import { createMemoryApprovalFlows } from './memory-approval-flows'
 import { createMemoryOutOfScope } from './memory-out-of-scope'
@@ -230,6 +231,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
     indirect: createMemoryIndirect(db),
     outOfScope: createMemoryOutOfScope(db, audit),
     approvalFlows: createMemoryApprovalFlows(db, audit),
+    quotes: createMemoryQuotes(db, audit),
 
     // ------------------------------------------------------------------ identidade
     identity: {
@@ -502,6 +504,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
             itemId: p.itemId as string,
             unitPrice: (p.unitPrice as string) ?? null,
             notes: (p.notes as string) ?? null,
+            unavailable: p.unavailable === true,
           }))
         const overrides = db
           .find('best_conditions', (b) => b.revisionId === revId && b.isOverride === true)
@@ -623,8 +626,11 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
           const existing = db.find('prices', (x) => x.competitionSupplierId === p.competitionSupplierId && x.itemId === p.itemId)[0]
           const patch: Record<string, unknown> = { unitPrice: p.unitPrice }
           if (p.notes !== undefined) patch.notes = p.notes
+          // Preço digitado tira o "Não possuo" (como o check do banco: não possuo ⇒ sem preço)
+          const unavailable = p.unavailable ?? (p.unitPrice !== null ? false : undefined)
+          if (unavailable !== undefined) patch.unavailable = unavailable
           if (existing) db.update('prices', existing.id, patch, audit, { workId })
-          else db.insert('prices', { revisionId, competitionSupplierId: p.competitionSupplierId, itemId: p.itemId, unitPrice: p.unitPrice, totalPrice: null, notes: p.notes ?? null }, audit, { workId })
+          else db.insert('prices', { revisionId, competitionSupplierId: p.competitionSupplierId, itemId: p.itemId, unitPrice: p.unitPrice, totalPrice: null, notes: p.notes ?? null, unavailable: unavailable ?? false }, audit, { workId })
         }
       },
 

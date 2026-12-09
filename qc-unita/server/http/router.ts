@@ -45,6 +45,8 @@ import {
   saveOutOfScopeSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
+  createQuoteInviteSchema,
+  quoteDeadlineSchema,
 } from '../../shared/contracts'
 import { AppError, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
 import type { Repositories } from '../application/ports'
@@ -58,6 +60,9 @@ import * as contracts from '../application/use-cases/contracts'
 import * as simulation from '../application/use-cases/simulation'
 import * as qc from '../application/use-cases/competitions'
 import * as works from '../application/use-cases/works'
+import * as quotes from '../application/use-cases/quotes'
+import { demoOutbox, getMailer } from '../infrastructure/email/mailer'
+import { handleQuotePortal } from './quote-portal'
 import * as workSetup from '../application/use-cases/work-setup'
 import { syncFromErp } from '../application/use-cases/erp-sync'
 import { getBudgetSheetSource, rememberOidcToken } from '../infrastructure/budget-sheet'
@@ -304,6 +309,35 @@ route('DELETE', '/attachments/:id', async ({ repos, ctx, params }) => {
   return { ok: true }
 })
 
+// ----------------------------------------------------------------------------- link de cotação (equipe)
+/**
+ * Endereço do app para o link do fornecedor: APP_URL (produção) ou o endereço que o navegador usou
+ * (cabeçalho Host; o servidor de desenvolvimento monta a URL interna sem a porta).
+ */
+function appUrl(req: Request, url: URL): string {
+  const fixed = process.env.APP_URL?.trim()
+  if (fixed) return fixed
+  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
+  const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '')
+  return host ? `${proto}://${host}` : url.origin
+}
+route('GET', '/competitions/:id/quote-invites', async ({ repos, ctx, params }) => quotes.listQuoteInvites(repos, ctx, { mailer: getMailer() }, parse(uuidParam, params.id)))
+route(
+  'POST',
+  '/competitions/:id/quote-invites',
+  async ({ req, repos, ctx, params, url, body }) =>
+    quotes.createQuoteInvite(repos, ctx, { mailer: getMailer(), baseUrl: appUrl(req, url) }, parse(uuidParam, params.id), parse(createQuoteInviteSchema, await body())),
+  201,
+)
+route('PUT', '/competitions/:id/quote-deadline', async ({ repos, ctx, params, body }) => {
+  await quotes.setQuoteDeadline(repos, ctx, parse(uuidParam, params.id), parse(quoteDeadlineSchema, await body()).deadline)
+  return { ok: true }
+})
+route('DELETE', '/quote-invites/:id', async ({ repos, ctx, params }) => {
+  await quotes.revokeQuoteInvite(repos, ctx, parse(uuidParam, params.id))
+  return { ok: true }
+})
+
 // ----------------------------------------------------------------------------- dispatcher
 function json(data: unknown, status: number, correlationId: string) {
   return new Response(JSON.stringify(data), {
@@ -339,6 +373,13 @@ export async function handle(req: Request): Promise<Response> {
     if (path.startsWith('/dev-storage/')) {
       if (dataSource() !== 'memory') throw new AppError('NOT_FOUND', 'Rota inexistente.', 404)
       return handleDevStorage(req, path.slice('/dev-storage/'.length))
+    }
+    // Link de cotação: público (o token do link + o código por e-mail são a autorização)
+    if (path.startsWith('/cotacao/')) return await handleQuotePortal(req, path, correlationId)
+    // E-mails "enviados" no modo demonstração (os testes de tela leem o código de acesso daqui)
+    if (path === '/dev-outbox') {
+      if (dataSource() !== 'memory') throw new AppError('NOT_FOUND', 'Rota inexistente.', 404)
+      return json(demoOutbox(), 200, correlationId)
     }
     if (path === '/demo-users') {
       if (dataSource() !== 'memory') throw new AppError('NOT_FOUND', 'Rota inexistente.', 404)

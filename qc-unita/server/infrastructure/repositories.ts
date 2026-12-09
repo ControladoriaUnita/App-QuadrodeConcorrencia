@@ -52,3 +52,17 @@ export async function openSession(
   const actor = await repos.identity.loadActor(userId)
   return actor ? { repos, actor, elevated: () => repos } : null
 }
+
+/**
+ * Repositórios do link de cotação (fornecedor sem login): sem as regras de acesso por linha
+ * (service_role no Supabase). Cada caso de uso do portal confere o convite antes de ler ou gravar.
+ */
+export async function openSystemRepos(ctx: Pick<RequestContext, 'correlationId'>): Promise<Repositories> {
+  if (dataSource() === 'supabase') {
+    const service = createServiceClient({ correlationId: ctx.correlationId, origin: 'system', actorId: null })
+    return createSupabaseRepositories(service, service)
+  }
+  const db = getMemoryDb()
+  await ensureSeeded(db)
+  return createMemoryRepositories(db, { actorId: null, origin: 'system', correlationId: ctx.correlationId })
+}

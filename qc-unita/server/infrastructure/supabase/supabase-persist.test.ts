@@ -42,6 +42,7 @@ function fakeDb(tables: Record<string, Row[]>) {
         return b
       }
     }
+    b.maybeSingle = () => Promise.resolve({ data: rows[0] ?? null, error: null })
     b.range = (from: number, to: number) => Promise.resolve({ data: rows.slice(from, to + 1), error: null })
     b.then = (ok: (v: unknown) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve(result()).then(ok, ko)
     return b
@@ -140,5 +141,24 @@ describe('allPages', () => {
     })
     expect(rows).toEqual([1, 2, 3])
     expect(calls).toBe(1)
+  })
+})
+
+describe('preços com "Não possuo" (link de cotação)', () => {
+  it('preço digitado tira a marcação e cada lote leva as mesmas colunas (o PostgREST gravaria null nas que faltam)', async () => {
+    const { db, ops } = fakeDb({ supplier_proposals: [{ id: 'p0', competition_supplier_id: 'cs0' }] })
+    const repos = createSupabaseRepositories(db, db)
+    await repos.competitions.upsertPrices('r', [
+      { competitionSupplierId: 'cs0', itemId: 'i0', unitPrice: '10' },
+      { competitionSupplierId: 'cs0', itemId: 'i1', unitPrice: null },
+      { competitionSupplierId: 'cs0', itemId: 'i2', unitPrice: null, unavailable: true, notes: null },
+    ])
+    const batches = ops.filter((o) => o.table === 'supplier_proposal_items' && o.op === 'upsert').map((o) => o.payload as Row[])
+    expect(batches).toHaveLength(3)
+    for (const b of batches) expect(new Set(b.map((r) => Object.keys(r).sort().join())).size).toBe(1)
+    const all = batches.flat()
+    expect(all.find((r) => r.competition_item_id === 'i0')).toMatchObject({ unit_price: '10', unavailable: false })
+    expect(all.find((r) => r.competition_item_id === 'i1')).not.toHaveProperty('unavailable')
+    expect(all.find((r) => r.competition_item_id === 'i2')).toMatchObject({ unit_price: null, unavailable: true })
   })
 })

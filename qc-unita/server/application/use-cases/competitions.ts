@@ -222,6 +222,19 @@ export async function recomputeAndSync(repos: Repositories, ctx: RequestContext,
   return map
 }
 
+/**
+ * Recálculo depois de o fornecedor enviar a cotação pelo link (não há usuário logado): a solicitação
+ * em rascunho acompanha os preços, mas nenhuma solicitação nova é gerada por aqui.
+ */
+export async function recomputeFromPortal(repos: Repositories, ctx: RequestContext, competitionId: string, revisionId: string): Promise<QcMap> {
+  const { map, data } = await recomputeWithData(repos, competitionId, revisionId)
+  if (data.revision.status === 'draft') {
+    const contracts = await repos.contracts.list({ competitionId })
+    if (contracts.some((c) => c.status === 'draft')) await syncContractRequests(repos, ctx, competitionId, revisionId, { create: false }, { data, contracts })
+  }
+  return map
+}
+
 export async function recompute(repos: Repositories, competitionId: string, revisionId: string): Promise<QcMap> {
   return (await recomputeWithData(repos, competitionId, revisionId)).map
 }

@@ -33,6 +33,7 @@ import { createSupabaseBudgetMappings, createSupabaseIndirect } from './supabase
 import { createSupabaseApprovalFlows } from './supabase-approval-flows'
 import { createSupabaseOutOfScope } from './supabase-out-of-scope'
 import { createSupabaseContracts } from './supabase-contracts'
+import { createSupabaseQuotes } from './supabase-quotes'
 import { allPages, inParallel } from './pages'
 
 type Json = Record<string, unknown>
@@ -292,6 +293,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
     indirect: createSupabaseIndirect(service),
     outOfScope: createSupabaseOutOfScope(db),
     approvalFlows: createSupabaseApprovalFlows(db),
+    quotes: createSupabaseQuotes(db),
 
     // ------------------------------------------------------------------ identidade
     identity: {
@@ -555,12 +557,12 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
             isPlaceholder: catalog?.is_placeholder === true,
           }
         })
-        type PriceRow = { itemId: string; unitPrice: string | null; notes: string | null; supplier_proposals: { competition_supplier_id: string } }
+        type PriceRow = { itemId: string; unitPrice: string | null; notes: string | null; unavailable: boolean | null; supplier_proposals: { competition_supplier_id: string } }
         const priceRows = proposalIds.length
           ? await allPages<PriceRow>((a, b) =>
               db
                 .from('supplier_proposal_items')
-                .select('itemId:competition_item_id, unitPrice:unit_price::text, notes, supplier_proposals(competition_supplier_id)')
+                .select('itemId:competition_item_id, unitPrice:unit_price::text, notes, unavailable, supplier_proposals(competition_supplier_id)')
                 .in('proposal_id', proposalIds)
                 .order('id')
                 .range(a, b),
@@ -605,6 +607,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
             itemId: p.itemId,
             unitPrice: p.unitPrice,
             notes: p.notes,
+            unavailable: p.unavailable === true,
           })),
           overrides: must(best) as unknown as CompetitionData['overrides'],
           approvals,
@@ -674,9 +677,20 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         for (const p of prices) {
           let proposalId = byProposal.get(p.competitionSupplierId)
           if (!proposalId) byProposal.set(p.competitionSupplierId, (proposalId = await proposalIdFor(p.competitionSupplierId)))
-          rows.push({ proposal_id: proposalId, competition_item_id: p.itemId, unit_price: p.unitPrice, ...(p.notes !== undefined ? { notes: p.notes } : {}) })
+          rows.push({
+            proposal_id: proposalId, competition_item_id: p.itemId, unit_price: p.unitPrice,
+            ...(p.notes !== undefined ? { notes: p.notes } : {}),
+            // Preço digitado tira o "Não possuo" (check proposal_item_unavailable_no_price)
+            ...(p.unavailable !== undefined ? { unavailable: p.unavailable } : p.unitPrice !== null ? { unavailable: false } : {}),
+          })
         }
-        must(await db.from('supplier_proposal_items').upsert(rows, { onConflict: 'proposal_id,competition_item_id' }))
+        // O PostgREST grava null nas colunas que faltam em parte das linhas: um lote por conjunto de colunas
+        const groups = new Map<string, typeof rows>()
+        for (const r of rows) {
+          const key = Object.keys(r).sort().join()
+          groups.set(key, [...(groups.get(key) ?? []), r])
+        }
+        for (const group of groups.values()) must(await db.from('supplier_proposal_items').upsert(group, { onConflict: 'proposal_id,competition_item_id' }))
       },
 
       async persistComputed(revisionId, computed) {
