@@ -27,6 +27,10 @@ export default defineConfig({
       MS_GRAPH_TENANT_ID: '',
       MS_GRAPH_CLIENT_ID: '',
       MS_GRAPH_CLIENT_SECRET: '',
+      // Link de cotação: no build da Vercel estas variáveis de produção existem e mudariam os testes
+      MAIL_SENDER: '',
+      QUOTE_SESSION_SECRET: '',
+      APP_URL: '',
     },
   },
 })

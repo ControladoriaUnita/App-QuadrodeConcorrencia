@@ -21,9 +21,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v26 |
-| dev | v27 |
+| dev | v28 |
 
-## v27 — dev (2026-12-09)
+## v28 — dev (2026-12-09)
+
+- **Corrige o deploy da v27, que falhou na Vercel:** as variáveis novas de produção (`APP_URL`, `MAIL_SENDER`, `QUOTE_SESSION_SECRET`) entravam nos testes que rodam dentro do build e derrubavam 6 testes do link de cotação (o link saía com o endereço de produção e o cookie era assinado com outro segredo). Os testes (Vitest e Playwright) agora fixam essas variáveis vazias, como já faziam com as `MS_GRAPH_*`. Nenhuma mudança no app: o conteúdo é o da v27.
+- Conferido com `verificar:vercel` simulando as variáveis de produção.
+
+## v27 — não publicada (2026-12-09; o deploy falhou, ver v28)
 
 - **E-mail do link de cotação pelo mesmo registro do Entra do SharePoint:** os convites e os códigos saem com as `MS_GRAPH_*` já cadastradas na Vercel (credencial federada, sem segredo novo). Basta somar a permissão de aplicativo **Mail.Send** a esse registro e informar a caixa remetente em `MAIL_SENDER`. Saem `MAIL_TENANT_ID`, `MAIL_CLIENT_ID` e `MAIL_CLIENT_SECRET`.
 - O token da credencial federada passa a ser lido também nas chamadas do link do fornecedor (o envio do código usa o mesmo login da Microsoft).
