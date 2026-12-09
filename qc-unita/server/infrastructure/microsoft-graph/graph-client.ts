@@ -135,6 +135,35 @@ export class GraphClient {
     return out
   }
 
+  // --------------------------------------------------------------------------- e-mail
+  /** Envia um e-mail HTML pela caixa `sender` (permissão de aplicativo Mail.Send). */
+  async sendMail(sender: string, message: { to: string[]; subject: string; html: string }): Promise<void> {
+    const res = await this.send(`${GRAPH}/users/${encodeURIComponent(sender)}/sendMail`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${await this.accessToken()}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        message: {
+          subject: message.subject,
+          body: { contentType: 'HTML', content: message.html },
+          toRecipients: message.to.map((address) => ({ emailAddress: { address } })),
+        },
+        saveToSentItems: true,
+      }),
+    })
+    if (res.status === 202) return
+    const detail = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? res.statusText
+    if (res.status === 401 || res.status === 403) {
+      this.token = null
+      throw new GraphError(
+        `O login na Microsoft funcionou, mas o aplicativo não tem permissão para enviar e-mail pela caixa ${sender} (Graph ${res.status}). ` +
+          'Falta a permissão de aplicativo Mail.Send com consentimento do administrador (ou a caixa está fora da política de acesso do Exchange).',
+        res.status,
+      )
+    }
+    if (res.status === 404) throw new GraphError(`A caixa de e-mail ${sender} não foi encontrada no Microsoft 365 (MAIL_SENDER): ${detail}`, 404)
+    throw new GraphError(`O Microsoft 365 recusou o e-mail (Graph ${res.status}): ${detail}`, res.status)
+  }
+
   // --------------------------------------------------------------------------- HTTP
   private async get(url: string, ref: SheetRef): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {

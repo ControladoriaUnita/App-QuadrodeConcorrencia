@@ -20,10 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v24 |
-| dev | v26 |
+| produção | v26 |
+| dev | v27 |
 
-## v26 — dev (2026-12-09)
+## v27 — dev (2026-12-09)
+
+- **E-mail do link de cotação pelo mesmo registro do Entra do SharePoint:** os convites e os códigos saem com as `MS_GRAPH_*` já cadastradas na Vercel (credencial federada, sem segredo novo). Basta somar a permissão de aplicativo **Mail.Send** a esse registro e informar a caixa remetente em `MAIL_SENDER`. Saem `MAIL_TENANT_ID`, `MAIL_CLIENT_ID` e `MAIL_CLIENT_SECRET`.
+- O token da credencial federada passa a ser lido também nas chamadas do link do fornecedor (o envio do código usa o mesmo login da Microsoft).
+- Mensagens claras quando falta o Mail.Send ou a caixa remetente não existe. Testes novos do envio (`mailer.test.ts`).
+- `verificar`: 288 testes do Vitest (9 pulados), 45 de tela e build.
+
+## v26 — produção (2026-12-09)
 
 - **Link de cotação para os fornecedores do mapa** (mesma dinâmica do portal do Cadastro de Fornecedores): na aba **Fornecedores e condições** o comprador define a **data limite** e clica em **Enviar link** para cada fornecedor. O QC manda o convite por e-mail e mostra o link para copiar; a situação de cada um aparece na hora (link enviado, abriu o link, respondeu, prazo vencido). "Reenviar link" cancela o anterior.
 - **O fornecedor, sem login:** abre o link, recebe um código de 6 dígitos no e-mail (10 min, 5 tentativas) e vê só os itens do mapa com descrição, unidade e quantidade — nunca o orçamento nem os concorrentes. Informa o unitário de cada item ou marca **Não possuo**, a observação por item, as condições comerciais (prazo, pagamento, reajuste, nº e validade da proposta) e anexa a **proposta em PDF**. Pode corrigir e reenviar até a data limite e enquanto o QC estiver em rascunho.

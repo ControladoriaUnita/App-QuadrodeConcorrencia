@@ -7,7 +7,7 @@
 import { AppError } from '../../application/context'
 import type { BudgetSheetSource } from '../../application/ports'
 import { envOption, envValue } from '../env'
-import { GraphClient, type SheetRef } from '../microsoft-graph/graph-client'
+import { GraphClient, type GraphCredentials, type SheetRef } from '../microsoft-graph/graph-client'
 import { GraphBudgetSheetSource } from './graph-budget-sheet'
 import { MockBudgetSheetSource } from './mock-budget-sheet'
 
@@ -38,17 +38,27 @@ export function rememberOidcToken(token: string | null) {
   if (token) oidcToken = token
 }
 
-export function createBudgetSheetSource(env: NodeJS.ProcessEnv = process.env): BudgetSheetSource {
+/**
+ * Credenciais do registro do QC no Entra (MS_GRAPH_*): o mesmo app lê os orçamentos no SharePoint e
+ * envia os e-mails do link de cotação. null quando faltam tenant, client ou prova (segredo/federada).
+ */
+export function graphCredentialsFromEnv(env: NodeJS.ProcessEnv = process.env): GraphCredentials | null {
   const tenantId = envValue('MS_GRAPH_TENANT_ID', env)
   const clientId = envValue('MS_GRAPH_CLIENT_ID', env)
   const clientSecret = envValue('MS_GRAPH_CLIENT_SECRET', env)
   // Na Vercel o token OIDC da implantação serve de prova (credencial federada no Entra ID)
   const federated = env.VERCEL === '1' || !!envValue('VERCEL_OIDC_TOKEN', env)
+  if (!tenantId || !clientId || (!clientSecret && !federated)) return null
+  return { tenantId, clientId, clientSecret, federatedAssertion: () => oidcToken ?? envValue('VERCEL_OIDC_TOKEN', env) }
+}
 
-  if (tenantId && clientId && (clientSecret || federated)) {
-    const client = new GraphClient({ tenantId, clientId, clientSecret, federatedAssertion: () => oidcToken ?? envValue('VERCEL_OIDC_TOKEN', env) })
-    return new GraphBudgetSheetSource(client, budgetSheetRef(env))
-  }
+export function createBudgetSheetSource(env: NodeJS.ProcessEnv = process.env): BudgetSheetSource {
+  const credentials = graphCredentialsFromEnv(env)
+  if (credentials) return new GraphBudgetSheetSource(new GraphClient(credentials), budgetSheetRef(env))
+  const tenantId = envValue('MS_GRAPH_TENANT_ID', env)
+  const clientId = envValue('MS_GRAPH_CLIENT_ID', env)
+  const clientSecret = envValue('MS_GRAPH_CLIENT_SECRET', env)
+  const federated = env.VERCEL === '1' || !!envValue('VERCEL_OIDC_TOKEN', env)
   if (envOption('DATA_SOURCE', env) !== 'supabase') return new MockBudgetSheetSource()
 
   const missing = [

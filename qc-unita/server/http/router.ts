@@ -375,6 +375,9 @@ export async function handle(req: Request): Promise<Response> {
       return handleDevStorage(req, path.slice('/dev-storage/'.length))
     }
     // Link de cotação: público (o token do link + o código por e-mail são a autorização)
+    // Credencial federada da Microsoft (Vercel): o token OIDC chega em cada requisição (também no link
+    // de cotação, que envia o código por e-mail pelo mesmo registro do Entra)
+    rememberOidcToken(req.headers.get('x-vercel-oidc-token'))
     if (path.startsWith('/cotacao/')) return await handleQuotePortal(req, path, correlationId)
     // E-mails "enviados" no modo demonstração (os testes de tela leem o código de acesso daqui)
     if (path === '/dev-outbox') {
@@ -395,8 +398,6 @@ export async function handle(req: Request): Promise<Response> {
       throw new AppError(exists ? 'METHOD_NOT_ALLOWED' : 'NOT_FOUND', exists ? 'Método não permitido.' : 'Rota inexistente.', exists ? 405 : 404)
     }
 
-    // Credencial federada da Microsoft (Vercel): o token OIDC chega em cada requisição
-    rememberOidcToken(req.headers.get('x-vercel-oidc-token'))
     const origin = req.headers.get('x-audit-origin') === 'api' ? 'api' : 'ui'
     const session = await openSession(
       { authorization: req.headers.get('authorization'), demoUser: req.headers.get('x-demo-user') },

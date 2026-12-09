@@ -10,30 +10,29 @@ entram direto no mapa.
 - [ ] Rodar `supabase/migrations/030_quote_portal.sql` no SQL Editor (tabela `quote_invites` e o
       "Não possuo" nos preços).
 
-## 2. Registro no Entra para o envio de e-mail
+## 2. Permissão de e-mail no registro que já existe
 
-Um registro próprio do QC (separado do login e do SharePoint):
+O QC envia os e-mails pelo **mesmo registro do Entra que lê os orçamentos no SharePoint** (variáveis
+`MS_GRAPH_TENANT_ID` / `MS_GRAPH_CLIENT_ID` já cadastradas na Vercel, com a credencial federada). Não há
+registro novo nem segredo novo; só falta a permissão:
 
-- [ ] **Novo registro**: `Quadro de Concorrência — e-mail`, locatário único. Não precisa de URI de redirecionamento.
-- [ ] **Permissões de API → Microsoft Graph → Permissões de aplicativo → Mail.Send** → *Conceder consentimento do administrador*.
-- [ ] **Segredo do cliente** (24 meses). Vencimento: ____/____/______
-- [ ] Recomendado (TI): limitar o aplicativo à caixa remetente com uma *Application Access Policy* do Exchange,
-      para ele não poder enviar em nome de outras caixas.
+- [ ] Entra → **Registros de aplicativo** → o app do QC (o mesmo do SharePoint) → **Permissões de API →
+      Adicionar → Microsoft Graph → Permissões de aplicativo → Mail.Send** → *Conceder consentimento do administrador*.
+- [ ] Recomendado (TI): limitar o envio à caixa remetente com uma *Application Access Policy* do Exchange,
+      para o app não poder enviar em nome de outras caixas.
 - [ ] Caixa remetente definida (ex.: `suprimentos@unitaengenharia.com.br`): ______________________
 
 ## 3. Variáveis na Vercel (Production)
 
 | Variável | Valor |
 |---|---|
-| `MAIL_TENANT_ID` | ID do locatário da Unità |
-| `MAIL_CLIENT_ID` | ID do aplicativo do registro acima |
-| `MAIL_CLIENT_SECRET` | o **Valor** do segredo |
 | `MAIL_SENDER` | a caixa remetente |
 | `QUOTE_SESSION_SECRET` | 32+ caracteres aleatórios (ex.: `openssl rand -base64 48`) |
 | `APP_URL` | `https://quadro-de-concorrencia.vercel.app` |
 
-Sem as `MAIL_*` o QC gera o link mas avisa que o e-mail não saiu; o comprador pode copiar o link, mas o
-fornecedor não recebe o código para entrar. Sem `QUOTE_SESSION_SECRET` o fornecedor não consegue entrar.
+As `MS_GRAPH_*` continuam como estão. Sem `MAIL_SENDER` (ou sem o Mail.Send) o QC gera o link mas avisa
+que o e-mail não saiu; o comprador pode copiar o link, mas o fornecedor não recebe o código para entrar.
+Sem `QUOTE_SESSION_SECRET` o fornecedor não consegue entrar.
 
 ## 4. Teste antes de avisar a equipe
 
