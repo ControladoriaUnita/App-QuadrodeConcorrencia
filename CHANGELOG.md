@@ -20,10 +20,18 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v41 |
-| dev | v41 |
+| produção | v42 |
+| dev | v42 |
 
-## v41 — produção (2026-12-14)
+## v42 — produção (2026-12-14)
+
+- **Escala pela tela (zoom já ajustado):** o app abre menor em notebooks, como um zoom do navegador: 87,5% em telas de até 1440 px de largura e 94% até 1700 px; monitores maiores ficam no tamanho normal. O menu lateral mantém largura mínima para os rótulos não quebrarem, e o topo, o menu e as abas fixas acompanham a escala.
+- **Barras de rolagem finas e discretas** em todo o app (claras no menu lateral grafite).
+- **QC sem rolagem lateral da página:** em telas de 1280 px ou menores, as tabelas de Vínculos e insumos e de Fornecedores empurravam a página para o lado; agora rolam dentro do próprio quadro.
+- **Cabeçalho da obra em telas menores:** os cinco indicadores (orçamento, contratado, em aprovação, em cotação, saldo) ficam em uma linha só a partir de telas largas; em telas de até ~1280 px quebram em duas linhas com divisórias certas, sem passar da tela.
+- Conferido em 768, 1024, 1280, 1366 e 1920 px, com o menu lateral aberto e recolhido, em todas as telas do app; teste de tela novo garante que obra, orçamento e QC não rolam na horizontal em 1024 px.
+
+## v41 (2026-12-14)
 
 - **Orçamentos do SharePoint sem baixar o arquivo à toa:** a cada 5 minutos o app só confere a versão do BD_Orçamentos.xlsx e baixa de novo apenas se ele mudou; antes baixava e lia o arquivo inteiro a cada 5 minutos. Cada carga registra nos logs da Vercel o tamanho do arquivo e o tempo de download e de leitura (`[sharepoint]`), para acompanhar o crescimento.
 

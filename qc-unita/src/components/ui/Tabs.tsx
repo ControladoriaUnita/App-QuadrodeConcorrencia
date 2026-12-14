@@ -18,7 +18,7 @@ export function Tabs<K extends string>({ items, value, onChange, sticky, trailin
       role="tablist"
       className={cn(
         'flex items-center gap-1 overflow-x-auto border-b border-border',
-        sticky && 'sticky top-[58px] z-20 -mx-4 bg-background px-4 lg:-mx-6 lg:px-6 2xl:-mx-10 2xl:px-10',
+        sticky && 'sticky top-[calc(3.5rem+2px)] z-20 -mx-4 bg-background px-4 lg:-mx-6 lg:px-6 2xl:-mx-10 2xl:px-10',
       )}
     >
       {items.map((t) => {

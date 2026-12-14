@@ -84,7 +84,8 @@ export function ConsumptionStrip({ ov }: { ov: WorkOverview }) {
           <ConsumptionMeter size="sm" values={{ budget: ov.budget, contracted: t.contracted, inApproval: t.inApproval, quoting: t.quoting }} />
         </div>
       </div>
-      <div className="grid grid-cols-2 border-t border-border sm:grid-cols-3 lg:grid-cols-5">
+      {/* gap-px sobre o fundo da borda: linhas entre as células em qualquer número de colunas */}
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-b-card border-t border-border bg-border sm:grid-cols-3 xl:grid-cols-5">
         {[
           { label: 'Orçamento geral', value: ov.budget, hint: null, tone: undefined },
           { label: 'Contratado', value: t.contracted, hint: formatPercent(t.contractedRatio, 1), tone: undefined },
@@ -97,7 +98,7 @@ export function ConsumptionStrip({ ov }: { ov: WorkOverview }) {
             tone: t.balance.isNegative() ? 'text-error' : 'text-success',
           },
         ].map((k, i) => (
-          <div key={k.label} className={cn('min-w-0 px-4 py-1.5', i > 0 && 'border-l border-border')}>
+          <div key={k.label} className={cn('min-w-0 bg-surface px-4 py-1.5', i === 4 && 'col-span-2 xl:col-span-1')}>
             <p className="truncate text-[11px] font-medium text-text-muted">{k.label}</p>
             <p className="tabular text-sm font-semibold whitespace-nowrap text-text">
               {formatBRL(k.value)}

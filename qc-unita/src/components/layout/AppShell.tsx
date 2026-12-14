@@ -175,9 +175,9 @@ export function AppShell() {
         </div>
       </header>
       <div className="flex">
-        {/* top-[58px] = header de 56px + borda de 2px, o mesmo deslocamento das abas fixas (Tabs sticky) */}
+        {/* top-[calc(3.5rem+2px)] = header de 56px + borda de 2px, o mesmo deslocamento das abas fixas (Tabs sticky) */}
         {/* Recolhida, a barra vira uma faixa estreita só com o botão de mostrar */}
-        <aside className={cn('sticky top-[58px] flex h-[calc(100dvh-58px)] shrink-0 flex-col bg-secondary', navHidden ? 'w-10' : 'w-60')}>
+        <aside className={cn('sticky top-[calc(3.5rem+2px)] flex h-[calc(100dvh-3.5rem-2px)] shrink-0 flex-col bg-secondary', navHidden ? 'w-10' : 'w-[max(15rem,232px)]')}>
           <div className={cn('flex pt-2', navHidden ? 'justify-center' : 'justify-end px-2')}>
             <button
               type="button"
@@ -225,7 +225,7 @@ export function AppShell() {
                   {open ? <ChevronDown className="size-4 shrink-0 text-ink-500" /> : <ChevronRight className="size-4 shrink-0 text-ink-500" />}
                 </button>
                 {open && (
-                  <div className="mt-1 mb-2 ml-[21px] grid gap-0.5 border-l border-white/10 pl-2">
+                  <div className="mt-1 mb-2 ml-[calc(0.75rem+9px)] grid gap-0.5 border-l border-white/10 pl-2">
                     {items.map((n) => {
                       const active = n.match.test(pathname)
                       const cls = 'flex items-center rounded-lg px-2.5 py-1.5 text-[13px] transition-colors'

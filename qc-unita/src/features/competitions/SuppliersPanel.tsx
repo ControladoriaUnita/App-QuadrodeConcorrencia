@@ -41,7 +41,7 @@ export function SuppliersPanel({ detail, map, today, adding, onAdd, onUpdate, on
   }))
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       {detail.can.edit && (
         <Card>
           <CardBody className="flex flex-wrap items-end gap-3">

@@ -50,7 +50,7 @@ export function LinksPanel({ detail, map, saving, adding, onSaveLines, onAddLine
   const unused = map.unusedReferenceIds
 
   return (
-    <div className="grid gap-3">
+    <div className="grid grid-cols-1 gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <SegmentedControl label="Visão" items={VIEWS} value={view} onChange={setView} />
         {unused.length > 0 && <Badge tone="warning">{unused.length} referência(s) sem uso no mapa de cotação</Badge>}
