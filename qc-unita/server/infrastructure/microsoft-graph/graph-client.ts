@@ -69,13 +69,13 @@ const GRAPH = 'https://graph.microsoft.com/v1.0'
 const JWT_BEARER = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
 const DEFAULT_TIMEOUT_MS = 30_000
 const MAX_RETRIES = 2
-/** Arquivo baixado (quando o Excel na web recusa) vale por 5 min, como o cache dos orçamentos */
+/** De quanto em quanto tempo o arquivo baixado confere se mudou no SharePoint (quando o Excel na web recusa) */
 const FILE_TTL_MS = 5 * 60 * 1000
 
 export class GraphClient {
   private token: { value: string; expiresAt: number } | null = null
   private pendingToken: Promise<string> | null = null
-  private readonly files = new Map<string, { at: number; rows: Promise<CellValue[][]> }>()
+  private readonly files = new Map<string, { checkedAt: number; cTag: string; rows: Promise<CellValue[][]> }>()
   private readonly fetchImpl: Fetch
   private readonly timeoutMs: number
   /** Como o último token foi obtido */
@@ -122,36 +122,50 @@ export class GraphClient {
     )
   }
 
-  /** Lê pelo Excel na web; se ele recusar o arquivo (WAC), baixa o arquivo e lê a aba dele. */
+  /** Lê pelo Excel na web; se ele recusar o arquivo (WAC), lê a aba do arquivo baixado. */
   private async viaFile<T>(ref: SheetRef, viaGraph: () => Promise<T>, viaRows: (rows: CellValue[][]) => T): Promise<T> {
     const key = `${ref.driveId}|${ref.itemId}|${ref.sheet}`
-    let file = this.files.get(key)
-    if (file && Date.now() - file.at > FILE_TTL_MS) this.files.delete(key)
-    file = this.files.get(key)
-    if (!file) {
+    if (!this.files.has(key)) {
       try {
         return await viaGraph()
       } catch (e) {
         if (!(e instanceof WacError)) throw e
       }
-      file = this.files.get(key)
-      if (!file) {
-        file = { at: Date.now(), rows: this.download(ref) }
-        this.files.set(key, file)
-        file.rows.catch(() => this.files.delete(key))
-      }
     }
-    return viaRows(await file.rows)
+    return viaRows(await this.fileRows(ref, key))
+  }
+
+  /** Arquivo baixado e lido; passado o prazo, confere a versão (cTag) e só baixa de novo se o arquivo mudou. */
+  private fileRows(ref: SheetRef, key: string): Promise<CellValue[][]> {
+    const old = this.files.get(key)
+    if (old && Date.now() - old.checkedAt < FILE_TTL_MS) return old.rows
+    const entry = { checkedAt: Date.now(), cTag: '', rows: Promise.resolve<CellValue[][]>([]) }
+    entry.rows = (async () => {
+      const meta = (await this.get(`${itemUrl(ref)}?$select=cTag`, ref)) as { cTag?: string }
+      entry.cTag = meta.cTag ?? ''
+      if (old && entry.cTag && entry.cTag === old.cTag) return old.rows
+      return this.download(ref)
+    })()
+    this.files.set(key, entry)
+    entry.rows.catch(() => {
+      if (this.files.get(key) === entry) this.files.delete(key)
+    })
+    return entry.rows
   }
 
   private async download(ref: SheetRef): Promise<CellValue[][]> {
+    const t0 = Date.now()
     const res = await this.send(`${itemUrl(ref)}/content`, { headers: { authorization: `Bearer ${await this.accessToken()}` } })
     if (!res.ok) throw new GraphError(`Não foi possível baixar o arquivo de orçamentos do SharePoint (Graph ${res.status}).`, res.status)
+    const bytes = Buffer.from(await res.arrayBuffer())
+    const t1 = Date.now()
     const { readSheet, SheetNotFoundError } = await import('read-excel-file/node')
-    const data = await readSheet(Buffer.from(await res.arrayBuffer()), ref.sheet).catch((e: unknown) => {
+    const data = await readSheet(bytes, ref.sheet).catch((e: unknown) => {
       if (e instanceof SheetNotFoundError) throw new GraphError(`O arquivo de orçamentos não tem a aba "${ref.sheet}". Renomeie a aba ou ajuste BUDGET_SHEET_NAME.`, 404)
       throw e
     })
+    // Medida para acompanhar o crescimento do arquivo nos logs da Vercel
+    console.info(`[sharepoint] aba ${ref.sheet}: ${(bytes.length / 1e6).toFixed(1)} MB baixados em ${t1 - t0} ms, ${data.length} linhas lidas em ${Date.now() - t1} ms`)
     // Datas viram o número de série do Excel, como o Graph devolve
     return data.map((row) => row.map((v) => (v instanceof Date ? v.getTime() / 86_400_000 + 25_569 : (v as CellValue))))
   }

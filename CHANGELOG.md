@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v40 |
-| dev | v40 |
+| produção | v41 |
+| dev | v41 |
 
-## v40 — produção (2026-12-14)
+## v41 — produção (2026-12-14)
+
+- **Orçamentos do SharePoint sem baixar o arquivo à toa:** a cada 5 minutos o app só confere a versão do BD_Orçamentos.xlsx e baixa de novo apenas se ele mudou; antes baixava e lia o arquivo inteiro a cada 5 minutos. Cada carga registra nos logs da Vercel o tamanho do arquivo e o tempo de download e de leitura (`[sharepoint]`), para acompanhar o crescimento.
+
+## v40 (2026-12-14)
 
 - **Orçamentos do SharePoint mesmo quando o Excel na web recusa o arquivo:** se a Microsoft responder "Could not obtain a WAC access token" (o Excel na web não abre o arquivo, por tamanho ou proteção), o app baixa o BD_Orçamentos.xlsx e lê a aba Orçamento dele. O arquivo baixado vale por 5 minutos, como o cache dos orçamentos.
 

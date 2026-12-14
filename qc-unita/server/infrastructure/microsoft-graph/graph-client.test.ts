@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fakeGraph, json } from './fake-graph'
 import { columnIndex, columnName, columnRuns, GraphClient, parseArea, rowSpans, type CellValue, type SheetRef } from './graph-client'
 
@@ -134,26 +134,45 @@ describe('Excel na web recusa o arquivo (WAC)', () => {
     })
   }
 
-  it('baixa o arquivo uma vez e lê a aba dele, no mesmo formato do Graph', async () => {
+  afterEach(() => vi.useRealTimers())
+  const orc = { driveId: 'b!drive', itemId: '/06 - API/BD_Orçamentos.xlsx', sheet: 'Orçamento' }
+  const wacGraph = async () => {
     const bytes = await xlsx()
-    let downloads = 0
+    const state = { downloads: 0, cTag: 'v1' }
     const fetch = (async (input: string | URL | Request) => {
       const url = String(input)
       if (url.includes('login.microsoftonline.com')) return json(200, { access_token: 't', expires_in: 3600 })
       if (url.endsWith('/content')) {
-        downloads++
+        state.downloads++
         return new Response(bytes, { status: 200 })
       }
+      if (url.includes('select=cTag')) return json(200, { cTag: state.cTag })
       return json(403, { error: { message: 'Could not obtain a WAC access token.' } })
     }) as typeof globalThis.fetch
-    const client = new GraphClient(credentials, { fetch })
-    const orc = { driveId: 'b!drive', itemId: '/06 - API/BD_Orçamentos.xlsx', sheet: 'Orçamento' }
+    return { client: new GraphClient(credentials, { fetch }), state }
+  }
+
+  it('baixa o arquivo uma vez e lê a aba dele, no mesmo formato do Graph', async () => {
+    const { client, state } = await wacGraph()
     expect(await client.usedRange(orc)).toMatchObject({ firstRow: 1, lastRow: 2, firstColumn: 0, lastColumn: 1 })
     expect(await client.rangeValues(orc, 'A1:C2')).toEqual([
       ['Obra_pla', 'Valor', ''],
       [2041, 10.5, ''],
     ])
     expect(await client.readRows(orc, { columns: [0, 1], rows: [[2, 2]] })).toEqual([[2041, 10.5]])
-    expect(downloads).toBe(1)
+    expect(state.downloads).toBe(1)
+  })
+
+  it('passado o prazo, só baixa de novo se o arquivo mudou (cTag)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const { client, state } = await wacGraph()
+    await client.usedRange(orc)
+    vi.setSystemTime(Date.now() + 6 * 60_000)
+    await client.usedRange(orc)
+    expect(state.downloads).toBe(1)
+    state.cTag = 'v2'
+    vi.setSystemTime(Date.now() + 6 * 60_000)
+    await client.usedRange(orc)
+    expect(state.downloads).toBe(2)
   })
 })
