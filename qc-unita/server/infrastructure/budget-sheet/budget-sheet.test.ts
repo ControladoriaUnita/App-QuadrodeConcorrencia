@@ -92,7 +92,7 @@ describe('createBudgetSheetSource', () => {
     expect(createBudgetSheetSource({ DATA_SOURCE: 'memory' })).toBeInstanceOf(MockBudgetSheetSource)
     expect(createBudgetSheetSource({ MS_GRAPH_TENANT_ID: 't', MS_GRAPH_CLIENT_ID: 'c', MS_GRAPH_CLIENT_SECRET: 's' })).toBeInstanceOf(GraphBudgetSheetSource)
     // Na Vercel basta tenant + client (credencial federada)
-    expect(createBudgetSheetSource({ DATA_SOURCE: 'supabase', VERCEL: '1', MS_GRAPH_TENANT_ID: 't', MS_GRAPH_CLIENT_ID: 'c' }).sheetName).toBe('BD_Orcamento')
+    expect(createBudgetSheetSource({ DATA_SOURCE: 'supabase', VERCEL: '1', MS_GRAPH_TENANT_ID: 't', MS_GRAPH_CLIENT_ID: 'c' }).sheetName).toBe('Orçamento')
   })
 
   it('produção sem credenciais → lista as variáveis que faltam, sem valores', () => {

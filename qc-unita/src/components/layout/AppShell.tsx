@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import {
-  Building2,
   ChevronDown,
   ChevronRight,
   ClipboardCheck,
   FileText,
+  House,
   LayoutGrid,
   LogOut,
   Maximize,
@@ -57,7 +57,7 @@ interface NavItem {
 
 /**
  * Header grafite fixo (56px) com borda laranja de 2px — DESIGN_SYSTEM §7.
- * Navegação na lateral, em módulos: Concorrências (quadro, orçamento e fora de escopo da obra em uso) →
+ * Navegação na lateral: Início (lista de obras; é onde se troca de obra) e os módulos Concorrências (quadro, orçamento e fora de escopo da obra em uso) →
  * Contratos → Aprovações → Consulta (fornecedores, IPs e insumos da UAU) → Cadastros e configurações. O botão no topo da barra a recolhe.
  */
 export function AppShell() {
@@ -65,7 +65,6 @@ export function AppShell() {
   const roleLabel = user?.roles.map((r) => r.roleName).join(' · ')
   const workId = useCurrentWorkId()
   const works = useWorks()
-  const navigate = useNavigate()
   const { pathname } = useLocation()
   const fullscreen = useIsFullscreen()
   const known = works.data?.some((w) => w.id === workId)
@@ -143,44 +142,9 @@ export function AppShell() {
     <div className="min-h-full">
       <header className="sticky top-0 z-30 border-b-2 border-primary bg-secondary">
         <div className="flex h-14 items-center gap-4 px-4 lg:px-6 2xl:px-10">
-          <NavLink to="/" className="shrink-0" aria-label="Início">
+          <NavLink to="/obras" className="shrink-0" aria-label="Início">
             <img src={logoWhite} alt="Unità Engenharia" className="h-7" />
           </NavLink>
-
-          {/* Obra em uso: as abas abaixo trabalham sobre ela */}
-          <label className="flex min-w-0 shrink items-center gap-2 rounded-control bg-white/10 pl-2.5 text-sm text-white">
-            <Building2 className="size-4 shrink-0 text-primary" aria-hidden />
-            <span className="sr-only">Obra</span>
-            <select
-              aria-label="Obra"
-              className="h-8 max-w-48 min-w-0 cursor-pointer truncate bg-transparent pr-2 font-medium text-white outline-none [&>option]:text-text"
-              value={wid ?? ''}
-              onChange={(e) => {
-                const id = e.target.value
-                if (!id) return navigate('/obras')
-                // Mantém a aba atual ao trocar de obra; fora das abas da obra, abre o quadro de concorrências
-                const tab = /\/orcamento/.test(pathname)
-                  ? workPath.budget(id)
-                  : /\/contratos/.test(pathname)
-                    ? workPath.contracts(id)
-                    : /\/fora-de-escopo/.test(pathname)
-                      ? workPath.outOfScope(id)
-                      : /\/estruturas/.test(pathname)
-                        ? workPath.structures(id)
-                        : /\/medicoes/.test(pathname)
-                          ? workPath.measurements(id)
-                          : workPath.competitions(id)
-                navigate(tab)
-              }}
-            >
-              <option value="">{works.isLoading ? 'Carregando…' : 'Todas as obras…'}</option>
-              {works.data?.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.code} · {w.name}
-                </option>
-              ))}
-            </select>
-          </label>
 
           <div className="ml-auto flex shrink-0 items-center gap-3">
             <Button
@@ -227,6 +191,17 @@ export function AppShell() {
             </button>
           </div>
           <nav aria-label="Principal" hidden={navHidden} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          {/* Início: lista de obras; para trocar de obra, volta-se aqui (não há seletor de obra no topo) */}
+          <NavLink
+            to="/obras"
+            className={cn(
+              'mb-1 flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm font-medium transition-colors',
+              pathname === '/obras' ? 'border-primary bg-white/5 text-white' : 'border-transparent text-ink-200 hover:bg-white/5 hover:text-white',
+            )}
+          >
+            <House className="size-[18px] shrink-0" />
+            Início
+          </NavLink>
           {modules.map((m) => {
             const items = m.items.filter((n) => !n.permission || can(n.permission))
             if (!items.length) return null

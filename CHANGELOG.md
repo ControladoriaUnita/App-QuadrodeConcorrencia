@@ -20,10 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v37 |
-| dev | v37 |
+| produção | v38 |
+| dev | v38 |
 
-## v37 — produção (2026-12-14)
+## v38 — produção (2026-12-14)
+
+- **Início:** primeiro item do menu lateral, com a lista de obras. O seletor de obra saiu da barra de cima: para trocar de obra, volta-se ao Início e escolhe-se a obra. O logo também leva ao Início.
+- **Orçamentos do SharePoint vêm do arquivo BD_Orçamentos.xlsx:** o app passa a ler a aba **Orçamento** do Excel **BD_Orçamentos**, na pasta da API (site controle-ti), no lugar da aba BD_Orcamento do arquivo que estava fixado pelo ID. O arquivo é achado pelo caminho na biblioteca (`BUDGET_SHEET_ITEM_ID` aceita o ID ou o caminho começando com "/").
+
+## v37 (2026-12-14)
 
 - **Menu lateral no estilo de segmentos:** cada módulo é um item com ícone e nome (Concorrências, Contratos, Medições, Aprovações, Consulta, Cadastros e configurações), com as abas dentro dele; o módulo da tela aberta fica destacado com a borda laranja. A barra ficou um pouco mais larga para os nomes caberem.
 

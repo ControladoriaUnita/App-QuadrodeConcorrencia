@@ -1,5 +1,5 @@
 /**
- * Escolhe a fonte de orçamentos (aba BD_Orcamento) pelo ambiente:
+ * Escolhe a fonte de orçamentos (aba Orçamento do BD_Orçamentos) pelo ambiente:
  *  - credenciais do Microsoft Graph (tenant + client + segredo ou credencial federada da Vercel) → SharePoint;
  *  - sem credenciais no modo demonstração (DATA_SOURCE=memory) → exemplo em memória;
  *  - sem credenciais com DATA_SOURCE=supabase → erro claro com as variáveis que faltam (nunca os valores).
@@ -14,11 +14,14 @@ import { MockBudgetSheetSource } from './mock-budget-sheet'
 export { GraphBudgetSheetSource } from './graph-budget-sheet'
 export { MockBudgetSheetSource } from './mock-budget-sheet'
 
-/** Planilha de orçamentos padrão (SharePoint da Unità) */
+/**
+ * Planilha de orçamentos padrão (SharePoint da Unità, site controle-ti): "BD_Orçamentos",
+ * aba Orçamento, na pasta da API. Lida pelo caminho na biblioteca (o arquivo pode ser trocado no lugar).
+ */
 export const BUDGET_SHEET_DEFAULTS: SheetRef = {
   driveId: 'b!S3La9JidLE6c3ZTf28lb-loVt7u-9xdEoIsaVk0BY_mFzM2JIEI7SoDCfFHuzgqQ',
-  itemId: '01UQIHIUQQC7IHA3D5WFHKTF6TMWDHIWVI',
-  sheet: 'BD_Orcamento',
+  itemId: '/02 - Colaboração/05 - Planejamento e Controle/06 - API/BD_Orçamentos.xlsx',
+  sheet: 'Orçamento',
 }
 
 export function budgetSheetRef(env: NodeJS.ProcessEnv = process.env): SheetRef {

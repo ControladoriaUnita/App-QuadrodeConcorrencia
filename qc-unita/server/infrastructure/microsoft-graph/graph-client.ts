@@ -22,6 +22,7 @@ export interface GraphCredentials {
 /** Planilha: arquivo no SharePoint/OneDrive + aba */
 export interface SheetRef {
   driveId: string
+  /** ID do arquivo na biblioteca, ou o caminho dele começando com "/" (ex.: /Pasta/Arquivo.xlsx) */
   itemId: string
   sheet: string
 }
@@ -267,7 +268,10 @@ export class GraphClient {
 }
 
 // ----------------------------------------------------------------------------- endereços
-const itemUrl = (ref: SheetRef) => `${GRAPH}/drives/${encodeURIComponent(ref.driveId)}/items/${encodeURIComponent(ref.itemId)}`
+const itemUrl = (ref: SheetRef) =>
+  ref.itemId.startsWith('/')
+    ? `${GRAPH}/drives/${encodeURIComponent(ref.driveId)}/root:${ref.itemId.split('/').map(encodeURIComponent).join('/')}:`
+    : `${GRAPH}/drives/${encodeURIComponent(ref.driveId)}/items/${encodeURIComponent(ref.itemId)}`
 
 const sheetUrl = (ref: SheetRef) => `${itemUrl(ref)}/workbook/worksheets('${encodeURIComponent(ref.sheet.replace(/'/g, "''"))}')`
 

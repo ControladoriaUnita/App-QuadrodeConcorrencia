@@ -23,6 +23,17 @@ test('abrir uma obra leva ao quadro de concorrências, e a tela inicial volta pa
   await expect(page).toHaveURL(url)
 })
 
+test('troca de obra só pelo Início: sem seletor de obra no topo', async ({ page }) => {
+  await page.goto('/obras')
+  await page.getByRole('link', { name: /Residencial Alpha/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Residencial Alpha' })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Obra', exact: true })).toHaveCount(0)
+  await nav(page).getByRole('link', { name: 'Início' }).click()
+  await expect(page).toHaveURL(/\/obras$/)
+  await page.getByRole('link', { name: /Condomínio Jardins BH/ }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Condomínio Jardins BH' })).toBeVisible()
+})
+
 test('arquivar obra tira da lista de ativas sem apagar, e desarquivar devolve', async ({ page }) => {
   await page.goto('/obras')
   await page.getByRole('link', { name: /Edifício Vila Nova/ }).click()

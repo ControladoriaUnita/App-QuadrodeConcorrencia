@@ -103,3 +103,19 @@ describe('GraphClient', () => {
     await expect(new GraphClient(credentials, { fetch, timeoutMs: 10 }).usedRange(ref)).rejects.toThrow('não respondeu em 0 s')
   })
 })
+
+describe('arquivo pelo caminho na biblioteca', () => {
+  it('itemId começando com "/" vira root:/caminho: (cada pasta codificada)', async () => {
+    const urls: string[] = []
+    const fetch = (async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('login.microsoftonline.com')) return json(200, { access_token: 't', expires_in: 3600 })
+      urls.push(url)
+      return json(200, { values: [['x']] })
+    }) as typeof globalThis.fetch
+    const byPath = { driveId: 'b!drive', itemId: '/06 - API/BD_Orçamentos.xlsx', sheet: 'Orçamento' }
+    await new GraphClient(credentials, { fetch }).rangeValues(byPath, 'A1:A1')
+    expect(decodeURIComponent(urls[0]!)).toContain("/drives/b!drive/root:/06 - API/BD_Orçamentos.xlsx:/workbook/worksheets('Orçamento')/range(address='A1:A1')")
+    expect(urls[0]).not.toContain('/items/')
+  })
+})
