@@ -20,7 +20,7 @@ interface NavItem {
 
 /**
  * Header grafite fixo (56px) com borda laranja de 2px — DESIGN_SYSTEM §7.
- * Abas na ordem do fluxo de criação: Orçamento → Fora de escopo → Concorrências → Fornecedores → Contratos e aditivos → Integração.
+ * Navegação na lateral, em módulos: Obra (fluxo da obra em uso) → Cadastros → Configurações.
  */
 export function AppShell() {
   const { user, demo, signOut, can } = useAuth()
@@ -33,16 +33,31 @@ export function AppShell() {
   const known = works.data?.some((w) => w.id === workId)
   const wid = known ? workId : null
 
-  const nav: NavItem[] = [
-    { label: 'Orçamento', to: wid && workPath.budget(wid), match: /^\/obras\/[^/]+\/orcamento/ },
-    { label: 'Fora de escopo', to: wid && workPath.outOfScope(wid), match: /^\/obras\/[^/]+\/fora-de-escopo/, permission: 'budget.read' },
-    { label: 'Concorrências', to: wid && workPath.competitions(wid), match: /^\/obras\/[^/]+\/(concorrencias|qc)|^\/concorrencias/ },
-    { label: 'Fornecedores', to: '/fornecedores', match: /^\/fornecedores/ },
-    { label: 'Consulta UAU', to: '/consulta-uau', match: /^\/consulta-uau/, permission: 'budget.read' },
-    { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
-    { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
-    { label: 'Integração ERP', to: '/integracao', match: /^\/integracao/, permission: 'integration.read' },
-    { label: 'Aprovações', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
+  const modules: { label: string; items: NavItem[] }[] = [
+    {
+      label: 'Obra',
+      items: [
+        { label: 'Orçamento', to: wid && workPath.budget(wid), match: /^\/obras\/[^/]+\/orcamento/ },
+        { label: 'Fora de escopo', to: wid && workPath.outOfScope(wid), match: /^\/obras\/[^/]+\/fora-de-escopo/, permission: 'budget.read' },
+        { label: 'Concorrências', to: wid && workPath.competitions(wid), match: /^\/obras\/[^/]+\/(concorrencias|qc)|^\/concorrencias/ },
+        { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
+      ],
+    },
+    {
+      label: 'Cadastros',
+      items: [
+        { label: 'Fornecedores', to: '/fornecedores', match: /^\/fornecedores/ },
+        { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
+        { label: 'Consulta UAU', to: '/consulta-uau', match: /^\/consulta-uau/, permission: 'budget.read' },
+      ],
+    },
+    {
+      label: 'Configurações',
+      items: [
+        { label: 'Aprovações', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
+        { label: 'Integração ERP', to: '/integracao', match: /^\/integracao/, permission: 'integration.read' },
+      ],
+    },
   ]
 
   return (
@@ -84,30 +99,6 @@ export function AppShell() {
             </select>
           </label>
 
-          <nav className="flex min-w-0 items-center gap-0.5 overflow-x-auto [scrollbar-width:none]" aria-label="Principal">
-            {nav
-              .filter((n) => !n.permission || can(n.permission))
-              .map((n, i) => {
-                const active = n.match.test(pathname)
-                const content = (
-                  <>
-                    <span className={cn('tabular mr-1.5 text-[11px]', active ? 'text-primary' : 'text-ink-500')}>{i + 1}</span>
-                    {n.label}
-                  </>
-                )
-                const cls = 'inline-flex items-center rounded-control px-2.5 py-1.5 text-sm font-medium whitespace-nowrap transition-colors'
-                return n.to ? (
-                  <NavLink key={n.label} to={n.to} aria-current={active ? 'page' : undefined} className={cn(cls, active ? 'bg-white/10 text-white' : 'text-ink-300 hover:text-white')}>
-                    {content}
-                  </NavLink>
-                ) : (
-                  <span key={n.label} className={cn(cls, 'cursor-not-allowed text-ink-500')} title="Selecione uma obra">
-                    {content}
-                  </span>
-                )
-              })}
-          </nav>
-
           <div className="ml-auto flex shrink-0 items-center gap-3">
             <Button
               variant="inverse"
@@ -136,9 +127,36 @@ export function AppShell() {
           </div>
         </div>
       </header>
-      <main className="px-4 pt-4 pb-8 lg:px-6 2xl:px-10">
-        <Outlet />
-      </main>
+      <div className="flex">
+        {/* top-[58px] = header de 56px + borda de 2px, o mesmo deslocamento das abas fixas (Tabs sticky) */}
+        <nav aria-label="Principal" className="sticky top-[58px] h-[calc(100dvh-58px)] w-52 shrink-0 overflow-y-auto bg-secondary px-2 py-4">
+          {modules.map((m) => {
+            const items = m.items.filter((n) => !n.permission || can(n.permission))
+            if (!items.length) return null
+            return (
+              <div key={m.label} className="mb-5">
+                <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">{m.label}</p>
+                {items.map((n) => {
+                  const active = n.match.test(pathname)
+                  const cls = 'flex items-center rounded-control border-l-2 px-2.5 py-1.5 text-sm font-medium transition-colors'
+                  return n.to ? (
+                    <NavLink key={n.label} to={n.to} aria-current={active ? 'page' : undefined} className={cn(cls, active ? 'border-primary bg-white/10 text-white' : 'border-transparent text-ink-300 hover:text-white')}>
+                      {n.label}
+                    </NavLink>
+                  ) : (
+                    <span key={n.label} className={cn(cls, 'cursor-not-allowed border-transparent text-ink-500')} title="Selecione uma obra">
+                      {n.label}
+                    </span>
+                  )
+                })}
+              </div>
+            )
+          })}
+        </nav>
+        <main className="min-w-0 flex-1 px-4 pt-4 pb-8 lg:px-6 2xl:px-10">
+          <Outlet />
+        </main>
+      </div>
     </div>
   )
 }

@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v31 |
-| dev | v32 |
+| produção | v33 |
+| dev | v33 |
 
-## v32 — dev (2026-12-14)
+## v33 — produção (2026-12-14)
+
+- **Navegação na lateral, em módulos:** as abas saem da barra superior e vão para uma barra lateral fixa, agrupadas em **Obra** (Orçamento, Fora de escopo, Concorrências, Contratos e aditivos), **Cadastros** (Fornecedores, De-para, Consulta UAU) e **Configurações** (Aprovações, Integração ERP). A barra superior mantém o logo, o seletor de obra, tela cheia, usuário e Sair. Rotas, permissões e telas não mudaram.
+
+## v32 — produção (2026-12-14)
 
 - **Enviar ao UAU — valor vinculado em centavos para baixo:** os vínculos ficam no app com 4 casas decimais e eram arredondados para o centavo mais próximo no envio; um vínculo de R$ x,xx5 subia um centavo e passava do total do item, e o UAU recusava ("valor vinculado com o planejamento é maior que o valor total do item"). Agora o valor é cortado nos centavos e nunca passa do total.
 - Teste do provider UAU cobre o caso.

@@ -39,7 +39,7 @@ No **modo demonstração** (`DATA_SOURCE=memory`) a API roda dentro do próprio 
 
 ## Fluxo de telas
 
-A barra superior tem o **seletor de obra** e as abas na ordem do fluxo: **1 Orçamento → 2 Fora de escopo → 3 Concorrências → 4 Fornecedores → 5 Contratos e aditivos → 6 Integração ERP**. Ao entrar, o app abre o **orçamento da última obra usada** (ou da única disponível); sem obra escolhida, a seleção de obras.
+A barra superior tem o **seletor de obra**; a barra lateral agrupa as abas em módulos: **Obra** (Orçamento → Fora de escopo → Concorrências → Contratos e aditivos), **Cadastros** (Fornecedores, De-para, Consulta UAU) e **Configurações** (Aprovações, Integração ERP). Ao entrar, o app abre o **orçamento da última obra usada** (ou da única disponível); sem obra escolhida, a seleção de obras.
 
 1. **Orçamento** (`/obras/:id/orcamento`, tela inicial) — a planilha do orçamento (Item → composição → insumos) com o comprometido por QC e o saldo livre; importar orçamento e "Nova concorrência" partem daqui.
 2. **Fora de escopo** (`/obras/:id/fora-de-escopo`) — custos que a obra precisa e que **não estão previstos no orçamento**, lançados à parte com motivo e justificativa (ver abaixo).
