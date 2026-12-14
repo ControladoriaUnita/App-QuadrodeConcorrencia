@@ -175,17 +175,16 @@ export class GraphClient {
         continue
       }
       if (res.ok) return res.json()
+      const detail = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? res.statusText
       if (res.status === 401 || res.status === 403) {
-        // O login funcionou (há token), mas o app não tem acesso ao arquivo
+        // O login funcionou (há token), mas a Microsoft recusou o arquivo; o motivo dela diz se é permissão, rótulo etc.
         this.token = null
         throw new GraphError(
-          `O login na Microsoft funcionou, mas o aplicativo não tem permissão para ler os orçamentos do SharePoint (Graph ${res.status}). ` +
-            'Falta o consentimento do administrador para Sites.Read.All (ou a liberação do site no Sites.Selected). ' +
-            'Depois de concedido, aguarde alguns minutos e tente de novo.',
+          `O login na Microsoft funcionou, mas ela recusou a leitura do arquivo de orçamentos do SharePoint (Graph ${res.status}: ${detail}). ` +
+            'Confira se o app tem Sites.Read.All com consentimento do administrador e se o arquivo não tem rótulo de confidencialidade que o criptografe.',
           res.status,
         )
       }
-      const detail = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? res.statusText
       if (res.status === 404) throw new GraphError(await this.describeNotFound(ref, detail), 404)
       throw new GraphError(`O Microsoft Graph respondeu ${res.status} ao ler a aba "${ref.sheet}": ${detail}`, res.status)
     }

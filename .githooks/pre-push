@@ -7,11 +7,19 @@ raiz="$(git rev-parse --show-toplevel)"
 
 while read -r ref_local sha_local ref_remota sha_remota; do
   if [ "$ref_remota" = "refs/heads/main" ]; then
+    # O mesmo código do app (árvore de qc-unita) já aprovado não roda de novo (ex.: só o CHANGELOG mudou)
+    arvore="$(git rev-parse "$sha_local:qc-unita")"
+    marca="$(git rev-parse --git-common-dir)/qc-verificado"
+    if [ "$(cat "$marca" 2>/dev/null)" = "$arvore" ]; then
+      echo "pre-push: este código do app já passou no verificar. Pulando."
+      continue
+    fi
     echo "pre-push: verificando antes de enviar ao main (produção)..."
     if ! npm --prefix "$raiz/qc-unita" run verificar; then
       echo "pre-push: a verificação falhou. Envio ao main cancelado."
       exit 1
     fi
+    echo "$arvore" > "$marca"
   fi
 done
 

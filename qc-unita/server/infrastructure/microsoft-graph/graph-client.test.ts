@@ -53,9 +53,9 @@ describe('GraphClient', () => {
     expect(throttled).toBe(2)
   })
 
-  it('sem permissão no arquivo → explica o consentimento que falta', async () => {
+  it('sem permissão no arquivo → mostra o motivo da Microsoft e o que conferir', async () => {
     const g = fakeGraph(sheet, { onRange: () => json(403, { error: { message: 'Access denied' } }) })
-    await expect(new GraphClient(credentials, { fetch: g.fetch }).rangeValues(ref, 'A1:A2')).rejects.toThrow(/Sites\.Read\.All/)
+    await expect(new GraphClient(credentials, { fetch: g.fetch }).rangeValues(ref, 'A1:A2')).rejects.toThrow(/Graph 403: Access denied.*Sites\.Read\.All.*rótulo/)
   })
 
   it('arquivo inacessível → aponta tenant, consentimento e as variáveis da planilha', async () => {

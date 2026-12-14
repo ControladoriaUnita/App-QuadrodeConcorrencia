@@ -18,6 +18,7 @@
     "check": "npm run typecheck && npm run lint:hex && npm test",
     "test:e2e": "playwright test",
     "verificar": "npm run check && npm run test:e2e && vite build",
+    "verificar:commit": "node scripts/verificar-commit.mjs",
     "verificar:vercel": "npm run check && vite build",
     "db:bundle": "node scripts/build-db-setup.mjs"
   },

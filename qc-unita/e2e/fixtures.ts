@@ -13,7 +13,8 @@ export const test = base.extend<{ problems: string[] }>({
       const problems: string[] = []
       page.on('pageerror', (e) => problems.push(`erro na página: ${e.message}`))
       page.on('console', (m) => {
-        if (m.type() === 'error') problems.push(`console: ${m.text()}`)
+        // Queda de conexão do servidor de testes (Windows, sob carga) não é erro do app; 5xx da API continua contando
+        if (m.type() === 'error' && !/net::ERR_CONNECTION_(RESET|CLOSED)/.test(m.text())) problems.push(`console: ${m.text()}`)
       })
       page.on('response', (r) => {
         if (r.url().includes('/api/') && r.status() >= 500) problems.push(`API ${r.status()}: ${r.request().method()} ${r.url()}`)

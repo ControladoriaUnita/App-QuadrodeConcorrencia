@@ -15,15 +15,20 @@ Os testes de tela ficam em `qc-unita/e2e`. Eles abrem o app inteiro no modo demo
 
 Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 1. A tag só é criada depois que o `verificar` passa.
-2. O hook `.githooks/pre-push` bloqueia o envio ao `main` se o `verificar` falhar. Ele é ativado com `git config core.hooksPath .githooks`.
+2. O hook `.githooks/pre-push` bloqueia o envio ao `main` se o `verificar` falhar. Ele é ativado com `git config core.hooksPath .githooks`. Se o código do app (pasta `qc-unita`) já passou no `npm run verificar:commit`, rodado depois do commit, o hook não repete a verificação.
 3. A Vercel roda `verificar:vercel` (tudo, menos os testes de tela, que precisam de navegador) como build. Se um teste falhar, a produção não é publicada.
 
 | Ambiente | Versão |
 |---|---|
-| produção | v38 |
-| dev | v38 |
+| produção | v39 |
+| dev | v39 |
 
-## v38 — produção (2026-12-14)
+## v39 — produção (2026-12-14)
+
+- **Liberação mais rápida:** `npm run verificar:commit` verifica o código commitado e o marca como aprovado; o hook de envio ao `main` pula a verificação quando o código do app é o mesmo (por exemplo, quando só o CHANGELOG mudou). Os testes de tela deixam de falhar por queda de conexão do servidor de testes (`ERR_CONNECTION_RESET`/`CLOSED`), que não é erro do app.
+- **Erro de acesso ao SharePoint mostra o motivo da Microsoft:** quando a leitura dos orçamentos é recusada (401/403), a mensagem traz o texto devolvido pela Microsoft e lembra de conferir a Sites.Read.All e o rótulo de confidencialidade do arquivo, em vez de afirmar que falta o consentimento.
+
+## v38 (2026-12-14)
 
 - **Início:** primeiro item do menu lateral, com a lista de obras. O seletor de obra saiu da barra de cima: para trocar de obra, volta-se ao Início e escolhe-se a obra. O logo também leva ao Início.
 - **Orçamentos do SharePoint vêm do arquivo BD_Orçamentos.xlsx:** o app passa a ler a aba **Orçamento** do Excel **BD_Orçamentos**, na pasta da API (site controle-ti), no lugar da aba BD_Orcamento do arquivo que estava fixado pelo ID. O arquivo é achado pelo caminho na biblioteca (`BUDGET_SHEET_ITEM_ID` aceita o ID ou o caminho começando com "/").
