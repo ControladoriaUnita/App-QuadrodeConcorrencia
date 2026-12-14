@@ -119,3 +119,41 @@ describe('arquivo pelo caminho na biblioteca', () => {
     expect(urls[0]).not.toContain('/items/')
   })
 })
+
+describe('Excel na web recusa o arquivo (WAC)', () => {
+  // xlsx mínimo de verdade: aba "Orçamento" com A1:B2 = Obra_pla | Valor / 2041 | 10,5
+  const xlsx = async () => {
+    const { zipSync, strToU8 } = await import('fflate')
+    const x = (s: string) => strToU8(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>${s}`)
+    return zipSync({
+      '[Content_Types].xml': x('<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'),
+      '_rels/.rels': x('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'),
+      'xl/workbook.xml': x('<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Orçamento" sheetId="1" r:id="rId1"/></sheets></workbook>'),
+      'xl/_rels/workbook.xml.rels': x('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
+      'xl/worksheets/sheet1.xml': x('<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Obra_pla</t></is></c><c r="B1" t="inlineStr"><is><t>Valor</t></is></c></row><row r="2"><c r="A2"><v>2041</v></c><c r="B2"><v>10.5</v></c></row></sheetData></worksheet>'),
+    })
+  }
+
+  it('baixa o arquivo uma vez e lê a aba dele, no mesmo formato do Graph', async () => {
+    const bytes = await xlsx()
+    let downloads = 0
+    const fetch = (async (input: string | URL | Request) => {
+      const url = String(input)
+      if (url.includes('login.microsoftonline.com')) return json(200, { access_token: 't', expires_in: 3600 })
+      if (url.endsWith('/content')) {
+        downloads++
+        return new Response(bytes, { status: 200 })
+      }
+      return json(403, { error: { message: 'Could not obtain a WAC access token.' } })
+    }) as typeof globalThis.fetch
+    const client = new GraphClient(credentials, { fetch })
+    const orc = { driveId: 'b!drive', itemId: '/06 - API/BD_Orçamentos.xlsx', sheet: 'Orçamento' }
+    expect(await client.usedRange(orc)).toMatchObject({ firstRow: 1, lastRow: 2, firstColumn: 0, lastColumn: 1 })
+    expect(await client.rangeValues(orc, 'A1:C2')).toEqual([
+      ['Obra_pla', 'Valor', ''],
+      [2041, 10.5, ''],
+    ])
+    expect(await client.readRows(orc, { columns: [0, 1], rows: [[2, 2]] })).toEqual([[2041, 10.5]])
+    expect(downloads).toBe(1)
+  })
+})

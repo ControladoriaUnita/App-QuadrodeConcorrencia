@@ -60,16 +60,22 @@ export class GraphError extends AppError {
   }
 }
 
+/** O Excel na web (WAC) não abriu o arquivo (tamanho, proteção…): a aba é lida do arquivo baixado. */
+class WacError extends GraphError {}
+
 type Fetch = typeof fetch
 
 const GRAPH = 'https://graph.microsoft.com/v1.0'
 const JWT_BEARER = 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer'
 const DEFAULT_TIMEOUT_MS = 30_000
 const MAX_RETRIES = 2
+/** Arquivo baixado (quando o Excel na web recusa) vale por 5 min, como o cache dos orçamentos */
+const FILE_TTL_MS = 5 * 60 * 1000
 
 export class GraphClient {
   private token: { value: string; expiresAt: number } | null = null
   private pendingToken: Promise<string> | null = null
+  private readonly files = new Map<string, { at: number; rows: Promise<CellValue[][]> }>()
   private readonly fetchImpl: Fetch
   private readonly timeoutMs: number
   /** Como o último token foi obtido */
@@ -86,16 +92,68 @@ export class GraphClient {
   // --------------------------------------------------------------------------- planilhas
   /** Endereço da área usada da aba (sem os valores). */
   async usedRange(ref: SheetRef): Promise<SheetArea> {
-    const body = (await this.get(`${sheetUrl(ref)}/usedRange(valuesOnly=true)?$select=address`, ref)) as { address?: string }
-    if (!body.address) throw new GraphError(`O Microsoft Graph não informou a área usada da aba "${ref.sheet}".`, 200)
-    return parseArea(body.address)
+    return this.viaFile(
+      ref,
+      async () => {
+        const body = (await this.get(`${sheetUrl(ref)}/usedRange(valuesOnly=true)?$select=address`, ref)) as { address?: string }
+        if (!body.address) throw new GraphError(`O Microsoft Graph não informou a área usada da aba "${ref.sheet}".`, 200)
+        return parseArea(body.address)
+      },
+      (rows) => parseArea(`A1:${columnName(Math.max(1, ...rows.map((r) => r.length)) - 1)}${Math.max(1, rows.length)}`),
+    )
   }
 
   /** Valores de uma faixa (ex.: "A2:V5001"). */
   async rangeValues(ref: SheetRef, address: string): Promise<CellValue[][]> {
-    const url = `${sheetUrl(ref)}/range(address='${encodeURIComponent(address)}')?$select=values`
-    const body = (await this.get(url, ref)) as { values?: CellValue[][] }
-    return body.values ?? []
+    return this.viaFile(
+      ref,
+      async () => {
+        const url = `${sheetUrl(ref)}/range(address='${encodeURIComponent(address)}')?$select=values`
+        const body = (await this.get(url, ref)) as { values?: CellValue[][] }
+        return body.values ?? []
+      },
+      (rows) => {
+        // Mesmo formato do Graph: matriz do tamanho pedido, célula vazia = ''
+        const a = parseArea(address)
+        return Array.from({ length: a.lastRow - a.firstRow + 1 }, (_, i) =>
+          Array.from({ length: a.lastColumn - a.firstColumn + 1 }, (_, j) => rows[a.firstRow - 1 + i]?.[a.firstColumn + j] ?? ''),
+        )
+      },
+    )
+  }
+
+  /** Lê pelo Excel na web; se ele recusar o arquivo (WAC), baixa o arquivo e lê a aba dele. */
+  private async viaFile<T>(ref: SheetRef, viaGraph: () => Promise<T>, viaRows: (rows: CellValue[][]) => T): Promise<T> {
+    const key = `${ref.driveId}|${ref.itemId}|${ref.sheet}`
+    let file = this.files.get(key)
+    if (file && Date.now() - file.at > FILE_TTL_MS) this.files.delete(key)
+    file = this.files.get(key)
+    if (!file) {
+      try {
+        return await viaGraph()
+      } catch (e) {
+        if (!(e instanceof WacError)) throw e
+      }
+      file = this.files.get(key)
+      if (!file) {
+        file = { at: Date.now(), rows: this.download(ref) }
+        this.files.set(key, file)
+        file.rows.catch(() => this.files.delete(key))
+      }
+    }
+    return viaRows(await file.rows)
+  }
+
+  private async download(ref: SheetRef): Promise<CellValue[][]> {
+    const res = await this.send(`${itemUrl(ref)}/content`, { headers: { authorization: `Bearer ${await this.accessToken()}` } })
+    if (!res.ok) throw new GraphError(`Não foi possível baixar o arquivo de orçamentos do SharePoint (Graph ${res.status}).`, res.status)
+    const { readSheet, SheetNotFoundError } = await import('read-excel-file/node')
+    const data = await readSheet(Buffer.from(await res.arrayBuffer()), ref.sheet).catch((e: unknown) => {
+      if (e instanceof SheetNotFoundError) throw new GraphError(`O arquivo de orçamentos não tem a aba "${ref.sheet}". Renomeie a aba ou ajuste BUDGET_SHEET_NAME.`, 404)
+      throw e
+    })
+    // Datas viram o número de série do Excel, como o Graph devolve
+    return data.map((row) => row.map((v) => (v instanceof Date ? v.getTime() / 86_400_000 + 25_569 : (v as CellValue))))
   }
 
   /**
@@ -178,6 +236,7 @@ export class GraphClient {
       const detail = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? res.statusText
       if (res.status === 401 || res.status === 403) {
         // O login funcionou (há token), mas a Microsoft recusou o arquivo; o motivo dela diz se é permissão, rótulo etc.
+        if (/WAC/.test(detail)) throw new WacError(`O Excel na web não abriu o arquivo de orçamentos (Graph ${res.status}: ${detail}).`, res.status)
         this.token = null
         throw new GraphError(
           `O login na Microsoft funcionou, mas ela recusou a leitura do arquivo de orçamentos do SharePoint (Graph ${res.status}: ${detail}). ` +

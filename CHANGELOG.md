@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v39 |
-| dev | v39 |
+| produção | v40 |
+| dev | v40 |
 
-## v39 — produção (2026-12-14)
+## v40 — produção (2026-12-14)
+
+- **Orçamentos do SharePoint mesmo quando o Excel na web recusa o arquivo:** se a Microsoft responder "Could not obtain a WAC access token" (o Excel na web não abre o arquivo, por tamanho ou proteção), o app baixa o BD_Orçamentos.xlsx e lê a aba Orçamento dele. O arquivo baixado vale por 5 minutos, como o cache dos orçamentos.
+
+## v39 (2026-12-14)
 
 - **Liberação mais rápida:** `npm run verificar:commit` verifica o código commitado e o marca como aprovado; o hook de envio ao `main` pula a verificação quando o código do app é o mesmo (por exemplo, quando só o CHANGELOG mudou). Os testes de tela deixam de falhar por queda de conexão do servidor de testes (`ERR_CONNECTION_RESET`/`CLOSED`), que não é erro do app.
 - **Erro de acesso ao SharePoint mostra o motivo da Microsoft:** quando a leitura dos orçamentos é recusada (401/403), a mensagem traz o texto devolvido pela Microsoft e lembra de conferir a Sites.Read.All e o rótulo de confidencialidade do arquivo, em vez de afirmar que falta o consentimento.
