@@ -10,7 +10,8 @@ describe('sessão do link de cotação', () => {
     const [body, sig] = token.split('.')
     const forged = Buffer.from(JSON.stringify({ sub: 'convite-2', exp: Math.floor(now / 1000) + 60 })).toString('base64url')
     expect(verifySession(`${forged}.${sig}`, now)).toBeNull()
-    expect(verifySession(`${body}.x${sig!.slice(1)}`, now)).toBeNull()
+    // Troca o 1º caractere por outro diferente (com "x" fixo, falhava quando a assinatura já começava com "x")
+    expect(verifySession(`${body}.${sig![0] === 'x' ? 'y' : 'x'}${sig!.slice(1)}`, now)).toBeNull()
     expect(verifySession('lixo', now)).toBeNull()
   })
 

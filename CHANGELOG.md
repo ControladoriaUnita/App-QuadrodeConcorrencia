@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v34 |
-| dev | v34 |
+| produção | v35 |
+| dev | v35 |
 
-## v34 — produção (2026-12-14)
+## v35 — produção (2026-12-14)
+
+- Publica a v34: um teste de segurança intermitente (assinatura que por acaso começava com "x") barrou o build da v34 na Vercel. O teste foi corrigido; o app não mudou.
+
+## v34 (2026-12-14, não publicada: build barrado pelo teste acima)
 
 - **Botão para recolher o menu lateral**, ao lado do logo; o app lembra a escolha.
 - **Menu em módulos:** **Concorrências** (Quadro de concorrências, Orçamento, Fora de escopo), **Contratos** (Contratos e aditivos, Estruturas), **Medições** (Medições de contratos), **Aprovações** (Minhas aprovações), **Consulta** (Fornecedores, IPs e Insumos da UAU) e **Cadastros e configurações** (De-para, Fluxos de aprovação, Integração ERP).
