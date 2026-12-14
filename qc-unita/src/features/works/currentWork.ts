@@ -33,6 +33,8 @@ export const workPath = {
   competition: (id: string, qcId: string) => `/obras/${id}/qc/${qcId}`,
   contracts: (id: string) => `/obras/${id}/contratos`,
   contract: (id: string, contractId: string) => `/obras/${id}/contratos/${contractId}`,
+  structures: (id: string) => `/obras/${id}/estruturas`,
+  measurements: (id: string) => `/obras/${id}/medicoes`,
 }
 
 /** Obra da URL, lembrada como a última usada. */

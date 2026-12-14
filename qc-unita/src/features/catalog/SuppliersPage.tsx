@@ -15,7 +15,7 @@ export function SuppliersPage() {
   const td = 'border-b border-border px-3 py-2.5'
   return (
     <div>
-      <PageHeader eyebrow="Cadastros" title="Fornecedores" description="Mapa de fornecedores com dados cadastrais e validade da CND." />
+      <PageHeader eyebrow="Consulta" title="Fornecedores" description="Fornecedores do cadastro da UAU, com dados cadastrais e validade da CND." />
       <Card>
         <div className="border-b border-border px-5 py-4">
           <div className="relative max-w-md">

@@ -79,7 +79,7 @@ export async function getCompetition(
   }
 }
 
-function withCapabilities(
+export function withCapabilities(
   ctx: RequestContext,
   data: CompetitionData,
   users: Map<string, string | null> = new Map(),

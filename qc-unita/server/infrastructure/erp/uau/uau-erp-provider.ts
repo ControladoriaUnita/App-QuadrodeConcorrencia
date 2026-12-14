@@ -2,14 +2,18 @@
  * ERPProvider da UAU. Implementa a leitura de fornecedores e do cadastro de insumos (sincronização),
  * as listas de empresas e obras ativas (seletor de "Nova obra"), os insumos do orçamento de uma
  * obra e a criação do contrato da solicitação concluída (CriarContrato, com o vínculo de cada IP ao
- * serviço do planejamento); o resto lança ErpNotConfiguredError e fica fora da sincronização "Tudo".
+ * serviço do planejamento), o adiantamento (pedido de compra), a estrutura e a medição; o resto lança ErpNotConfiguredError e fica fora da sincronização "Tudo".
  */
 import { Decimal } from '../../../../shared/domain/decimal'
 import { AppError } from '../../../application/context'
 import {
   byCompanyAndCode,
   ErpNotConfiguredError,
+  type AdvanceOrderKind,
+  type ErpAdvancePayload,
   type ErpContractPayload,
+  type ErpMeasurementPayload,
+  type ErpStructurePayload,
   type ERPProvider,
   type ErpCompany,
   type ErpMaterial,
@@ -44,6 +48,16 @@ const PLANNING_SERVICES_ROUTE = 'Planejamento/ConsultarServicoPlanejamentoPorObr
 /** Com só Empresa/Obra/Produto/Contrato devolve todos os IPs do planejamento, com Item e Serviço */
 const PLANNING_INPUTS_ROUTE = 'Planejamento/ConsultarSaldoSIPlanejada'
 const CREATE_CONTRACT_ROUTE = 'ContratoMaterialServico/CriarContrato'
+const CONTRACT_ITEMS_ROUTE = 'ContratoMaterialServico/ConsultarItensContrato'
+const WORK_ROUTE = 'Obras/ConsultarObraPorChave'
+const ADVANCE_MATERIAL_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento'
+const ADVANCE_SERVICE_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento'
+const STRUCTURE_ITEM_ROUTE = 'Estrutura/InserirItemDeEstrutura'
+const STRUCTURE_ROUTE = 'Estrutura/InserirEstrutura'
+const STRUCTURE_ENTRY_ROUTE = 'Estrutura/InserirItemNaEstrutura'
+const TRACKING_ROUTE = 'AcompanhamentosServicos/AcompanharServicoContrato'
+const TRACKING_READ_ROUTE = 'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico'
+const MEASUREMENT_ROUTE = 'Medicao/ManterMedicao'
 /** As listas mudam pouco: guardadas por alguns minutos na instância */
 const LIST_TTL_MS = 5 * 60 * 1000
 
@@ -208,10 +222,11 @@ export class UauERPProvider implements ERPProvider {
       Contratado: Number(p.supplierCode),
       // 0 = serviço, 1 = material, 2 = misto
       Controle: kinds.size > 1 ? 2 : kinds.has('material') ? 1 : 0,
+      ...(p.advance && { AdiantamentoParcial: true }),
       Itens: p.items.map((i) => {
         // Mesmo IP repetido no item vira um vínculo só, com os valores somados
         const byIp = new Map<string, Decimal>()
-        for (const l of i.links) byIp.set(l.planningCode, (byIp.get(l.planningCode) ?? Decimal.from(0)).plus(l.amount))
+        for (const l of i.links) { const ip = l.planningCode.toUpperCase(); byIp.set(ip, (byIp.get(ip) ?? Decimal.from(0)).plus(l.amount)) }
         return {
           CodigoItem: i.code,
           QtdeItem: Number(i.quantity),
@@ -234,6 +249,182 @@ export class UauERPProvider implements ERPProvider {
       throw uauError('O UAU respondeu sem o número do contrato. Confira no UAU se o contrato foi criado antes de enviar de novo.')
     }
     return { erpContractId: number }
+  }
+
+  /**
+   * Adiantamento: pedido de compra de adiantamento ligado ao contrato — um para os materiais
+   * (tipo 1) e outro para os serviços (tipo 15). Cada item entra na proporção adiantamento ÷ total
+   * do contrato; o vínculo de cada IP vai no mês da data do adiantamento.
+   */
+  async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
+    const kinds = (['material', 'service'] as const).filter((k) => !p.done[k] && p.items.some((i) => i.kind === k))
+    if (!kinds.length) return
+    const [itemNumbers, fiscal, planning] = await Promise.all([
+      this.contractItemNumbers(p.company, p.erpContractId, p.items.map((i) => i.code)),
+      this.fiscalWork(p.company, p.work),
+      this.planningByInput(p.company, p.work),
+    ])
+    const ratio = Decimal.from(p.amount).div(p.contractTotal, 10)
+    const [y, m, d] = p.on.split('-')
+    const date = `${m}/${d}/${y}`
+    const month = `${m}/${y}`
+    const lines = p.items.map((i, idx) => {
+      const quantity = floor4(Decimal.from(i.quantity).times(ratio))
+      const itemTotal = Decimal.from(i.quantity).times(i.unitPrice)
+      const byIp = new Map<string, Decimal>()
+      for (const l of i.links) {
+        const ip = l.planningCode.toUpperCase()
+        byIp.set(ip, (byIp.get(ip) ?? Decimal.from(0)).plus(l.amount))
+      }
+      const links = [...byIp].map(([ip, amount]) => {
+        const keys = planning.get(ip) ?? []
+        if (keys.length !== 1) throw new AppError('ERP_PLANNING', `IP ${ip} ${keys.length ? 'em mais de um serviço' : 'fora'} do planejamento da obra ${p.work} no UAU. O adiantamento não foi enviado.`, 422)
+        const k = keys[0]!
+        return {
+          produtoPl: k.Produto, contratoPl: k.Contrato, itemPl: k.Item, servicoPl: k.Servico, mesPl: month, codigoInsumoPl: ip,
+          quantidadeVinculo: itemTotal.isPositive() ? floor4(Decimal.from(quantity).times(amount).div(itemTotal, 10)) : 0,
+          numeroItemContrato: itemNumbers[idx],
+        }
+      })
+      return { item: i, quantity, links }
+    })
+    for (const kind of kinds) {
+      const mine = lines.filter((l) => l.item.kind === kind && l.quantity > 0)
+      const body = {
+        dadosPedido: {
+          codigoEmpresa: Number(p.company),
+          codigoObra: p.work,
+          codigoObraFiscal: fiscal,
+          considerarVinculoSemSaldoMes: true,
+          observacao: `Adiantamento do contrato ${p.erpContractId}`,
+        },
+        numeroContrato: Number(p.erpContractId),
+        listaDadosItemPedido: mine.map(({ item, quantity, links }) =>
+          kind === 'material'
+            ? { codigoInsumo: item.code, CAP: p.cap, unidade: item.unit, controleEstoque: 0, dataEntrega: date, quantidade: quantity, precoOrcado: Number(item.unitPrice), listaVinculo: links }
+            : { codigoServico: item.code, CAP: p.cap, unidade: item.unit, origemServico: 0, dataInicio: date, quantidade: quantity, precoOrcado: Number(item.unitPrice), listaVinculo: links },
+        ),
+      }
+      const res = await this.client.call(kind === 'material' ? ADVANCE_MATERIAL_ROUTE : ADVANCE_SERVICE_ROUTE, body, { timeoutMs: 45_000 })
+      // Resposta: [número do pedido, mensagem de erro]
+      const out = Array.isArray(res.data) ? res.data.map(str) : []
+      const label = kind === 'material' ? 'de materiais' : 'de serviços'
+      if (!res.ok || !/^\d+$/.test(out[0] ?? '') || out[1]) {
+        throw uauError(`O UAU recusou o pedido de adiantamento ${label} (HTTP ${res.status}).${out[1] ? ` ${out[1].slice(0, 200)}` : describe(res.data)}`)
+      }
+      await onOrder(kind, out[0]!)
+    }
+  }
+
+  /**
+   * Estrutura (torres e pavimentos): cadastra os itens de estrutura, cria a estrutura e grava as
+   * linhas (nível = 0, item = 1) na ordem da sequência. Item de estrutura já cadastrado segue.
+   */
+  async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void> {
+    const pending = p.entries.filter((e) => !e.sent).sort((a, b) => a.sequence.localeCompare(b.sequence, 'pt-BR', { numeric: true }))
+    const items = new Map(pending.map((e) => [e.itemCode, e.itemDescription]))
+    for (const [codigoItem, descricaoItem] of items) {
+      const res = await this.client.call(STRUCTURE_ITEM_ROUTE, { codigoItem, descricaoItem }, { timeoutMs: 20_000 })
+      if (!res.ok && !/existe|cadastrad/i.test(describe(res.data))) {
+        throw uauError(`O UAU recusou o item de estrutura ${codigoItem} (HTTP ${res.status}).${describe(res.data)}`)
+      }
+    }
+    let code = p.erpCode
+    if (code === null) {
+      const res = await this.client.call(STRUCTURE_ROUTE, { descricao: p.description }, { timeoutMs: 20_000 })
+      const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
+      code = Number(row?.codigoEstrutura)
+      if (!res.ok || !(code > 0)) throw uauError(`O UAU recusou a estrutura "${p.description}" (HTTP ${res.status}).${describe(res.data)}`)
+      await progress.onCreated(code)
+    }
+    for (const e of pending) {
+      const body = { codigoEstrutura: code, tipoEstrutura: e.kind === 'level' ? 0 : 1, sequencia: e.sequence, codigoItem: e.itemCode }
+      const res = await this.client.call(STRUCTURE_ENTRY_ROUTE, body, { timeoutMs: 20_000 })
+      if (!res.ok) throw uauError(`O UAU recusou a linha ${e.sequence} da estrutura (HTTP ${res.status}).${describe(res.data)}`)
+      await progress.onEntry(e.sequence)
+    }
+  }
+
+  /**
+   * Medição: grava o acompanhamento de cada item medido (quantidade do período) e cria a medição
+   * em aberto com esses acompanhamentos. O financeiro (aprovação e pagamento) segue no UAU.
+   */
+  async pushMeasurement(p: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }> {
+    const itemNumbers = await this.contractItemNumbers(p.company, p.erpContractId, p.contractItemCodes)
+    const [ys, ms, ds] = p.periodStart.split('-')
+    const [ye, me, de] = p.periodEnd.split('-')
+    const codes: number[] = []
+    for (const [i, l] of p.lines.entries()) {
+      if (l.trackingCode !== null) {
+        codes.push(l.trackingCode)
+        continue
+      }
+      const item = itemNumbers[l.itemIndex]!
+      const body = {
+        empresa: Number(p.company),
+        obra: p.work,
+        contrato_servico: Number(p.erpContractId),
+        item_contrato: item,
+        servico: l.code,
+        data_inicio: `${ms}/${ds}/${ys}`,
+        data_fim: `${me}/${de}/${ye}`,
+        mes_pl: `${me}/${ye}`,
+        quantidade: Number(l.quantity),
+        porcentagem_acomp: 100,
+        observacoes: p.notes ?? '',
+        etapa: '',
+        cod_estrutura: p.structureCode && l.sequence ? String(p.structureCode) : '',
+        sequencia: p.structureCode && l.sequence ? l.sequence : '',
+      }
+      const res = await this.client.call(TRACKING_ROUTE, body, { timeoutMs: 30_000 })
+      if (!res.ok) throw uauError(`O UAU recusou o acompanhamento do item ${l.code} (HTTP ${res.status}).${describe(res.data)}`)
+      const code = /^\d+$/.test(str(res.data)) ? Number(str(res.data)) : await this.lastOpenTracking(p.company, p.erpContractId, l.code, item, codes)
+      codes.push(code)
+      await onTracking(i, code)
+    }
+    const body = {
+      Empresa: Number(p.company),
+      NumeroContrato: Number(p.erpContractId),
+      CodigoFornecedor: Number(p.supplierCode),
+      Observacao: p.notes ?? '',
+      UltimaMedicao: 0,
+      Status: 0,
+      Itens: codes.map((CodigoAcompanhamento, i) => ({ Item: i + 1, CodigoAcompanhamento })),
+    }
+    const res = await this.client.call(MEASUREMENT_ROUTE, body, { timeoutMs: 45_000 })
+    if (!res.ok) throw uauError(`O UAU recusou a medição (HTTP ${res.status}).${describe(res.data)} Os acompanhamentos ficaram gravados; envie de novo depois de corrigir.`)
+    const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
+    const number = Number(row?.NumeroMedicao)
+    if (!(number > 0)) throw uauError('O UAU respondeu sem o número da medição. Confira no UAU antes de enviar de novo.')
+    return { erpNumber: number }
+  }
+
+  /** Números dos itens do contrato no UAU, na ordem do app (a mesma da gravação); confere os códigos. */
+  private async contractItemNumbers(company: string, contract: string, codes: string[]): Promise<number[]> {
+    const res = await this.client.call(CONTRACT_ITEMS_ROUTE, { empresa: Number(company), contrato: Number(contract) }, { timeoutMs: 30_000 })
+    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler os itens do contrato ${contract}.${describe(res.data)}`)
+    const rows = extractRows(res.data).sort((a, b) => Number(a.Item_itens) - Number(b.Item_itens))
+    if (rows.length !== codes.length || rows.some((r, i) => str(r.Serv_itens).toUpperCase() !== codes[i]!.toUpperCase())) {
+      throw uauError(`Os itens do contrato ${contract} no UAU não batem com os do app (${rows.length} no UAU, ${codes.length} no app). Nada foi enviado.`)
+    }
+    return rows.map((r) => Number(r.Item_itens))
+  }
+
+  /** Obra fiscal da obra (o pedido de compra exige) */
+  private async fiscalWork(company: string, work: string): Promise<string> {
+    const res = await this.client.call(WORK_ROUTE, { empresa: Number(company), obra: work }, { timeoutMs: 20_000 })
+    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler a obra ${work}.${describe(res.data)}`)
+    return str(extractRows(res.data)[0]?.Fisc_obr) || work
+  }
+
+  /** Acompanhamento recém-gravado: o maior código do item ainda sem medição e não usado nesta medição */
+  private async lastOpenTracking(company: string, contract: string, service: string, item: number, used: number[]): Promise<number> {
+    const res = await this.client.call(TRACKING_READ_ROUTE, { Empresa: Number(company), Contrato: Number(contract), Servico: service }, { timeoutMs: 30_000 })
+    const open = extractRows(res.data)
+      .filter((r) => Number(r.Item_aec) === item && !(Number(r.CodMed_aec) > 0) && !used.includes(Number(r.Cod_aec)))
+      .map((r) => Number(r.Cod_aec))
+    if (!res.ok || !open.length) throw uauError(`O acompanhamento do item ${service} foi enviado, mas o UAU não devolveu o código. Confira no UAU antes de enviar de novo.`)
+    return Math.max(...open)
   }
 
   /** IP → serviços do planejamento da obra (todos os produtos/contratos do planejamento) */
@@ -273,6 +464,8 @@ export class UauERPProvider implements ERPProvider {
  * passar do total do item no UAU ("valor vinculado maior que o valor total do item").
  */
 const cents = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{2})\d*$/, '$1'))
+/** Quantidade com 4 casas, cortada (a soma nunca passa do total) */
+const floor4 = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{4})\d*$/, '$1'))
 
 interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number }
 

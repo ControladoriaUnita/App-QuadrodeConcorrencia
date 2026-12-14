@@ -4,7 +4,7 @@ import { abrirAlpha, entrarComo, expect, nav, test } from './fixtures'
 
 test('a tela de fluxos mostra diretores e fluxos por tipo de solicitação', async ({ page }) => {
   await abrirAlpha(page)
-  await nav(page).getByText('Aprovações').click()
+  await nav(page).getByRole('link', { name: 'Fluxos de aprovação' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Fluxos de aprovação' })).toBeVisible()
   await expect(page.getByText('Diretores aprovadores')).toBeVisible()
   await expect(page.getByText('Usuário: Helena Duarte')).toBeVisible()
@@ -19,7 +19,7 @@ test('a tela de fluxos mostra diretores e fluxos por tipo de solicitação', asy
 test('quem não é administrador só consulta os fluxos', async ({ page }) => {
   await abrirAlpha(page)
   await entrarComo(page, 'Roberto Lima')
-  await nav(page).getByText('Aprovações').click()
+  await nav(page).getByRole('link', { name: 'Fluxos de aprovação' }).click()
   await expect(page.getByText('Somente consulta. O administrador cadastra fluxos e diretores.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Novo fluxo' })).toHaveCount(0)
 })

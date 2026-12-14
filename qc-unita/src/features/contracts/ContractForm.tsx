@@ -22,6 +22,10 @@ interface FormValues {
   directBillingMaterials: string
   measurementCriteria: string
   notes: string
+  hasAdvance: boolean
+  advanceAmount: string
+  advanceOn: string
+  advanceCap: string
 }
 
 const nul = (v: string) => (v.trim() === '' ? null : v.trim())
@@ -57,6 +61,10 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
     directBillingMaterials: c.directBillingMaterials ?? '',
     measurementCriteria: c.measurementCriteria ?? '',
     notes: c.notes ?? '',
+    hasAdvance: !!c.advanceAmount,
+    advanceAmount: c.advanceAmount ?? '',
+    advanceOn: c.advanceOn ?? '',
+    advanceCap: c.advanceCap ?? 'ADI0001',
   }
   const { register, handleSubmit, reset, watch, control, formState } = useForm<FormValues>({ defaultValues: defaults })
   const projects = useFieldArray({ control, name: 'projects' })
@@ -65,6 +73,9 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
 
   const typeId = watch('contractTypeId')
   const directBilling = c.contractTypes.find((t) => t.id === typeId)?.directBilling ?? c.contractType.directBilling
+  const hasAdvance = watch('hasAdvance')
+  const advanceAmount = watch('advanceAmount')
+  const advancePct = hasAdvance && Number(advanceAmount) > 0 && Number(c.totalAmount) > 0 ? String(Number(advanceAmount) / Number(c.totalAmount)) : null
   const issue = (field: string) => c.issues.find((i) => i.field === field)?.message
 
   const submit = handleSubmit((v) =>
@@ -78,6 +89,9 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
       directBillingMaterials: nul(v.directBillingMaterials),
       measurementCriteria: nul(v.measurementCriteria),
       notes: nul(v.notes),
+      advanceAmount: v.hasAdvance ? nul(v.advanceAmount.replace(',', '.')) : null,
+      advanceOn: v.hasAdvance ? nul(v.advanceOn) : null,
+      advanceCap: v.hasAdvance ? nul(v.advanceCap) : null,
     }),
   )
 
@@ -158,6 +172,29 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
               </div>
             </Section>
           </div>
+
+          <Section title="1.8 Adiantamento" hint="Vai ao UAU como pedido de compra de adiantamento, junto com o contrato.">
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" className="size-4" disabled={disabled} {...register('hasAdvance')} />
+              Contrato com adiantamento
+            </label>
+            {hasAdvance && (
+              <div className="mt-2 grid gap-2 sm:grid-cols-[12rem_10rem_10rem_auto] sm:items-end">
+                <Field label="Valor (R$)" error={issue('advanceAmount')}>
+                  <Input inputMode="decimal" disabled={disabled} {...register('advanceAmount')} />
+                </Field>
+                <Field label="Data" error={issue('advanceOn')}>
+                  <Input type="date" disabled={disabled} {...register('advanceOn')} />
+                </Field>
+                <Field label="CAP" hint="Padrão ADI0001">
+                  <Input disabled={disabled} {...register('advanceCap')} />
+                </Field>
+                <p className="tabular pb-2 text-sm text-text-muted">
+                  {advancePct ? `${formatPercent(advancePct, 1)} do total de ${formatBRL(c.totalAmount)}` : `Total do contrato: ${formatBRL(c.totalAmount)}`}
+                </p>
+              </div>
+            )}
+          </Section>
         </CardBody>
       </Card>
 

@@ -104,6 +104,11 @@ describe('Solicitação de contrato', () => {
       '2026-10-06',
     ).map((i) => i.field)
     expect(issues).toEqual(['endOn', 'secondSupplierId', 'directBillingMaterials', 'measurementCriteria', 'supplier'])
+    // Adiantamento: exige a data e não passa do total do contrato
+    const adv = (advanceAmount: string, advanceOn: string | null) =>
+      validateContractRequest({ ...base, advanceAmount, advanceOn, totalAmount: '1000.0000' }, [{ quantity: D(1) }], '2026-10-06').map((i) => i.message)
+    expect(adv('500', '2026-10-10')).toEqual([])
+    expect(adv('1000.01', null)).toEqual(['O adiantamento não pode passar do total do contrato.', 'Informe a data do adiantamento.'])
   })
 
   it('número da solicitação: maior existente + 1 (não a contagem)', () => {

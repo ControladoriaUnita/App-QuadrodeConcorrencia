@@ -2,7 +2,7 @@ import { abrirAlpha, expect, nav, test } from './fixtures'
 
 test('o quadro de concorrências separa os QCs por etapa', async ({ page }) => {
   await abrirAlpha(page)
-  await nav(page).getByText('Concorrências').click()
+  await nav(page).getByRole('link', { name: 'Quadro de concorrências' }).click()
   await expect(page).toHaveURL(/\/concorrencias$/)
 
   const coluna = (nome: string) => page.getByRole('region', { name: nome })
@@ -18,7 +18,7 @@ test('o quadro de concorrências separa os QCs por etapa', async ({ page }) => {
 
 test('a busca do quadro filtra pelo código ou objeto', async ({ page }) => {
   await abrirAlpha(page)
-  await nav(page).getByText('Concorrências').click()
+  await nav(page).getByRole('link', { name: 'Quadro de concorrências' }).click()
   await page.getByRole('textbox', { name: 'Buscar concorrência' }).fill('QC-0002')
   await expect(page.getByRole('link', { name: /QC-0002/ })).toBeVisible()
   await expect(page.getByRole('link', { name: /QC-0001/ })).toHaveCount(0)

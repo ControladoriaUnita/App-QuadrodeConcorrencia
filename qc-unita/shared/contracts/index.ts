@@ -1197,6 +1197,14 @@ export interface ContractListItemDTO {
   updatedAt: string
 }
 
+/** Fila do aprovador ("Minhas aprovações") */
+export interface ApprovalInboxDTO {
+  /** QCs em que é a vez do usuário decidir; stepName = etapa atual */
+  competitions: (CompetitionListItemDTO & { stepName: string })[]
+  /** Contratos dos QCs em que o usuário decidiu a última etapa, ainda não enviados ao UAU */
+  contracts: ContractListItemDTO[]
+}
+
 export interface ContractRequestDTO {
   id: string
   code: string
@@ -1222,6 +1230,12 @@ export interface ContractRequestDTO {
   directBillingMaterials: string | null
   measurementCriteria: string | null
   notes: string | null
+  /** Adiantamento: vira pedido de compra de adiantamento no envio ao UAU */
+  advanceAmount: string | null
+  advanceOn: string | null
+  advanceCap: string | null
+  /** Pedidos de adiantamento gravados no UAU ("material:123,servico:456") */
+  erpAdvanceOrders: string | null
   submittedAt: string | null
   submittedByName: string | null
   sentToErpAt: string | null
@@ -1271,6 +1285,9 @@ export const updateContractRequestSchema = z
     directBillingMaterials: z.string().max(8000).nullable(),
     measurementCriteria: z.string().max(8000).nullable(),
     notes: z.string().max(4000).nullable(),
+    advanceAmount: nonNegativeDecimal('Adiantamento negativo').nullable(),
+    advanceOn: isoDate.nullable(),
+    advanceCap: z.string().trim().max(20).nullable(),
   })
   .partial()
 export type UpdateContractRequestInput = z.infer<typeof updateContractRequestSchema>
@@ -1537,3 +1554,91 @@ const quoteFile = {
 }
 export const quoteUploadSchema = z.object(quoteFile)
 export const quoteConfirmUploadSchema = z.object({ ...quoteFile, storagePath: z.string().min(10).max(600) })
+
+// ----------------------------------------------------------------------------- estruturas e medições
+/** Linha de estrutura do UAU: nível (torre) ou item (pavimento), com o código do item de estrutura */
+export interface StructureEntryDTO {
+  sequence: string
+  kind: 'level' | 'item'
+  itemCode: string
+  itemDescription: string
+  /** Já gravada na estrutura do UAU */
+  sent?: boolean
+}
+
+export interface WorkStructureDTO {
+  id: string
+  workId: string
+  description: string
+  entries: StructureEntryDTO[]
+  /** Código da estrutura no UAU */
+  erpCode: number | null
+  sentAt: string | null
+  updatedAt: string
+}
+
+export const saveStructureSchema = z.object({
+  description: z.string().trim().min(1, 'Informe a descrição').max(120),
+  entries: z
+    .array(
+      z.object({
+        sequence: z.string().trim().regex(/^\d{1,3}(\.\d{1,3})*$/, 'Sequência como 01, 01.01…'),
+        kind: z.enum(['level', 'item']),
+        itemCode: z.string().trim().min(1, 'Informe o código do item').max(20),
+        itemDescription: z.string().trim().min(1, 'Informe a descrição do item').max(120),
+      }),
+    )
+    .min(1, 'Inclua ao menos uma linha')
+    .max(500)
+    .refine((e) => new Set(e.map((x) => x.sequence)).size === e.length, 'Sequência repetida'),
+})
+export type SaveStructureInput = z.infer<typeof saveStructureSchema>
+
+/** Linha da medição: item do contrato, quantidade medida (e o % do contratado, se foi por %) */
+export interface MeasurementLineDTO {
+  contractItemId: string
+  quantity: string
+  /** 0 a 1, quando a quantidade veio de um percentual do contratado */
+  percent: string | null
+  /** Sequência da estrutura (torre/pavimento) */
+  sequence: string | null
+  /** Código do acompanhamento gravado no UAU */
+  trackingCode?: number | null
+}
+
+export interface MeasurementDTO {
+  id: string
+  contractRequestId: string
+  number: number
+  periodStart: string
+  periodEnd: string
+  structureId: string | null
+  notes: string | null
+  lines: MeasurementLineDTO[]
+  /** Número da medição no UAU */
+  erpNumber: number | null
+  sentAt: string | null
+  createdAt: string
+  createdByName: string | null
+}
+
+export const saveMeasurementSchema = z
+  .object({
+    periodStart: isoDate,
+    periodEnd: isoDate,
+    structureId: uuid.nullable(),
+    notes: z.string().trim().max(2000).nullable(),
+    lines: z
+      .array(
+        z.object({
+          contractItemId: uuid,
+          quantity: decimalString.refine((v) => Number(v) > 0, 'Quantidade deve ser maior que zero'),
+          percent: ratioString.nullable(),
+          sequence: z.string().trim().max(40).nullable(),
+        }),
+      )
+      .min(1, 'Meça ao menos um item')
+      .max(500),
+  })
+  .refine((d) => d.periodEnd >= d.periodStart, { message: 'O fim do período vem antes do início', path: ['periodEnd'] })
+export type SaveMeasurementInput = z.infer<typeof saveMeasurementSchema>

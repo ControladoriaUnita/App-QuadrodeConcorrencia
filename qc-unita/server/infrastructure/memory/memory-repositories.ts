@@ -30,6 +30,7 @@ import { createMemoryBudgetMappings, createMemoryIndirect } from './memory-budge
 import { createMemoryApprovalFlows } from './memory-approval-flows'
 import { createMemoryOutOfScope } from './memory-out-of-scope'
 import { createMemoryContracts } from './memory-contracts'
+import { createMemoryMeasurements, createMemoryStructures } from './memory-measurements'
 
 type R<T> = T & Row
 
@@ -232,6 +233,8 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
     outOfScope: createMemoryOutOfScope(db, audit),
     approvalFlows: createMemoryApprovalFlows(db, audit),
     quotes: createMemoryQuotes(db, audit),
+    structures: createMemoryStructures(db, audit),
+    measurements: createMemoryMeasurements(db, audit),
 
     // ------------------------------------------------------------------ identidade
     identity: {

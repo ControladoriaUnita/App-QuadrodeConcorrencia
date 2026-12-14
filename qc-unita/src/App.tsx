@@ -11,12 +11,15 @@ import { NewCompetitionPage } from '@/features/competitions/NewCompetitionPage'
 import { useWorks } from '@/features/competitions/api'
 import { ContractPage } from '@/features/contracts/ContractPage'
 import { ContractsListPage } from '@/features/contracts/ContractsListPage'
+import { MeasurementsPage } from '@/features/measurements/MeasurementsPage'
+import { StructuresPage } from '@/features/measurements/StructuresPage'
 import { BudgetPage } from '@/features/works/BudgetPage'
 import { getLastWorkId, workPath } from '@/features/works/currentWork'
 import { WorkSelectPage } from '@/features/works/WorkSelectPage'
 import { IntegrationPage } from '@/features/integration/IntegrationPage'
 import { MappingsPage } from '@/features/mappings/MappingsPage'
 import { ApprovalFlowsPage } from '@/features/approvals/ApprovalFlowsPage'
+import { ApprovalInboxPage } from '@/features/approvals/ApprovalInboxPage'
 import { OutOfScopePage } from '@/features/out-of-scope/OutOfScopePage'
 import { useAuth } from '@/lib/auth'
 
@@ -37,14 +40,14 @@ function Protected() {
   return <AppShell />
 }
 
-/** Tela inicial = orçamento da obra (a última usada, ou a única disponível); senão, a seleção de obras. */
+/** Tela inicial = quadro de concorrências da obra (a última usada, ou a única disponível); senão, a seleção de obras. */
 function Home() {
   const works = useWorks()
   if (works.isLoading) return loading
   const list = works.data ?? []
   const last = getLastWorkId()
   const target = list.find((w) => w.id === last) ?? (list.length === 1 ? list[0] : undefined)
-  return <Navigate to={target ? workPath.budget(target.id) : '/obras'} replace />
+  return <Navigate to={target ? workPath.competitions(target.id) : '/obras'} replace />
 }
 
 /** Endereços antigos (/obras/:id?aba=…) → abas novas */
@@ -76,11 +79,16 @@ export function App() {
         <Route path="/concorrencias/:id" element={<CompetitionPage />} />
         <Route path="/obras/:workId/contratos" element={<ContractsListPage />} />
         <Route path="/obras/:workId/contratos/:id" element={<ContractPage />} />
+        <Route path="/obras/:workId/estruturas" element={<StructuresPage />} />
+        <Route path="/obras/:workId/medicoes" element={<MeasurementsPage />} />
         <Route path="/fornecedores" element={<SuppliersPage />} />
-        <Route path="/consulta-uau" element={<UauCatalogPage />} />
+        <Route path="/consulta/ips" element={<UauCatalogPage key="ip" kind="ip" />} />
+        <Route path="/consulta/insumos" element={<UauCatalogPage key="insumo" kind="insumo" />} />
+        <Route path="/consulta-uau" element={<Navigate to="/consulta/ips" replace />} />
         <Route path="/de-para" element={<MappingsPage />} />
         <Route path="/integracao" element={<IntegrationPage />} />
         <Route path="/aprovacoes" element={<ApprovalFlowsPage />} />
+        <Route path="/minhas-aprovacoes" element={<ApprovalInboxPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

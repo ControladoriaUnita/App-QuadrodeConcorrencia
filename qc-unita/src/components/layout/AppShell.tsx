@@ -1,5 +1,6 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Building2, LogOut, Maximize, Minimize } from 'lucide-react'
+import { Building2, LogOut, Maximize, Minimize, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import logoWhite from '@/assets/brand/logo-unita-white.png'
 import { Button } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
@@ -8,6 +9,16 @@ import { cn } from '@/utils/cn'
 import { useWorks } from '@/features/competitions/api'
 import { useCurrentWorkId, workPath } from '@/features/works/currentWork'
 import { DemoUserSwitcher } from './DemoUserSwitcher'
+
+const NAV_HIDDEN_KEY = 'qc.navHidden'
+/** localStorage pode estar bloqueado: sem ele a barra só não lembra a escolha */
+const readNavHidden = () => {
+  try {
+    return localStorage.getItem(NAV_HIDDEN_KEY) === '1'
+  } catch {
+    return false
+  }
+}
 
 interface NavItem {
   label: string
@@ -20,7 +31,8 @@ interface NavItem {
 
 /**
  * Header grafite fixo (56px) com borda laranja de 2px — DESIGN_SYSTEM §7.
- * Navegação na lateral, em módulos: Obra (fluxo da obra em uso) → Cadastros → Configurações.
+ * Navegação na lateral, em módulos: Concorrências (quadro, orçamento e fora de escopo da obra em uso) →
+ * Contratos → Aprovações → Consulta (fornecedores, IPs e insumos da UAU) → Cadastros e configurações. O botão ao lado do logo recolhe a barra.
  */
 export function AppShell() {
   const { user, demo, signOut, can } = useAuth()
@@ -32,29 +44,54 @@ export function AppShell() {
   const fullscreen = useIsFullscreen()
   const known = works.data?.some((w) => w.id === workId)
   const wid = known ? workId : null
+  const [navHidden, setNavHidden] = useState(readNavHidden)
+  const toggleNav = () => {
+    const v = !navHidden
+    setNavHidden(v)
+    try {
+      localStorage.setItem(NAV_HIDDEN_KEY, v ? '1' : '0')
+    } catch {
+      /* sem localStorage */
+    }
+  }
 
   const modules: { label: string; items: NavItem[] }[] = [
     {
-      label: 'Obra',
+      label: 'Concorrências',
       items: [
+        { label: 'Quadro de concorrências', to: wid && workPath.competitions(wid), match: /^\/obras\/[^/]+\/(concorrencias|qc)|^\/concorrencias/ },
         { label: 'Orçamento', to: wid && workPath.budget(wid), match: /^\/obras\/[^/]+\/orcamento/ },
         { label: 'Fora de escopo', to: wid && workPath.outOfScope(wid), match: /^\/obras\/[^/]+\/fora-de-escopo/, permission: 'budget.read' },
-        { label: 'Concorrências', to: wid && workPath.competitions(wid), match: /^\/obras\/[^/]+\/(concorrencias|qc)|^\/concorrencias/ },
-        { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
       ],
     },
     {
-      label: 'Cadastros',
+      label: 'Contratos',
+      items: [
+        { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
+        { label: 'Estruturas', to: wid && workPath.structures(wid), match: /^\/obras\/[^/]+\/estruturas/, permission: 'contract.read' },
+      ],
+    },
+    {
+      label: 'Medições',
+      items: [{ label: 'Medições de contratos', to: wid && workPath.measurements(wid), match: /^\/obras\/[^/]+\/medicoes/, permission: 'contract.read' }],
+    },
+    {
+      label: 'Aprovações',
+      items: [{ label: 'Minhas aprovações', to: '/minhas-aprovacoes', match: /^\/minhas-aprovacoes/, permission: 'approval.decide' }],
+    },
+    {
+      label: 'Consulta',
       items: [
         { label: 'Fornecedores', to: '/fornecedores', match: /^\/fornecedores/ },
-        { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
-        { label: 'Consulta UAU', to: '/consulta-uau', match: /^\/consulta-uau/, permission: 'budget.read' },
+        { label: 'IPs', to: '/consulta/ips', match: /^\/consulta\/ips/, permission: 'budget.read' },
+        { label: 'Insumos', to: '/consulta/insumos', match: /^\/consulta\/insumos/, permission: 'budget.read' },
       ],
     },
     {
-      label: 'Configurações',
+      label: 'Cadastros e configurações',
       items: [
-        { label: 'Aprovações', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
+        { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
+        { label: 'Fluxos de aprovação', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
         { label: 'Integração ERP', to: '/integracao', match: /^\/integracao/, permission: 'integration.read' },
       ],
     },
@@ -64,6 +101,16 @@ export function AppShell() {
     <div className="min-h-full">
       <header className="sticky top-0 z-30 border-b-2 border-primary bg-secondary">
         <div className="flex h-14 items-center gap-4 px-4 lg:px-6 2xl:px-10">
+          <button
+            type="button"
+            onClick={toggleNav}
+            aria-expanded={!navHidden}
+            aria-label={navHidden ? 'Mostrar menu lateral' : 'Recolher menu lateral'}
+            title={navHidden ? 'Mostrar menu lateral' : 'Recolher menu lateral'}
+            className="-ml-1 shrink-0 rounded-control p-1.5 text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
+          >
+            {navHidden ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+          </button>
           <NavLink to="/" className="shrink-0" aria-label="Início">
             <img src={logoWhite} alt="Unità Engenharia" className="h-7" />
           </NavLink>
@@ -79,14 +126,18 @@ export function AppShell() {
               onChange={(e) => {
                 const id = e.target.value
                 if (!id) return navigate('/obras')
-                // Mantém a aba atual ao trocar de obra
-                const tab = /\/(concorrencias|qc)/.test(pathname)
-                  ? workPath.competitions(id)
+                // Mantém a aba atual ao trocar de obra; fora das abas da obra, abre o quadro de concorrências
+                const tab = /\/orcamento/.test(pathname)
+                  ? workPath.budget(id)
                   : /\/contratos/.test(pathname)
                     ? workPath.contracts(id)
                     : /\/fora-de-escopo/.test(pathname)
                       ? workPath.outOfScope(id)
-                      : workPath.budget(id)
+                      : /\/estruturas/.test(pathname)
+                        ? workPath.structures(id)
+                        : /\/medicoes/.test(pathname)
+                          ? workPath.measurements(id)
+                          : workPath.competitions(id)
                 navigate(tab)
               }}
             >
@@ -129,7 +180,7 @@ export function AppShell() {
       </header>
       <div className="flex">
         {/* top-[58px] = header de 56px + borda de 2px, o mesmo deslocamento das abas fixas (Tabs sticky) */}
-        <nav aria-label="Principal" className="sticky top-[58px] h-[calc(100dvh-58px)] w-52 shrink-0 overflow-y-auto bg-secondary px-2 py-4">
+        <nav aria-label="Principal" hidden={navHidden} className="sticky top-[58px] h-[calc(100dvh-58px)] w-52 shrink-0 overflow-y-auto bg-secondary px-2 py-4">
           {modules.map((m) => {
             const items = m.items.filter((n) => !n.permission || can(n.permission))
             if (!items.length) return null

@@ -56,7 +56,7 @@ test('criar concorrência a partir do orçamento leva ao novo QC e ele aparece n
   await expect(page.getByRole('heading', { level: 1, name: /QC-0005 — Esquadrias de alumínio — teste E2E/ })).toBeVisible()
   await expect(page.getByText('Diretor: Diretor RT')).toBeVisible()
 
-  await nav(page).getByText('Concorrências').click()
+  await nav(page).getByRole('link', { name: 'Quadro de concorrências' }).click()
   await expect(page.getByRole('region', { name: 'Em cotação' })).toContainText('Esquadrias de alumínio — teste E2E')
 })
 

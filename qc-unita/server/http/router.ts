@@ -43,6 +43,8 @@ import {
   requestUploadSchema,
   type ApiErrorBody,
   saveOutOfScopeSchema,
+  saveMeasurementSchema,
+  saveStructureSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
   createQuoteInviteSchema,
@@ -57,6 +59,8 @@ import * as outOfScope from '../application/use-cases/out-of-scope'
 import * as approvalFlows from '../application/use-cases/approval-flows'
 import * as catalog from '../application/use-cases/catalog'
 import * as contracts from '../application/use-cases/contracts'
+import * as inbox from '../application/use-cases/inbox'
+import * as measurements from '../application/use-cases/measurements'
 import * as simulation from '../application/use-cases/simulation'
 import * as qc from '../application/use-cases/competitions'
 import * as works from '../application/use-cases/works'
@@ -147,6 +151,7 @@ route('PUT', '/budget-mappings/indirect', async ({ repos, ctx, body }) =>
   budgetMappings.setIndirectMapping(repos, ctx, parse(setIndirectMappingSchema, await body())))
 // Custos fora de escopo da obra (itens não previstos no orçamento)
 // Fluxos de aprovação e diretores (leitura: todos; gravação: administrador)
+route('GET', '/approvals/inbox', async ({ repos, ctx }) => inbox.getApprovalInbox(repos, ctx))
 route('GET', '/approval-config', async ({ repos, ctx }) => approvalFlows.getApprovalConfig(repos, ctx))
 route('POST', '/approval-flows', async ({ repos, ctx, body }) => approvalFlows.saveApprovalFlow(repos, ctx, null, parse(saveApprovalFlowSchema, await body())), 201)
 route('PUT', '/approval-flows/:id', async ({ repos, ctx, params, body }) =>
@@ -170,6 +175,18 @@ route('DELETE', '/works/:id/out-of-scope/:costId', async ({ repos, ctx, params }
   await outOfScope.deleteOutOfScope(repos, ctx, parse(uuidParam, params.id), parse(uuidParam, params.costId))
   return { ok: true }
 })
+route('GET', '/works/:id/structures', async ({ repos, ctx, params }) => measurements.listStructures(repos, ctx, parse(uuidParam, params.id)))
+route('POST', '/works/:id/structures', async ({ repos, ctx, params, body }) =>
+  measurements.createStructure(repos, ctx, parse(uuidParam, params.id), parse(saveStructureSchema, await body())), 201)
+route('PUT', '/structures/:id', async ({ repos, ctx, params, body }) => {
+  await measurements.updateStructure(repos, ctx, parse(uuidParam, params.id), parse(saveStructureSchema, await body()))
+  return { ok: true }
+})
+route('DELETE', '/structures/:id', async ({ repos, ctx, params }) => {
+  await measurements.deleteStructure(repos, ctx, parse(uuidParam, params.id))
+  return { ok: true }
+})
+route('POST', '/structures/:id/erp', async ({ repos, ctx, params }) => measurements.sendStructureToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('GET', '/works/:id/overview', async ({ repos, ctx, params }) => works.getWorkOverview(repos, ctx, parse(uuidParam, params.id)))
 route('GET', '/works/:id/packages', async ({ repos, ctx, params }) => catalog.listPackages(repos, ctx, parse(uuidParam, params.id)))
 // IPs (vínculos de planejamento) e insumos da obra: UAU, ou o orçamento importado como alternativa
@@ -272,6 +289,18 @@ route('PUT', '/contracts/:id/items/:itemId/allocations', async ({ repos, ctx, pa
 route('POST', '/contracts/:id/sync', async ({ repos, ctx, params }) => contracts.syncContractFromMap(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/submit', async ({ repos, ctx, params }) => contracts.submitContractRequest(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/erp', async ({ repos, ctx, params }) => contracts.sendContractToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('GET', '/contracts/:id/measurements', async ({ repos, ctx, params }) => measurements.listMeasurements(repos, ctx, parse(uuidParam, params.id)))
+route('POST', '/contracts/:id/measurements', async ({ repos, ctx, params, body }) =>
+  measurements.createMeasurement(repos, ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body())), 201)
+route('PUT', '/measurements/:id', async ({ repos, ctx, params, body }) => {
+  await measurements.updateMeasurement(repos, ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body()))
+  return { ok: true }
+})
+route('DELETE', '/measurements/:id', async ({ repos, ctx, params }) => {
+  await measurements.deleteMeasurement(repos, ctx, parse(uuidParam, params.id))
+  return { ok: true }
+})
+route('POST', '/measurements/:id/erp', async ({ repos, ctx, params }) => measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/cancel', async ({ repos, ctx, params, body }) =>
   contracts.cancelContractRequest(repos, ctx, parse(uuidParam, params.id), parse(cancelContractSchema, await body()).reason))
 route('POST', '/contracts/:id/addenda', async ({ repos, ctx, params, body }) =>

@@ -34,6 +34,7 @@ import { createSupabaseApprovalFlows } from './supabase-approval-flows'
 import { createSupabaseOutOfScope } from './supabase-out-of-scope'
 import { createSupabaseContracts } from './supabase-contracts'
 import { createSupabaseQuotes } from './supabase-quotes'
+import { createSupabaseMeasurements, createSupabaseStructures } from './supabase-measurements'
 import { allPages, inParallel } from './pages'
 
 type Json = Record<string, unknown>
@@ -294,6 +295,8 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
     outOfScope: createSupabaseOutOfScope(db),
     approvalFlows: createSupabaseApprovalFlows(db),
     quotes: createSupabaseQuotes(db),
+    structures: createSupabaseStructures(db),
+    measurements: createSupabaseMeasurements(db),
 
     // ------------------------------------------------------------------ identidade
     identity: {

@@ -1,4 +1,4 @@
-import { abrirAlpha, expect, test } from './fixtures'
+import { expect, nav, test } from './fixtures'
 
 test('a tela inicial lista as obras ativas com o consumo do orçamento', async ({ page }) => {
   await page.goto('/')
@@ -14,9 +14,10 @@ test('a tela inicial lista as obras ativas com o consumo do orçamento', async (
   await expect(page.getByRole('link', { name: /Edifício Vila Nova/ })).toBeVisible()
 })
 
-test('abrir uma obra leva ao orçamento, e a tela inicial volta para ela', async ({ page }) => {
-  await abrirAlpha(page)
-  await expect(page).toHaveURL(/\/obras\/[^/]+\/orcamento$/)
+test('abrir uma obra leva ao quadro de concorrências, e a tela inicial volta para ele', async ({ page }) => {
+  await page.goto('/obras')
+  await page.getByRole('link', { name: /Residencial Alpha/ }).click()
+  await expect(page).toHaveURL(/\/obras\/[^/]+\/concorrencias$/)
   const url = page.url()
   await page.goto('/')
   await expect(page).toHaveURL(url)
@@ -25,6 +26,8 @@ test('abrir uma obra leva ao orçamento, e a tela inicial volta para ela', async
 test('arquivar obra tira da lista de ativas sem apagar, e desarquivar devolve', async ({ page }) => {
   await page.goto('/obras')
   await page.getByRole('link', { name: /Edifício Vila Nova/ }).click()
+  // Arquivar fica no orçamento (a obra abre no quadro de concorrências)
+  await nav(page).getByText('Orçamento').click()
   await page.getByRole('button', { name: 'Arquivar obra' }).click()
   await expect(page.getByText('Arquivar a obra 2055?')).toBeVisible()
   await page.getByRole('button', { name: 'Arquivar', exact: true }).click()

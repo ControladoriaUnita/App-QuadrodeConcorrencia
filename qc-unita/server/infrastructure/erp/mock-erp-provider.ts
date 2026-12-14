@@ -5,7 +5,7 @@
  * revestimentos, esquadrias, pintura e grua).
  */
 import budgetFixture from './fixtures/budget-sample.json'
-import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpMaterial, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
+import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type AdvanceOrderKind, type ErpAdvancePayload, type ErpContractPayload, type ErpMeasurementPayload, type ErpStructurePayload, type ErpMaterial, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
 
 const WORKS: ErpWork[] = [
   { erpId: 'UAU-OBRA-2041', code: '2041', name: 'Residencial Alpha', clientName: 'SPE Alpha Empreendimentos', city: 'São Paulo', state: 'SP', status: 'active', costCenter: 'CC-2041' },
@@ -90,6 +90,24 @@ export class MockERPProvider implements ERPProvider {
     await this.delay()
     // Número como o do UAU (inteiro), derivado da solicitação para ser estável na demonstração
     return { erpContractId: String(parseInt(payload.contractRequestId.slice(0, 6), 16) % 9000 + 1000) }
+  }
+
+  async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
+    await this.delay()
+    const kinds = [...new Set(p.items.map((i) => i.kind))].filter((k) => !p.done[k])
+    for (const k of kinds) await onOrder(k, `${p.erpContractId}${k === 'material' ? '1' : '2'}`)
+  }
+
+  async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void> {
+    await this.delay()
+    if (p.erpCode === null) await progress.onCreated(100 + p.description.length)
+    for (const e of p.entries.filter((x) => !x.sent)) await progress.onEntry(e.sequence)
+  }
+
+  async pushMeasurement(p: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }> {
+    await this.delay()
+    for (const [i, l] of p.lines.entries()) if (l.trackingCode === null) await onTracking(i, 1000 + i)
+    return { erpNumber: p.lines.length }
   }
 
   async listCompanies(): Promise<ErpCompany[]> {

@@ -2,7 +2,7 @@
  * Solicitação de contrato e aditivos pela API (modo memória).
  */
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO } from '../../shared/contracts'
+import type { CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO, MeasurementDTO, WorkStructureDTO } from '../../shared/contracts'
 import { buildQcMap } from '../../shared/domain/competition/qc-map'
 import { Decimal } from '../../shared/domain/decimal'
 import { getMemoryDb } from '../infrastructure/memory/memory-db'
@@ -65,6 +65,21 @@ describe('solicitação de contrato', () => {
     expect(c.addenda.map((a) => [a.number, a.status])).toEqual([[1, 'submitted']])
     expect(c.can.edit).toBe(false)
     expect(c.can.addendum).toBe(false) // há aditivo em aberto
+  })
+
+  it('minhas aprovações: só os QCs em que é a vez do usuário decidir, com a etapa atual', async () => {
+    type Inbox = { competitions: { id: string; title: string; stepName: string }[] }
+    const inbox = async (user: typeof PROC) => (await call<Inbox>('GET', '/approvals/inbox', undefined, user)).data.competitions
+    // Semente: Contrapiso em aprovação, na vez da Engenharia
+    expect((await inbox(ENG)).map((x) => [x.title.split(' ')[0], x.stepName])).toContainEqual(['Contrapiso', 'Engenharia'])
+    for (const user of [PROC, ENG, MGR, DIR, PLAN]) {
+      const expected: string[] = []
+      for (const q of (await comps()).filter((x) => x.status === 'in_approval')) {
+        const { data } = await call<CompetitionDetailDTO>('GET', `/competitions/${q.id}`, undefined, user)
+        if (data.can.decide) expected.push(q.id)
+      }
+      expect((await inbox(user)).map((x) => x.id).sort()).toEqual(expected.sort())
+    }
   })
 
   it('não gera duas solicitações nem solicitação de QC sem vencedora, tipo de contrato e datas', async () => {
@@ -333,6 +348,19 @@ describe('aditivos', () => {
     expect((await call('POST', `/contracts/${id}/sign`, { signedOn: '2026-10-05' })).status).toBe(404)
   })
 
+  it('minhas aprovações: QCs na vez do usuário e contratos do último aprovador, que também envia ao UAU', async () => {
+    const id = await seeded()
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    const { data: qcDetail } = await call<CompetitionDetailDTO>('GET', `/competitions/${c.competition.id}?revisionId=${c.revision.id}`)
+    const last = qcDetail.approvals.filter((a) => a.status === 'approved').sort((a, b) => b.stepOrder - a.stepOrder)[0]!
+    const approver = last.decidedById as typeof PROC
+
+    type Inbox = { competitions: { id: string; stepName: string }[]; contracts: { id: string }[] }
+    expect((await call<Inbox>('GET', '/approvals/inbox', undefined, approver)).data.contracts.map((x) => x.id)).toContain(id)
+    expect((await call<Inbox>('GET', '/approvals/inbox', undefined, PLAN)).data.contracts).toEqual([])
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`, undefined, approver)).data.can.sendToErp).toBe(true)
+  })
+
   it('enviar ao UAU: exige a chave da obra e o código do fornecedor, grava o número e não repete', async () => {
     const id = await seeded()
     const { data: before } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
@@ -360,6 +388,64 @@ describe('aditivos', () => {
     expect(after.can.sendToErp).toBe(false)
     const again = await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)
     expect(again.data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
+  })
+
+  it('adiantamento: o envio ao UAU grava um pedido por tipo de item e retoma o que faltou', async () => {
+    const id = await seeded()
+    const db = getMemoryDb()
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(c.erpContractId).toBeTruthy()
+    db.put('contract_requests', { ...db.get('contract_requests', id)!, advanceAmount: '1000.00', advanceOn: '2026-12-01', advanceCap: 'ADI0001' })
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(true)
+    const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
+    expect(sent.data.erpContractId).toBe(c.erpContractId)
+    const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    const kinds = new Set(c.items.map((i) => (/^IS/.test(i.code) ? 'servico' : 'material')))
+    expect(after.erpAdvanceOrders!.split(',').map((p) => p.split(':')[0]).sort()).toEqual([...kinds].sort())
+    expect(after.can.sendToErp).toBe(false)
+    expect((await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)).data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
+    // Aditivo e distrato seguem só no app, também para o contrato que já está no UAU
+    expect(after.can.addendum).toBe(true)
+  })
+
+  it('estrutura e medição: gravadas no UAU em ordem, travadas depois e só com itens de serviço', async () => {
+    const id = await seeded()
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    const workId = c.work.id
+    const structure = {
+      description: 'Torre A',
+      entries: [
+        { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
+        { sequence: '01.01', kind: 'item', itemCode: 'P1', itemDescription: '1º pavimento' },
+      ],
+    }
+    expect((await call('POST', `/works/${workId}/structures`, structure, PLAN)).status).toBe(403)
+    expect((await call('POST', `/works/${workId}/structures`, { ...structure, entries: [structure.entries[0], structure.entries[0]] })).status).toBe(422)
+    const { data: s } = await call<{ id: string }>('POST', `/works/${workId}/structures`, structure)
+    const service = c.items.find((i) => /^IS/.test(i.code))!
+    const measurement = { periodStart: '2026-12-01', periodEnd: '2026-12-10', structureId: s.id, notes: null, lines: [{ contractItemId: service.id, quantity: '1', percent: null, sequence: '01.01' }] }
+    const early = await call<{ error: { message: string } }>('POST', `/contracts/${id}/measurements`, measurement)
+    expect(early.data.error.message).toContain('ainda não foi gravada no UAU')
+
+    const sentS = await call<{ erpCode: number }>('POST', `/structures/${s.id}/erp`)
+    expect(sentS.status, JSON.stringify(sentS.data)).toBe(200)
+    const [listed] = (await call<WorkStructureDTO[]>('GET', `/works/${workId}/structures`)).data
+    expect(listed!.erpCode).toBe(sentS.data.erpCode)
+    expect(listed!.entries.every((e) => e.sent)).toBe(true)
+    expect((await call<{ error: { code: string } }>('PUT', `/structures/${s.id}`, structure)).data.error.code).toBe('STRUCTURE_IN_ERP')
+
+    const material = c.items.find((i) => /^IM/.test(i.code))
+    if (material) {
+      const bad = await call<{ error: { message: string } }>('POST', `/contracts/${id}/measurements`, { ...measurement, lines: [{ ...measurement.lines[0], contractItemId: material.id }] })
+      expect(bad.data.error.message).toContain('não é serviço (IS)')
+    }
+    const { data: m } = await call<{ id: string }>('POST', `/contracts/${id}/measurements`, measurement)
+    const sentM = await call<{ erpNumber: number }>('POST', `/measurements/${m.id}/erp`)
+    expect(sentM.status, JSON.stringify(sentM.data)).toBe(200)
+    const [ms] = (await call<MeasurementDTO[]>('GET', `/contracts/${id}/measurements`)).data
+    expect(ms).toMatchObject({ number: 1, erpNumber: sentM.data.erpNumber, lines: [{ sequence: '01.01', trackingCode: 1000 }] })
+    expect((await call<{ error: { code: string } }>('DELETE', `/measurements/${m.id}`)).data.error.code).toBe('MEASUREMENT_IN_ERP')
   })
 })
 

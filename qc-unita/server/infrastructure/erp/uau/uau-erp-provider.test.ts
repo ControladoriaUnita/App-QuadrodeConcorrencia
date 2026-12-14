@@ -199,3 +199,110 @@ describe('UauERPProvider.pushContract', () => {
     await expect(new UauERPProvider(config).pushContract(payload)).rejects.toThrow('O UAU recusou o contrato (HTTP 400). O fornecedor informado está inativo.')
   })
 })
+
+describe('UauERPProvider: adiantamento, estrutura e medição', () => {
+  /** UAU simulada por rota; guarda o corpo de cada chamada */
+  function fakeRoutes(answers: Record<string, (body: Record<string, unknown>) => unknown>) {
+    const sent: { route: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
+      const route = url.split('/api/v1.0/')[1]!
+      const body = JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>
+      sent.push({ route, body })
+      const answer = answers[route]
+      if (!answer) throw new Error(`rota inesperada ${route}`)
+      return json(200, answer(body))
+    }))
+    return sent
+  }
+  const contractItems = () => [{ Item_itens: 1, Serv_itens: 'IS00002' }, { Item_itens: 2, Serv_itens: 'IM00010' }]
+
+  it('adiantamento: um pedido por tipo, na proporção do total, com o vínculo do IP no mês da data; pula o já gravado', async () => {
+    const sent = fakeRoutes({
+      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
+      'Obras/ConsultarObraPorChave': () => [{ Fisc_obr: 'FCTEST' }],
+      'Planejamento/ConsultarServicoPlanejamentoPorObra': () => [{ Prod_plt: 37, Contrato_plt: 1 }],
+      'Planejamento/ConsultarSaldoSIPlanejada': () => [{ Insumo: 'IP00101', Item: '01.01', Servico: 'CPL00101', Produto: 37, Contrato: 1 }],
+      'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento': () => ['501', ''],
+    })
+    const orders: string[] = []
+    await new UauERPProvider(config).pushAdvance(
+      {
+        company: '2', work: 'CTEST', erpContractId: '77', amount: '1500', contractTotal: '15000', on: '2026-12-05', cap: 'ADI0001',
+        items: [
+          { code: 'IS00002', kind: 'service', unit: 'm2', quantity: '10', unitPrice: '1300', links: [{ planningCode: 'ip00101', amount: '13000' }] },
+          { code: 'IM00010', kind: 'material', unit: 'un', quantity: '4', unitPrice: '500', links: [{ planningCode: 'IP00101', amount: '2000' }] },
+        ],
+        done: { material: '500' },
+      },
+      async (kind, n) => { orders.push(`${kind}:${n}`) },
+    )
+    expect(orders).toEqual(['service:501'])
+    expect(sent.some((s) => s.route === 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento')).toBe(false)
+    const body = sent.find((s) => s.route === 'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento')!.body
+    expect(body).toMatchObject({ numeroContrato: 77, dadosPedido: { codigoEmpresa: 2, codigoObra: 'CTEST', codigoObraFiscal: 'FCTEST' } })
+    expect((body.listaDadosItemPedido as unknown[])[0]).toEqual({
+      codigoServico: 'IS00002', CAP: 'ADI0001', unidade: 'm2', origemServico: 0, dataInicio: '12/05/2026', quantidade: 1, precoOrcado: 1300,
+      listaVinculo: [{ produtoPl: 37, contratoPl: 1, itemPl: '01.01', servicoPl: 'CPL00101', mesPl: '12/2026', codigoInsumoPl: 'IP00101', quantidadeVinculo: 1, numeroItemContrato: 1 }],
+    })
+  })
+
+  it('adiantamento: itens do contrato no UAU diferentes dos do app barram antes de gravar', async () => {
+    const sent = fakeRoutes({
+      'ContratoMaterialServico/ConsultarItensContrato': () => [{ Item_itens: 1, Serv_itens: 'IS00099' }],
+      'Obras/ConsultarObraPorChave': () => [],
+      'Planejamento/ConsultarServicoPlanejamentoPorObra': () => [],
+    })
+    const p = { company: '2', work: 'CTEST', erpContractId: '77', amount: '1', contractTotal: '10', on: '2026-12-05', cap: 'ADI0001', items: [{ code: 'IS00002', kind: 'service' as const, unit: 'm2', quantity: '1', unitPrice: '10', links: [] }], done: {} }
+    await expect(new UauERPProvider(config).pushAdvance(p, async () => {})).rejects.toThrow('não batem com os do app')
+    expect(sent.some((s) => s.route.startsWith('PedidoCompra/'))).toBe(false)
+  })
+
+  it('estrutura: cadastra os itens, cria a estrutura e grava as linhas na ordem da sequência', async () => {
+    const sent = fakeRoutes({
+      'Estrutura/InserirItemDeEstrutura': () => 'ok',
+      'Estrutura/InserirEstrutura': () => ({ codigoEstrutura: 12, descricaoEstrutura: 'Torre A' }),
+      'Estrutura/InserirItemNaEstrutura': () => 'ok',
+    })
+    const done: string[] = []
+    await new UauERPProvider(config).pushStructure(
+      { description: 'Torre A', erpCode: null, entries: [
+        { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pav' },
+        { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
+        { sequence: '01.01', kind: 'item', itemCode: 'P1', itemDescription: '1º pav', sent: true },
+      ] },
+      { onCreated: async (c) => { done.push(`estrutura ${c}`) }, onEntry: async (s) => { done.push(s) } },
+    )
+    expect(done).toEqual(['estrutura 12', '01', '01.02'])
+    expect(sent.filter((s) => s.route === 'Estrutura/InserirItemNaEstrutura').map((s) => s.body)).toEqual([
+      { codigoEstrutura: 12, tipoEstrutura: 0, sequencia: '01', codigoItem: 'TA' },
+      { codigoEstrutura: 12, tipoEstrutura: 1, sequencia: '01.02', codigoItem: 'P2' },
+    ])
+  })
+
+  it('medição: acompanhamento de cada item (código lido de volta no UAU) e a medição em aberto com eles', async () => {
+    const sent = fakeRoutes({
+      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
+      'AcompanhamentosServicos/AcompanharServicoContrato': () => 'Acompanhamento gravado',
+      'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico': () => [
+        { Cod_aec: 3, Item_aec: 1, CodMed_aec: 2 }, { Cod_aec: 7, Item_aec: 1, CodMed_aec: 0 }, { Cod_aec: 8, Item_aec: 2, CodMed_aec: 0 },
+      ],
+      'Medicao/ManterMedicao': () => [{ NumeroMedicao: 4 }],
+    })
+    const tracked: string[] = []
+    const r = await new UauERPProvider(config).pushMeasurement(
+      {
+        company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', notes: null,
+        structureCode: 12, contractItemCodes: ['IS00002', 'IM00010'],
+        lines: [{ itemIndex: 0, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }],
+      },
+      async (i, c) => { tracked.push(`${i}:${c}`) },
+    )
+    expect(r).toEqual({ erpNumber: 4 })
+    expect(tracked).toEqual(['0:7'])
+    expect(sent.find((s) => s.route === 'AcompanhamentosServicos/AcompanharServicoContrato')!.body).toMatchObject({
+      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '12/01/2026', data_fim: '12/10/2026', mes_pl: '12/2026', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
+    })
+    expect(sent.find((s) => s.route === 'Medicao/ManterMedicao')!.body).toMatchObject({ Empresa: 2, NumeroContrato: 77, CodigoFornecedor: 6528, Status: 0, Itens: [{ Item: 1, CodigoAcompanhamento: 7 }] })
+  })
+})

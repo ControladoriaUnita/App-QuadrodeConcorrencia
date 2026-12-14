@@ -126,7 +126,8 @@ function WorkCard({ w }: { w: WorkDTO }) {
   const committed = contracted.plus(inApproval)
   return (
     <Link
-      to={workPath.budget(w.id)}
+      // Arquivada abre no orçamento, onde fica o Desarquivar (o menu da obra só vale para obras ativas)
+      to={w.archivedAt ? workPath.budget(w.id) : workPath.competitions(w.id)}
       className="group rounded-card border border-border bg-surface p-5 shadow-card transition-colors hover:border-primary/50 focus-visible:border-primary"
     >
       <div className="flex items-start justify-between gap-3">

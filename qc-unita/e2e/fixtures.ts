@@ -38,12 +38,15 @@ export async function entrarComo(page: Page, nome: 'Lucas · Controladoria' | 'A
 export async function abrirAlpha(page: Page) {
   await page.goto('/obras')
   await page.getByRole('link', { name: /Residencial Alpha/ }).click()
+  // A obra abre no quadro de concorrências; o orçamento fica no módulo Concorrências
+  await nav(page).getByText('Orçamento').click()
+  await expect(page).toHaveURL(/\/orcamento$/)
   await expect(page.getByRole('heading', { level: 1, name: 'Residencial Alpha' })).toBeVisible()
 }
 
 export async function abrirQc(page: Page, objeto: string) {
   await abrirAlpha(page)
-  await nav(page).getByText('Concorrências').click()
+  await nav(page).getByRole('link', { name: 'Quadro de concorrências' }).click()
   await page.getByRole('link', { name: new RegExp(objeto) }).click()
   await expect(page.getByRole('heading', { level: 1, name: new RegExp(objeto) })).toBeVisible()
 }

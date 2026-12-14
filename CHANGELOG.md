@@ -20,8 +20,22 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v33 |
-| dev | v33 |
+| produção | v34 |
+| dev | v34 |
+
+## v34 — produção (2026-12-14)
+
+- **Botão para recolher o menu lateral**, ao lado do logo; o app lembra a escolha.
+- **Menu em módulos:** **Concorrências** (Quadro de concorrências, Orçamento, Fora de escopo), **Contratos** (Contratos e aditivos, Estruturas), **Medições** (Medições de contratos), **Aprovações** (Minhas aprovações), **Consulta** (Fornecedores, IPs e Insumos da UAU) e **Cadastros e configurações** (De-para, Fluxos de aprovação, Integração ERP).
+- **O quadro de concorrências é a tela principal:** ao entrar e ao abrir uma obra, o app abre o quadro (obra arquivada continua abrindo no orçamento, onde fica o Desarquivar).
+- **Minhas aprovações:** os QCs em que é a vez do usuário decidir (com a etapa) e os contratos concluídos dos QCs em que ele aprovou a última etapa, ainda não enviados ao UAU.
+- **Enviar ao UAU** passa a valer também para quem aprovou a última etapa do QC (além de quem gerencia contratos).
+- A Consulta UAU virou duas telas, **IPs** e **Insumos**; o endereço antigo `/consulta-uau` abre os IPs.
+- **Adiantamento de contrato:** a solicitação ganha a caixa "Contrato com adiantamento" (valor, data e CAP, padrão ADI0001; o adiantamento não passa do total). No "Enviar ao UAU", o contrato vai com adiantamento parcial e o adiantamento vira **pedido de compra de adiantamento** no UAU (um para materiais e outro para serviços), com cada item na proporção adiantamento ÷ total e o vínculo do IP no mês da data. Contrato já gravado no UAU pode receber o adiantamento depois; um envio que falhou no meio continua de onde parou.
+- **Estruturas (torres e pavimentos):** nova tela no módulo Contratos para montar a estrutura da obra (nível = torre, item = pavimento) e gravá-la no UAU. Depois de gravada, não muda pelo app.
+- **Medições:** novo módulo para medir os contratos gravados no UAU: período, estrutura opcional e, por serviço (IS), a quantidade ou o % do contratado. "Enviar ao UAU" grava o acompanhamento de cada serviço e a medição em aberto; aprovação e pagamento continuam no UAU. Por enquanto, quem gerencia contratos mede.
+- Aditivos e distratos continuam só no app (o UAU não tem API para eles), também para contratos já gravados no UAU.
+- **Banco:** rodar a migration `031_advance_structures_measurements.sql` na produção antes de usar o adiantamento, as estruturas e as medições.
 
 ## v33 — produção (2026-12-14)
 

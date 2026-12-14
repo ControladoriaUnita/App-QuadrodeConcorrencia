@@ -184,6 +184,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             <Badge tone={st.tone}>{st.label}</Badge>
             {!c.qcApproved && c.status === 'draft' && <Badge tone="warning">QC ainda não aprovado</Badge>}
             {c.erpContractId && <Badge tone="info" icon={<Server className="size-3" />}>UAU nº {c.erpContractId}</Badge>}
+            {c.erpAdvanceOrders && <Badge tone="info">Adiantamento: pedido {c.erpAdvanceOrders.replace(/material:/, 'material ').replace(/servico:/, 'serviço ').replace(',', ' · ')}</Badge>}
             <span className="text-sm text-text-muted">
               Contratado <span className="font-medium text-ink-700">{c.supplier.tradeName || c.supplier.legalName}</span>
               {c.submittedAt && <> · concluída em {formatDateTime(c.submittedAt)}{c.submittedByName && ` por ${c.submittedByName}`}</>}
@@ -286,8 +287,13 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
 
       <ConfirmDialog
         open={dialog === 'erp'}
-        title="Criar o contrato no UAU?"
-        description="O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o envio não pode ser repetido."
+        title={c.erpContractId ? 'Enviar o adiantamento ao UAU?' : 'Criar o contrato no UAU?'}
+        description={
+          (c.erpContractId
+            ? 'O contrato já está no UAU; falta gravar o pedido de adiantamento.'
+            : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o envio não pode ser repetido.') +
+          (c.advanceAmount ? ' O adiantamento vai como pedido de compra de adiantamento (um para materiais e outro para serviços).' : '')
+        }
         confirmLabel="Enviar ao UAU"
         loading={m.sendToErp.isPending}
         onCancel={close}

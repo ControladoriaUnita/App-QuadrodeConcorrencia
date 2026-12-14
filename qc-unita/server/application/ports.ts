@@ -40,7 +40,11 @@ import type {
   UauWorkKeyDTO,
   UpdateItemInput,
   UpdateSupplierTermsInput,
+  MeasurementDTO,
+  SaveMeasurementInput,
+  SaveStructureInput,
   WorkDTO,
+  WorkStructureDTO,
 } from '../../shared/contracts'
 import type { ApprovalInstance, ApprovalStepConfig } from '../../shared/domain/approval/approval-flow'
 import type { BudgetSheetEntry, BudgetSheetKey, SheetBudget } from '../../shared/domain/budget/budget-sheet'
@@ -386,6 +390,10 @@ export interface ContractPatch {
   directBillingMaterials?: string | null
   measurementCriteria?: string | null
   notes?: string | null
+  advanceAmount?: string | null
+  advanceOn?: string | null
+  advanceCap?: string | null
+  erpAdvanceOrders?: string | null
   status?: ContractRequestStatus
   submittedAt?: string
   submittedBy?: string
@@ -539,6 +547,24 @@ export interface QuoteRepository {
   setDeadline(competitionId: string, deadline: string): Promise<void>
 }
 
+// ----------------------------------------------------------------------------- estruturas e medições
+export interface StructureRepository {
+  list(workId: string): Promise<WorkStructureDTO[]>
+  get(id: string): Promise<WorkStructureDTO | null>
+  create(workId: string, data: SaveStructureInput, actorId: string): Promise<string>
+  /** Conteúdo (rascunho) ou marcação do envio ao UAU */
+  update(id: string, patch: Partial<Pick<WorkStructureDTO, 'description' | 'entries' | 'erpCode' | 'sentAt'>>, actorId: string): Promise<void>
+  delete(id: string): Promise<void>
+}
+
+export interface MeasurementRepository {
+  list(contractRequestId: string): Promise<MeasurementDTO[]>
+  get(id: string): Promise<MeasurementDTO | null>
+  create(contractRequestId: string, data: SaveMeasurementInput, actorId: string): Promise<string>
+  update(id: string, patch: Partial<Pick<MeasurementDTO, 'periodStart' | 'periodEnd' | 'structureId' | 'notes' | 'lines' | 'erpNumber' | 'sentAt'>>, actorId: string): Promise<void>
+  delete(id: string): Promise<void>
+}
+
 export interface Repositories {
   identity: IdentityRepository
   attachments: AttachmentRepository
@@ -556,4 +582,6 @@ export interface Repositories {
   outOfScope: OutOfScopeRepository
   approvalFlows: ApprovalFlowRepository
   quotes: QuoteRepository
+  structures: StructureRepository
+  measurements: MeasurementRepository
 }

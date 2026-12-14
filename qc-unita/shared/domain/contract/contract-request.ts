@@ -173,6 +173,10 @@ export interface ContractHeader {
   directBillingMaterials: string | null
   measurementCriteria: string | null
   supplierCndValidUntil: string | null
+  /** Adiantamento (R$) e data; não passa do total do contrato */
+  advanceAmount?: string | null
+  advanceOn?: string | null
+  totalAmount?: string
 }
 
 /** Pendências para enviar a solicitação a Contratos. */
@@ -193,6 +197,11 @@ export function validateContractRequest(h: ContractHeader, items: { quantity: De
     req(h.directBillingMaterials?.trim(), 'directBillingMaterials', 'Contrato com faturamento direto: liste os materiais faturados diretamente à contratante (seção 5).')
   }
   req(h.measurementCriteria?.trim(), 'measurementCriteria', 'Descreva os critérios de medição (seção 6).')
+  if (h.advanceAmount) {
+    req(Decimal.from(h.advanceAmount).isPositive(), 'advanceAmount', 'O adiantamento deve ser maior que zero.')
+    if (h.totalAmount && Decimal.from(h.advanceAmount).gt(h.totalAmount)) issues.push({ field: 'advanceAmount', message: 'O adiantamento não pode passar do total do contrato.' })
+    req(h.advanceOn, 'advanceOn', 'Informe a data do adiantamento.')
+  }
   if (today && h.supplierCndValidUntil && h.supplierCndValidUntil < today) {
     issues.push({ field: 'supplier', message: `CND do contratado vencida em ${h.supplierCndValidUntil}.` })
   }

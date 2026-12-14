@@ -46,6 +46,8 @@ test('de-para: nome e IP por Item; a obra nova do SharePoint já vem com eles', 
 test('importar o indireto abre o item 16 insumo a insumo e alimenta o de-para do indireto', async ({ page }) => {
   await page.goto('/obras')
   await page.getByRole('link', { name: /Residencial Beta/ }).click()
+  // A obra abre no quadro de concorrências; a importação do indireto fica no orçamento
+  await nav(page).getByText('Orçamento').click()
   await expect(tabela(page).getByRole('row', { name: /Custo indireto - equipamentos/ })).toBeVisible()
 
   await page.getByRole('button', { name: 'Importar indireto (Excel)' }).click()

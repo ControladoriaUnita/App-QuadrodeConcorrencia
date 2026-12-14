@@ -1,29 +1,28 @@
 /**
- * Consulta UAU: o cadastro de insumos da UAU, sincronizado em Integração ERP, em duas visões:
+ * Módulo Consulta: o cadastro de insumos da UAU, sincronizado em Integração ERP, em duas telas:
  * vínculos de planejamento (insumos "IP…") e os demais insumos. Busca por código ou descrição.
  */
 import { useEffect, useState } from 'react'
 import { RefreshCw, Search } from 'lucide-react'
 import type { MaterialQuery } from '@shared/contracts'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Alert, Badge, Button, Card, EmptyState, Input, SegmentedControl, Skeleton } from '@/components/ui'
+import { Alert, Badge, Button, Card, EmptyState, Input, Skeleton } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/format'
 import { useMaterials, useSyncMaterials } from './api'
 
 type Kind = MaterialQuery['type']
-const KINDS: { key: Kind; label: string }[] = [
-  { key: 'ip', label: 'Vínculos de planejamento (IP)' },
-  { key: 'insumo', label: 'Insumos' },
-]
+const TITLES: Record<Kind, { title: string; description: string }> = {
+  ip: { title: 'IPs', description: 'Vínculos de planejamento (insumos IP) do cadastro da UAU. A lista vem da última sincronização em Integração ERP.' },
+  insumo: { title: 'Insumos', description: 'Insumos do cadastro da UAU. A lista vem da última sincronização em Integração ERP.' },
+}
 const PAGE = 100
 /** Acima disso, a busca refina (o cadastro tem ~13 mil insumos) */
 const MAX_SHOWN = 2000
 
-export function UauCatalogPage() {
+export function UauCatalogPage({ kind }: { kind: Kind }) {
   const { can } = useAuth()
-  const [kind, setKind] = useState<Kind>('ip')
   const [text, setText] = useState('')
   const [search, setSearch] = useState('')
   const [limit, setLimit] = useState(PAGE)
@@ -46,9 +45,9 @@ export function UauCatalogPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Cadastros"
-        title="Consulta UAU"
-        description="Vínculos de planejamento (IPs) e insumos do cadastro da UAU. A lista vem da última sincronização em Integração ERP."
+        eyebrow="Consulta"
+        title={TITLES[kind].title}
+        description={TITLES[kind].description}
         actions={
           can('integration.run') && (
             <Button icon={<RefreshCw className="size-4" />} loading={sync.isPending} onClick={() => sync.mutate()}>
@@ -60,15 +59,6 @@ export function UauCatalogPage() {
       {sync.error && <Alert tone="error" className="mb-3" title="Não foi possível atualizar da UAU">{(sync.error as Error).message}</Alert>}
       <Card>
         <div className="flex flex-wrap items-center gap-3 border-b border-border px-5 py-4">
-          <SegmentedControl
-            label="Tipo"
-            items={KINDS}
-            value={kind}
-            onChange={(k) => {
-              setKind(k)
-              setLimit(PAGE)
-            }}
-          />
           <div className="relative min-w-60 flex-1 sm:max-w-md">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-ink-400" aria-hidden />
             <Input aria-label="Buscar no cadastro" placeholder="Código ou descrição" className="pl-9" value={text} onChange={(e) => setText(e.target.value)} />
