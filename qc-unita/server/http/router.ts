@@ -271,6 +271,7 @@ route('PUT', '/contracts/:id/items/:itemId/allocations', async ({ repos, ctx, pa
 })
 route('POST', '/contracts/:id/sync', async ({ repos, ctx, params }) => contracts.syncContractFromMap(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/submit', async ({ repos, ctx, params }) => contracts.submitContractRequest(repos, ctx, parse(uuidParam, params.id)))
+route('POST', '/contracts/:id/erp', async ({ repos, ctx, params }) => contracts.sendContractToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/cancel', async ({ repos, ctx, params, body }) =>
   contracts.cancelContractRequest(repos, ctx, parse(uuidParam, params.id), parse(cancelContractSchema, await body()).reason))
 route('POST', '/contracts/:id/addenda', async ({ repos, ctx, params, body }) =>

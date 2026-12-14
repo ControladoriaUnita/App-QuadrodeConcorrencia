@@ -53,7 +53,7 @@ describe('UauERPProvider.getSuppliers', () => {
 
   it('operações ainda não implementadas dão erro claro e ficam fora do "Tudo"', async () => {
     const p = new UauERPProvider(config)
-    expect([...p.supports]).toEqual(['suppliers', 'materials'])
+    expect([...p.supports]).toEqual(['suppliers', 'materials', 'pushContract'])
     await expect(p.getWorks()).rejects.toThrow('ainda não implementado para a UAU')
   })
 })
@@ -133,5 +133,68 @@ describe('createUauProvider', () => {
       expect((err as Error).message).not.toContain('segredo')
     }
     expect(createUauProvider({ UAU_BASE_URL: 'x', UAU_INTEGRATION_TOKEN: 'y', UAU_LOGIN: 'z', UAU_PASSWORD: "'w'" })).toBeInstanceOf(UauERPProvider)
+  })
+})
+
+describe('UauERPProvider.pushContract', () => {
+  const payload = {
+    contractRequestId: 'c1', company: '2', work: 'CTEST', supplierCode: '6528', contractTypeCode: 'CTD08',
+    object: 'QC-001 · Topografia', startOn: '2027-01-04', endOn: '2027-06-30',
+    items: [
+      { code: 'IS00002', kind: 'service' as const, quantity: '10', unitPrice: '1300', links: [{ planningCode: 'IP00101', amount: '8000' }, { planningCode: 'IP00101', amount: '1000.005' }, { planningCode: 'IP00102', amount: '4000' }] },
+    ],
+  }
+
+  /** UAU simulada: planejamento com 2 produtos/contratos; devolve o corpo enviado ao CriarContrato */
+  function fakePlanning(inputs: Record<string, { Item: string; Servico: string }[]>, create: () => Response = () => json(200, [{ NumeroContrato: 77 }])) {
+    const sent: { route: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
+      const route = url.split('/api/v1.0/')[1]!
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+      sent.push({ route, body })
+      if (route === 'Planejamento/ConsultarServicoPlanejamentoPorObra') {
+        return json(200, [{ Prod_plt: -3, Contrato_plt: -3 }, { Prod_plt: -3, Contrato_plt: -3 }, { Prod_plt: 37, Contrato_plt: 1 }])
+      }
+      if (route === 'Planejamento/ConsultarSaldoSIPlanejada') {
+        return json(200, Object.entries(inputs).flatMap(([ip, keys]) => keys
+          .map((k) => ({ ...k, Insumo: ip, Produto: body.Produto, Contrato: body.Contrato }))
+          .filter((_, i) => (body.Produto === -3) === (i === 0))))
+      }
+      if (route === 'ContratoMaterialServico/CriarContrato') return create()
+      throw new Error(`rota inesperada ${route}`)
+    }))
+    return sent
+  }
+
+  it('liga cada IP ao serviço do planejamento (somando o mesmo IP) e devolve o número do UAU', async () => {
+    const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
+    expect(await new UauERPProvider(config).pushContract(payload)).toEqual({ erpContractId: '77' })
+    // Pares produto/contrato repetidos são lidos uma vez só
+    expect(sent.filter((s) => s.route === 'Planejamento/ConsultarSaldoSIPlanejada')).toHaveLength(2)
+    const body = sent.find((s) => s.route === 'ContratoMaterialServico/CriarContrato')!.body
+    expect(body).toMatchObject({ Empresa: 2, Obra: 'CTEST', Contratado: 6528, Tipo: 'CTD08', Controle: 0, DtInicio: '2027-01-04' })
+    expect(body).not.toHaveProperty('VinculoPL')
+    expect((body.Itens as unknown[])[0]).toEqual({
+      CodigoItem: 'IS00002', QtdeItem: 10, PrecoItem: 1300, TipoItem: 0,
+      VinculoPL: [
+        { Item: '01.01', CodigoProduto: -3, Contrato: -3, Servico: 'CPL00101', Insumo: 'IP00101', ValorVinculado: 9000.01 },
+        { Item: '01.02', CodigoProduto: -3, Contrato: -3, Servico: 'CPL00102', Insumo: 'IP00102', ValorVinculado: 4000 },
+      ],
+    })
+  })
+
+  it('IP fora do planejamento ou em dois serviços barra o envio antes de gravar', async () => {
+    const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }, { Item: '02.01', Servico: 'CPL00201' }] })
+    const err = (await new UauERPProvider(config).pushContract(payload).catch((e: Error) => e)) as Error
+    expect(err.message).toContain('IP fora do planejamento da obra CTEST no UAU: IP00102')
+    expect(err.message).toContain('IP00101 (01.01 CPL00101 / 02.01 CPL00201)')
+    expect(sent.some((s) => s.route === 'ContratoMaterialServico/CriarContrato')).toBe(false)
+  })
+
+  it('recusa do UAU volta com a mensagem dele', async () => {
+    fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] },
+      () => json(400, [{ Detalhe: 'Contratado', Mensagem: 'O fornecedor informado está inativo.', Descricao: 'Erro' }]))
+    await expect(new UauERPProvider(config).pushContract(payload)).rejects.toThrow('O UAU recusou o contrato (HTTP 400). O fornecedor informado está inativo.')
   })
 })

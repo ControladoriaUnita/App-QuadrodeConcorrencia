@@ -14,7 +14,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Ban, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Ban, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, Server, ShieldCheck } from 'lucide-react'
 import { Decimal } from '@shared/domain/decimal'
 import { Alert, Badge, Button, Card, CardBody, ConfirmDialog, Dialog, EmptyState, Field, KpiStrip, SegmentedControl, Skeleton, Textarea, toneClasses } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
@@ -144,7 +144,7 @@ export function ContractRequestPanel({ competitionId, workId, canCreate, qcSubmi
 function ContractRequestView({ id, workId }: { id: string; workId: string }) {
   const q = useContract(id)
   const m = useContractMutations(id)
-  const [dialog, setDialog] = useState<'submit' | 'cancel' | null>(null)
+  const [dialog, setDialog] = useState<'submit' | 'cancel' | 'erp' | null>(null)
   const [cancelReason, setCancelReason] = useState('')
   const [hidden, setHidden] = useState<Set<ContractFormSection>>(readHidden)
   const update = (next: Set<ContractFormSection>) => {
@@ -158,7 +158,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
     update(next)
   }
   const allHidden = CONTRACT_FORM_SECTIONS.every((k) => hidden.has(k))
-  const anyError = [m.update, m.updateItem, m.setAllocations, m.sync, m.submit, m.cancel].map((x) => x.error).find(Boolean) as ApiError | undefined
+  const anyError = [m.update, m.updateItem, m.setAllocations, m.sync, m.submit, m.cancel, m.sendToErp].map((x) => x.error).find(Boolean) as ApiError | undefined
 
   if (q.error) return <Alert tone="error" title="Não foi possível carregar a solicitação">{(q.error as Error).message}</Alert>
   const c = q.data
@@ -183,6 +183,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             <span className="font-semibold text-text">{c.code}</span>
             <Badge tone={st.tone}>{st.label}</Badge>
             {!c.qcApproved && c.status === 'draft' && <Badge tone="warning">QC ainda não aprovado</Badge>}
+            {c.erpContractId && <Badge tone="info" icon={<Server className="size-3" />}>UAU nº {c.erpContractId}</Badge>}
             <span className="text-sm text-text-muted">
               Contratado <span className="font-medium text-ink-700">{c.supplier.tradeName || c.supplier.legalName}</span>
               {c.submittedAt && <> · concluída em {formatDateTime(c.submittedAt)}{c.submittedByName && ` por ${c.submittedByName}`}</>}
@@ -205,6 +206,11 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             {c.can.cancel && (
               <Button size="sm" variant="ghost" icon={<Ban className="size-4" />} onClick={() => setDialog('cancel')}>
                 Cancelar solicitação
+              </Button>
+            )}
+            {c.can.sendToErp && (
+              <Button size="sm" variant="primary" icon={<Server className="size-4" />} onClick={() => setDialog('erp')}>
+                Enviar ao UAU
               </Button>
             )}
             {c.status === 'draft' && c.can.manage && (
@@ -277,6 +283,16 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
       >
         {c.issues.length > 0 && <Alert tone="warning" title="Há pendências">O envio será recusado até que sejam resolvidas.</Alert>}
       </ConfirmDialog>
+
+      <ConfirmDialog
+        open={dialog === 'erp'}
+        title="Criar o contrato no UAU?"
+        description="O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o envio não pode ser repetido."
+        confirmLabel="Enviar ao UAU"
+        loading={m.sendToErp.isPending}
+        onCancel={close}
+        onConfirm={() => run(() => m.sendToErp.mutateAsync())}
+      />
 
       <Dialog
         open={dialog === 'cancel'}

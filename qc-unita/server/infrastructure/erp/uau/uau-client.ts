@@ -5,7 +5,7 @@
  *  - Autenticação: Autenticador/AutenticarUsuario → token em cache por 59 minutos;
  *    chamadas simultâneas compartilham o mesmo login; HTTP 401 renova o token uma vez.
  *  - Toda rota é POST em <base>/api/v1.0/<Controller>/<Metodo> com X-INTEGRATION-Authorization.
- *  - Somente leitura: rotas que gravam no UAU são sempre bloqueadas aqui.
+ *  - Somente leitura, com UMA exceção: criar o contrato da solicitação concluída (WRITE_ROUTES).
  */
 import { AppError } from '../../../application/context'
 
@@ -35,6 +35,9 @@ export function isReadRoute(route: string): boolean {
   return READ_PREFIXES.some((p) => action.startsWith(p))
 }
 
+/** Únicas rotas que gravam no UAU permitidas (botão "Enviar ao UAU" da solicitação de contrato) */
+export const WRITE_ROUTES: ReadonlySet<string> = new Set(['ContratoMaterialServico/CriarContrato'])
+
 const TOKEN_TTL_MS = 59 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 45_000
 
@@ -50,7 +53,7 @@ export class UauClient {
     if (!/^[A-Za-z]+\/[A-Za-z0-9]+$/.test(route) || /^Autenticador\//i.test(route)) {
       throw uauError(`Rota UAU inválida: ${route}`)
     }
-    if (!isReadRoute(route)) throw uauError(`"${route}" grava no UAU; gravação não é permitida por este app.`)
+    if (!isReadRoute(route) && !WRITE_ROUTES.has(route)) throw uauError(`"${route}" grava no UAU; gravação não é permitida por este app.`)
     const started = Date.now()
     let res = await this.post(route, body, await this.getToken(), opts.timeoutMs)
     if (res.status === 401) {

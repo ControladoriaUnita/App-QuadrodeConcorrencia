@@ -12,8 +12,9 @@
  * planejamento editados à mão ficam, se o item não mudou de quantidade). Enviar e concluir só depois
  * do QC aprovado. Os vínculos de planejamento (IP · Qtd) podem ser editados pelo Planejamento
  * (contract.planning) também depois do envio do QC e com o contrato concluído.
- * Não há assinatura nem envio ao ERP (sem API de contrato). sent_to_erp e signed são de
- * contratos antigos e também valem como concluídos.
+ * Concluída, a solicitação pode ser enviada ao UAU ("Enviar ao UAU", uma vez só): o contrato é
+ * criado lá com os IPs dos itens e o número volta para erp_contract_id. Não há assinatura.
+ * sent_to_erp e signed são de contratos antigos e também valem como concluídos.
  */
 import type {
   ContractListItemDTO,
@@ -22,6 +23,7 @@ import type {
   UpdateContractRequestInput,
 } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
+import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { buildQcMap } from '../../../shared/domain/competition/qc-map'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import {
@@ -116,6 +118,7 @@ export async function getContract(repos: Repositories, ctx: RequestContext, id: 
       planning: planning && c.status !== 'cancelled',
       cancel: manage && (c.status === 'draft' || c.status === 'submitted'),
       addendum: manage && isConcluded(c.status) && !openAddendum,
+      sendToErp: manage && c.status === 'submitted' && !c.erpContractId,
       decideAddendum,
     },
   }
@@ -437,6 +440,48 @@ export async function submitContractRequest(repos: Repositories, ctx: RequestCon
   await repos.contracts.update(id, { status: 'submitted', submittedAt: ctx.now().toISOString(), submittedBy: ctx.actor.id })
   await repos.competitions.updateCompetition(c.competition.id, { status: 'contracted' })
   return { status: 'submitted' as const, pctService: dist.pctService.toFixed(6) }
+}
+
+/**
+ * Cria no UAU o contrato da solicitação concluída, com o vínculo de cada IP dos itens, e guarda o
+ * número do contrato. Uma vez só: com o número gravado o envio é recusado (não duplica no UAU).
+ */
+export async function sendContractToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string) {
+  const c = await loadContract(repos, ctx, id, 'contract.manage')
+  if (c.erpContractId) throw new DomainError('CONTRACT_ALREADY_IN_ERP', `Este contrato já foi enviado ao UAU (nº ${c.erpContractId}).`)
+  assertStatus(c, ['submitted'], 'Só a solicitação concluída pode ser enviada ao UAU.')
+  const [company, work] = (c.work.erpId ?? '').split(':')
+  const problems = [
+    !(company && work) && `A obra ${c.work.code} não tem a chave do UAU (empresa e obra).`,
+    (c.supplier.isPlaceholder || !/^\d+$/.test(c.supplier.erpId ?? '')) && `O fornecedor ${c.supplier.legalName} não tem o código de pessoa do UAU.`,
+    ...c.items.filter((i) => !kindOf(i.code)).map((i) => `O item ${i.code} não é serviço (IS) nem material (IM).`),
+  ].filter((m): m is string => !!m)
+  if (problems.length) throw new AppError('CONTRACT_ERP_INVALID', `Não dá para enviar ao UAU: ${problems.join(' ')}`, 422)
+
+  const { erpContractId } = await erp.pushContract({
+    contractRequestId: c.id,
+    company: company!,
+    work: work!,
+    supplierCode: c.supplier.erpId!,
+    contractTypeCode: c.contractType.code,
+    object: `${c.competition.code} · ${c.competition.title}`.slice(0, 250),
+    startOn: c.startOn,
+    endOn: c.endOn,
+    items: c.items.map((i) => ({
+      code: i.code,
+      kind: kindOf(i.code)!,
+      quantity: i.quantity,
+      unitPrice: i.unitPrice,
+      links: i.allocations.filter((a) => a.packageCode && Decimal.from(a.amount).gt(0)).map((a) => ({ planningCode: a.packageCode!, amount: a.amount })),
+    })),
+  })
+  await repos.contracts.update(id, { erpContractId, sentToErpAt: ctx.now().toISOString() })
+  return { erpContractId }
+}
+
+/** Serviço (IS…) ou material (IM…), como o UAU pede no item */
+function kindOf(code: string): 'service' | 'material' | null {
+  return /^IS/i.test(code) ? 'service' : /^IM/i.test(code) ? 'material' : null
 }
 
 export async function cancelContractRequest(repos: Repositories, ctx: RequestContext, id: string, reason: string) {

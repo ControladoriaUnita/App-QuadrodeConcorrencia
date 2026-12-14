@@ -77,6 +77,7 @@ export function useContractMutations(id: string) {
     }),
     sync: useMutation({ mutationFn: () => api<{ updated: number; created: number; cancelled: number }>(`${base}/sync`, { method: 'POST' }), ...opts }),
     submit: useMutation({ mutationFn: () => api(`${base}/submit`, { method: 'POST' }), ...opts }),
+    sendToErp: useMutation({ mutationFn: () => api<{ erpContractId: string }>(`${base}/erp`, { method: 'POST' }), ...opts }),
     cancel: useMutation({ mutationFn: (reason: string) => api(`${base}/cancel`, { method: 'POST', body: { reason } }), ...opts }),
     createAddendum: useMutation({
       mutationFn: (b: SaveAddendumInput) => api<{ id: string; number: number }>(`${base}/addenda`, { method: 'POST', body: b }),

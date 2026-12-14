@@ -64,14 +64,28 @@ export interface ErpBudget {
   materials: ErpMaterial[]
 }
 
+/** Contrato a criar no ERP (solicitação de contrato concluída) */
 export interface ErpContractPayload {
   contractRequestId: string
-  workErpId: string
-  supplierErpId: string
+  /** Chave da obra no ERP (UAU: empresa e código da obra) */
+  company: string
+  work: string
+  /** Código do fornecedor no ERP (UAU: código de pessoa) */
+  supplierCode: string
+  /** Código do tipo de contrato (o UAU usa os mesmos: CTD08…) */
   contractTypeCode: string
+  /** Descrição do objeto do contrato */
+  object: string
   startOn: string
   endOn: string
-  items: { materialCode: string; quantity: string; unitPrice: string }[]
+  items: {
+    code: string
+    kind: 'service' | 'material'
+    quantity: string
+    unitPrice: string
+    /** Vínculos com o planejamento: IP e valor (R$) */
+    links: { planningCode: string; amount: string }[]
+  }[]
 }
 
 /** Empresa do ERP (lista para escolher a obra) */
@@ -109,7 +123,7 @@ export interface ERPProvider {
   getBudget(workErpId: string): Promise<ErpBudget | null>
   getSuppliers(params?: { updatedSince?: string }): Promise<ErpSupplier[]>
   getMaterials(): Promise<ErpMaterial[]>
-  /** Envio futuro de contrato aprovado ao ERP; retorna o id do contrato no ERP. */
+  /** Cria no ERP o contrato da solicitação concluída; retorna o número do contrato no ERP. */
   pushContract(payload: ErpContractPayload): Promise<{ erpContractId: string }>
   /** Listas para o seletor de "Nova obra" (empresas e obras ativas), ordenadas */
   listCompanies(): Promise<ErpCompany[]>

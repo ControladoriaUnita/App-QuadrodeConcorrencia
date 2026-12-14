@@ -20,10 +20,19 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v28 |
-| dev | v29 |
+| produção | v29 |
+| dev | v30 |
 
-## v29 — dev (2026-12-09)
+## v30 — dev (2026-12-14)
+
+- **Enviar ao UAU:** a solicitação de contrato concluída ganha o botão "Enviar ao UAU", para quem gerencia contratos. Ele cria o contrato no UAU (`ContratoMaterialServico/CriarContrato`) com empresa e obra, fornecedor (código de pessoa), tipo de contrato (mesmos códigos CTD), objeto (código e título do QC), datas e itens (IS = serviço, IM = material; o controle sai serviço, material ou misto). O estágio fica em branco.
+- **Vínculo com o planejamento:** cada IP já vinculado aos itens vai ao UAU no serviço do planejamento da obra em que ele está, com o valor em R$ do vínculo. O app lê o planejamento na hora (`Planejamento/ConsultarSaldoSIPlanejada`).
+- **Sem envio pela metade:** IP fora do planejamento da obra, IP em mais de um serviço, obra sem a chave do UAU, fornecedor sem código de pessoa ou item que não é IS/IM barram o envio antes de gravar, com a mensagem na tela. Se o UAU recusar, a mensagem dele aparece e dá para corrigir e reenviar. O número do contrato do UAU fica gravado (selo "UAU nº") e o envio não se repete.
+- O cliente UAU continua só de leitura, com uma única rota de gravação liberada: a de criar contrato.
+- Para funcionar, o usuário de integração do UAU precisa de acesso à empresa/obra, consulta no OBPLNOBR e inclusão no OBCONT.
+- Testes novos: API do envio (permissão, pendências, número gravado, sem repetir) e provider UAU (vínculo por IP, IP fora/duplicado no planejamento, recusa do UAU).
+
+## v29 — produção (2026-12-09)
 
 - **Validade da proposta a partir de hoje:** no link do fornecedor e no cartão do fornecedor no QC, o calendário não deixa escolher datas passadas e uma data anterior a hoje (horário de Brasília) mostra aviso e não é salva; o servidor também recusa. No cartão do QC, a validade já gravada de uma proposta antiga pode continuar; só a data nova precisa ser de hoje em diante.
 - **Prazo de execução em dias úteis:** o campo passa a se chamar "Prazo de execução (dias úteis)" nas duas telas e aceita só números (até 4 dígitos); letras são ignoradas ao digitar e o servidor recusa texto. Prazos antigos gravados em texto (ex.: "30 dias após mobilização") aparecem só com o número.

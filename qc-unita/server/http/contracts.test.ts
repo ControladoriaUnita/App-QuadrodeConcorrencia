@@ -5,6 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO } from '../../shared/contracts'
 import { buildQcMap } from '../../shared/domain/competition/qc-map'
 import { Decimal } from '../../shared/domain/decimal'
+import { getMemoryDb } from '../infrastructure/memory/memory-db'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
 import { handle } from './router'
 
@@ -322,16 +323,43 @@ describe('aditivos', () => {
     expect((await call('DELETE', `/addenda/${created.data.id}`)).status).toBe(200)
   })
 
-  it('enviar conclui o contrato: sem envio ao ERP nem assinatura', async () => {
+  it('enviar conclui o contrato: sem assinatura', async () => {
     const id = await seeded()
     const edit = await call<{ error: { code: string } }>('PATCH', `/contracts/${id}`, { notes: 'x' })
     expect(edit.data.error.code).toBe('CONTRACT_STATUS')
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
     expect(c.status).toBe('submitted')
     expect(c.can).not.toHaveProperty('sign')
-    expect(c.can).not.toHaveProperty('pushToErp')
-    expect((await call('POST', `/contracts/${id}/erp-push`)).status).toBe(404)
     expect((await call('POST', `/contracts/${id}/sign`, { signedOn: '2026-10-05' })).status).toBe(404)
+  })
+
+  it('enviar ao UAU: exige a chave da obra e o código do fornecedor, grava o número e não repete', async () => {
+    const id = await seeded()
+    const { data: before } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(before.can.sendToErp).toBe(true)
+    expect((await call('POST', `/contracts/${id}/erp`, undefined, PLAN)).status).toBe(403)
+
+    const missing = await call<{ error: { code: string; message: string } }>('POST', `/contracts/${id}/erp`)
+    expect(missing.status).toBe(422)
+    expect(missing.data.error.message).toContain('não tem a chave do UAU')
+    expect(missing.data.error.message).toContain('não tem o código de pessoa do UAU')
+
+    const db = getMemoryDb()
+    db.put('works', { ...db.get('works', before.work.id)!, erpId: '2:CTEST' })
+    db.put('suppliers', { ...db.get('suppliers', before.supplier.id)!, erpId: '1234' })
+    // Item que não é IS nem IM (o UAU só aceita serviço ou material) barra o envio
+    const odd = before.items.filter((i) => !/^I[SM]/.test(i.code))
+    expect(odd.length).toBeGreaterThan(0)
+    expect((await call<{ error: { message: string } }>('POST', `/contracts/${id}/erp`)).data.error.message).toContain(`O item ${odd[0]!.code} não é serviço (IS) nem material (IM)`)
+    for (const i of odd) db.put('contract_request_items', { ...db.get('contract_request_items', i.id)!, code: 'IS00002' })
+    const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
+    const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(after.erpContractId).toBe(sent.data.erpContractId)
+    expect(after.sentToErpAt).toBeTruthy()
+    expect(after.can.sendToErp).toBe(false)
+    const again = await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)
+    expect(again.data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
   })
 })
 

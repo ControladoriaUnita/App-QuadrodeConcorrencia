@@ -88,7 +88,8 @@ export class MockERPProvider implements ERPProvider {
 
   async pushContract(payload: ErpContractPayload): Promise<{ erpContractId: string }> {
     await this.delay()
-    return { erpContractId: `MOCK-CT-${payload.contractRequestId.slice(0, 8).toUpperCase()}` }
+    // Número como o do UAU (inteiro), derivado da solicitação para ser estável na demonstração
+    return { erpContractId: String(parseInt(payload.contractRequestId.slice(0, 6), 16) % 9000 + 1000) }
   }
 
   async listCompanies(): Promise<ErpCompany[]> {

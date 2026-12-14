@@ -1,11 +1,15 @@
 /**
  * ERPProvider da UAU. Implementa a leitura de fornecedores e do cadastro de insumos (sincronização),
- * as listas de empresas e obras ativas (seletor de "Nova obra") e os insumos do orçamento de uma
- * obra; o resto lança ErpNotConfiguredError e fica fora da sincronização "Tudo" (ver `supports`).
+ * as listas de empresas e obras ativas (seletor de "Nova obra"), os insumos do orçamento de uma
+ * obra e a criação do contrato da solicitação concluída (CriarContrato, com o vínculo de cada IP ao
+ * serviço do planejamento); o resto lança ErpNotConfiguredError e fica fora da sincronização "Tudo".
  */
+import { Decimal } from '../../../../shared/domain/decimal'
+import { AppError } from '../../../application/context'
 import {
   byCompanyAndCode,
   ErpNotConfiguredError,
+  type ErpContractPayload,
   type ERPProvider,
   type ErpCompany,
   type ErpMaterial,
@@ -36,12 +40,16 @@ const COMPANIES_ROUTE = 'Empresa/ObterEmpresasAtivas'
 const WORKS_ROUTE = 'Obras/ObterObrasAtivas'
 const WORK_MATERIALS_ROUTE = 'Orcamento/ConsultarInsumosPorChave'
 const MATERIALS_ROUTE = 'InsumosGeral/ConsultarInsumosGeralPorDescricao'
+const PLANNING_SERVICES_ROUTE = 'Planejamento/ConsultarServicoPlanejamentoPorObra'
+/** Com só Empresa/Obra/Produto/Contrato devolve todos os IPs do planejamento, com Item e Serviço */
+const PLANNING_INPUTS_ROUTE = 'Planejamento/ConsultarSaldoSIPlanejada'
+const CREATE_CONTRACT_ROUTE = 'ContratoMaterialServico/CriarContrato'
 /** As listas mudam pouco: guardadas por alguns minutos na instância */
 const LIST_TTL_MS = 5 * 60 * 1000
 
 export class UauERPProvider implements ERPProvider {
   readonly name = 'uau' as const
-  readonly supports: ReadonlySet<ErpOperation> = new Set<ErpOperation>(['suppliers', 'materials'])
+  readonly supports: ReadonlySet<ErpOperation> = new Set<ErpOperation>(['suppliers', 'materials', 'pushContract'])
   private readonly client: UauClient
   private readonly rangeSize: number
   private readonly maxCode: number
@@ -168,18 +176,108 @@ export class UauERPProvider implements ERPProvider {
   getWorks(): Promise<never> { return this.pending('Obras') }
   getWork(): Promise<never> { return this.pending('Obras') }
   getBudget(): Promise<never> { return this.pending('Orçamentos') }
-  pushContract(): Promise<never> { return this.pending('Envio de contrato') }
+
+  /**
+   * Cria o contrato no UAU. Cada IP dos vínculos vai para o serviço do planejamento da obra em que
+   * ele está; IP fora do planejamento ou em mais de um serviço barra o envio antes de gravar.
+   */
+  async pushContract(p: ErpContractPayload): Promise<{ erpContractId: string }> {
+    const ips = [...new Set(p.items.flatMap((i) => i.links.map((l) => l.planningCode)))]
+    const planning = ips.length ? await this.planningByInput(p.company, p.work) : new Map<string, PlanningKey[]>()
+    const missing = ips.filter((ip) => !planning.get(ip)?.length)
+    const ambiguous = ips.filter((ip) => (planning.get(ip)?.length ?? 0) > 1)
+    if (missing.length || ambiguous.length) {
+      throw new AppError(
+        'ERP_PLANNING',
+        [
+          missing.length && `IP fora do planejamento da obra ${p.work} no UAU: ${missing.join(', ')}.`,
+          ambiguous.length && `IP em mais de um serviço do planejamento: ${ambiguous.map((ip) => `${ip} (${planning.get(ip)!.map((k) => `${k.Item} ${k.Servico}`).join(' / ')})`).join('; ')}.`,
+          'Nada foi enviado ao UAU.',
+        ].filter(Boolean).join(' '),
+        422,
+      )
+    }
+    const kinds = new Set(p.items.map((i) => i.kind))
+    const body = {
+      Empresa: Number(p.company),
+      Obra: p.work,
+      Objeto: p.object,
+      Tipo: p.contractTypeCode,
+      DtInicio: p.startOn,
+      DtFim: p.endOn,
+      Contratado: Number(p.supplierCode),
+      // 0 = serviço, 1 = material, 2 = misto
+      Controle: kinds.size > 1 ? 2 : kinds.has('material') ? 1 : 0,
+      Itens: p.items.map((i) => {
+        // Mesmo IP repetido no item vira um vínculo só, com os valores somados
+        const byIp = new Map<string, Decimal>()
+        for (const l of i.links) byIp.set(l.planningCode, (byIp.get(l.planningCode) ?? Decimal.from(0)).plus(l.amount))
+        return {
+          CodigoItem: i.code,
+          QtdeItem: Number(i.quantity),
+          PrecoItem: Number(i.unitPrice),
+          TipoItem: i.kind === 'material' ? 1 : 0,
+          ...(byIp.size && {
+            VinculoPL: [...byIp].map(([ip, amount]) => {
+              const k = planning.get(ip)![0]!
+              return { Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: ip, ValorVinculado: amount.round(2).toNumberUnsafe() }
+            }),
+          }),
+        }
+      }),
+    }
+    const res = await this.client.call(CREATE_CONTRACT_ROUTE, body, { timeoutMs: 45_000 })
+    if (!res.ok) throw uauError(`O UAU recusou o contrato (HTTP ${res.status}).${describe(res.data)}`)
+    const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
+    const number = str(row?.NumeroContrato)
+    if (!number) {
+      throw uauError('O UAU respondeu sem o número do contrato. Confira no UAU se o contrato foi criado antes de enviar de novo.')
+    }
+    return { erpContractId: number }
+  }
+
+  /** IP → serviços do planejamento da obra (todos os produtos/contratos do planejamento) */
+  private async planningByInput(company: string, work: string): Promise<Map<string, PlanningKey[]>> {
+    const empresa = Number(company)
+    const services = await this.client.call(PLANNING_SERVICES_ROUTE, { Empresa: empresa, Obra: work }, { timeoutMs: 30_000 })
+    if (!services.ok) throw uauError(`A UAU respondeu HTTP ${services.status} ao ler o planejamento da obra ${work}.${describe(services.data)}`)
+    const pairs = new Map<string, { Produto: number; Contrato: number }>()
+    for (const r of extractRows(services.data)) {
+      pairs.set(`${str(r.Prod_plt)}|${str(r.Contrato_plt)}`, { Produto: Number(r.Prod_plt), Contrato: Number(r.Contrato_plt) })
+    }
+    const byInput = new Map<string, PlanningKey[]>()
+    for (const pair of pairs.values()) {
+      const res = await this.client.call(PLANNING_INPUTS_ROUTE, { Empresa: empresa, Obra: work, ...pair }, { timeoutMs: 30_000 })
+      if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler os IPs do planejamento da obra ${work}.${describe(res.data)}`)
+      for (const r of extractRows(res.data)) {
+        const ip = str(r.Insumo).toUpperCase()
+        if (!ip) continue
+        const key = { Item: str(r.Item), Servico: str(r.Servico), Produto: Number(r.Produto), Contrato: Number(r.Contrato) }
+        const list = byInput.get(ip) ?? []
+        if (!list.some((k) => k.Item === key.Item && k.Servico === key.Servico && k.Produto === key.Produto && k.Contrato === key.Contrato)) list.push(key)
+        byInput.set(ip, list)
+      }
+    }
+    return byInput
+  }
 
   private pending(what: string): Promise<never> {
     return Promise.reject(new ErpNotConfiguredError(this.name, `${what}: ainda não implementado para a UAU.`))
   }
 }
 
+interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number }
+
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
 
 /** Mensagem curta que a UAU manda nos erros (sem repassar a resposta inteira). */
 function describe(data: unknown): string {
   if (typeof data === 'string') return data.trim() ? ` ${data.trim().slice(0, 200)}` : ''
+  // Erros de validação vêm em lista: [{ Detalhe, Mensagem, Descricao }]
+  if (Array.isArray(data)) return data.slice(0, 5).map((d) => {
+    const e = (d ?? {}) as Record<string, unknown>
+    return ` ${String(e.Mensagem || e.Descricao || e.Detalhe || '').slice(0, 200)}`
+  }).join('')
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     const d = data as Record<string, unknown>
     const msg = d.Descricao ?? d.Message ?? d.message

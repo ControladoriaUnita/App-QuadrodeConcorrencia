@@ -1247,6 +1247,8 @@ export interface ContractRequestDTO {
     sync: boolean
     /** Editar os vínculos de planejamento (IP · Qtd) dos itens */
     planning: boolean
+    /** Criar o contrato no UAU (concluída e ainda sem número do UAU) */
+    sendToErp: boolean
   }
 }
 
