@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v36 |
-| dev | v36 |
+| produção | v37 |
+| dev | v37 |
 
-## v36 — produção (2026-12-14)
+## v37 — produção (2026-12-14)
+
+- **Menu lateral no estilo de segmentos:** cada módulo é um item com ícone e nome (Concorrências, Contratos, Medições, Aprovações, Consulta, Cadastros e configurações), com as abas dentro dele; o módulo da tela aberta fica destacado com a borda laranja. A barra ficou um pouco mais larga para os nomes caberem.
+
+## v36 (2026-12-14)
 
 - **Módulos do menu lateral viram grupos:** clicar no nome do módulo fecha ou abre as abas dele; o app lembra quais ficaram fechados.
 - **O botão de recolher o menu fica dentro da barra lateral**, no topo; recolhida, a barra vira uma faixa estreita com o botão de mostrar.

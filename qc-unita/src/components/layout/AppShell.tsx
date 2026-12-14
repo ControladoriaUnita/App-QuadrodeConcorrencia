@@ -1,6 +1,22 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Building2, ChevronDown, ChevronRight, LogOut, Maximize, Minimize, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import {
+  Building2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  FileText,
+  LayoutGrid,
+  LogOut,
+  Maximize,
+  Minimize,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Ruler,
+  Search,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react'
 import logoWhite from '@/assets/brand/logo-unita-white.png'
 import { Button } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
@@ -75,9 +91,10 @@ export function AppShell() {
     }
   }
 
-  const modules: { label: string; items: NavItem[] }[] = [
+  const modules: { label: string; icon: LucideIcon; items: NavItem[] }[] = [
     {
       label: 'Concorrências',
+      icon: LayoutGrid,
       items: [
         { label: 'Quadro de concorrências', to: wid && workPath.competitions(wid), match: /^\/obras\/[^/]+\/(concorrencias|qc)|^\/concorrencias/ },
         { label: 'Orçamento', to: wid && workPath.budget(wid), match: /^\/obras\/[^/]+\/orcamento/ },
@@ -86,6 +103,7 @@ export function AppShell() {
     },
     {
       label: 'Contratos',
+      icon: FileText,
       items: [
         { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
         { label: 'Estruturas', to: wid && workPath.structures(wid), match: /^\/obras\/[^/]+\/estruturas/, permission: 'contract.read' },
@@ -93,14 +111,17 @@ export function AppShell() {
     },
     {
       label: 'Medições',
+      icon: Ruler,
       items: [{ label: 'Medições de contratos', to: wid && workPath.measurements(wid), match: /^\/obras\/[^/]+\/medicoes/, permission: 'contract.read' }],
     },
     {
       label: 'Aprovações',
+      icon: ClipboardCheck,
       items: [{ label: 'Minhas aprovações', to: '/minhas-aprovacoes', match: /^\/minhas-aprovacoes/, permission: 'approval.decide' }],
     },
     {
       label: 'Consulta',
+      icon: Search,
       items: [
         { label: 'Fornecedores', to: '/fornecedores', match: /^\/fornecedores/ },
         { label: 'IPs', to: '/consulta/ips', match: /^\/consulta\/ips/, permission: 'budget.read' },
@@ -109,6 +130,7 @@ export function AppShell() {
     },
     {
       label: 'Cadastros e configurações',
+      icon: Settings,
       items: [
         { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
         { label: 'Fluxos de aprovação', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
@@ -191,7 +213,7 @@ export function AppShell() {
       <div className="flex">
         {/* top-[58px] = header de 56px + borda de 2px, o mesmo deslocamento das abas fixas (Tabs sticky) */}
         {/* Recolhida, a barra vira uma faixa estreita só com o botão de mostrar */}
-        <aside className={cn('sticky top-[58px] flex h-[calc(100dvh-58px)] shrink-0 flex-col bg-secondary', navHidden ? 'w-10' : 'w-52')}>
+        <aside className={cn('sticky top-[58px] flex h-[calc(100dvh-58px)] shrink-0 flex-col bg-secondary', navHidden ? 'w-10' : 'w-60')}>
           <div className={cn('flex pt-2', navHidden ? 'justify-center' : 'justify-end px-2')}>
             <button
               type="button"
@@ -209,30 +231,41 @@ export function AppShell() {
             const items = m.items.filter((n) => !n.permission || can(n.permission))
             if (!items.length) return null
             const open = !navClosed.includes(m.label)
+            // Módulo da tela aberta ganha o destaque (como o item ativo do menu)
+            const current = items.some((n) => n.match.test(pathname))
+            const Icon = m.icon
             return (
-              <div key={m.label} className="mb-3">
+              <div key={m.label} className="mb-1">
                 <button
                   type="button"
                   onClick={() => toggleModule(m.label)}
                   aria-expanded={open}
-                  className="mb-1 flex w-full items-center gap-1 rounded-control px-2.5 py-1 text-left text-[11px] font-semibold tracking-wide text-ink-500 uppercase hover:text-white"
+                  className={cn(
+                    'flex w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-sm font-medium transition-colors',
+                    current ? 'border-primary bg-white/5 text-white' : 'border-transparent text-ink-200 hover:bg-white/5 hover:text-white',
+                  )}
                 >
-                  {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
-                  {m.label}
+                  <Icon className="size-[18px] shrink-0" />
+                  <span className="min-w-0 flex-1 leading-tight">{m.label}</span>
+                  {open ? <ChevronDown className="size-4 shrink-0 text-ink-500" /> : <ChevronRight className="size-4 shrink-0 text-ink-500" />}
                 </button>
-                {open && items.map((n) => {
-                  const active = n.match.test(pathname)
-                  const cls = 'flex items-center rounded-control border-l-2 px-2.5 py-1.5 text-sm font-medium transition-colors'
-                  return n.to ? (
-                    <NavLink key={n.label} to={n.to} aria-current={active ? 'page' : undefined} className={cn(cls, active ? 'border-primary bg-white/10 text-white' : 'border-transparent text-ink-300 hover:text-white')}>
-                      {n.label}
-                    </NavLink>
-                  ) : (
-                    <span key={n.label} className={cn(cls, 'cursor-not-allowed border-transparent text-ink-500')} title="Selecione uma obra">
-                      {n.label}
-                    </span>
-                  )
-                })}
+                {open && (
+                  <div className="mt-1 mb-2 ml-[21px] grid gap-0.5 border-l border-white/10 pl-2">
+                    {items.map((n) => {
+                      const active = n.match.test(pathname)
+                      const cls = 'flex items-center rounded-lg px-2.5 py-1.5 text-[13px] transition-colors'
+                      return n.to ? (
+                        <NavLink key={n.label} to={n.to} aria-current={active ? 'page' : undefined} className={cn(cls, active ? 'bg-white/10 font-semibold text-white' : 'text-ink-300 hover:text-white')}>
+                          {n.label}
+                        </NavLink>
+                      ) : (
+                        <span key={n.label} className={cn(cls, 'cursor-not-allowed text-ink-500')} title="Selecione uma obra">
+                          {n.label}
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
               </div>
             )
           })}
