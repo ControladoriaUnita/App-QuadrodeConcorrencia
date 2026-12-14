@@ -154,12 +154,12 @@ describe('UauERPProvider.pushContract', () => {
       const body = JSON.parse(String(init.body)) as Record<string, unknown>
       sent.push({ route, body })
       if (route === 'Planejamento/ConsultarServicoPlanejamentoPorObra') {
-        return json(200, [{ Prod_plt: -3, Contrato_plt: -3 }, { Prod_plt: -3, Contrato_plt: -3 }, { Prod_plt: 37, Contrato_plt: 1 }])
+        return json(200, [{ Prod_plt: 37, Contrato_plt: 1 }, { Prod_plt: 37, Contrato_plt: 1 }, { Prod_plt: 38, Contrato_plt: 1 }, { Prod_plt: -3, Contrato_plt: -3 }])
       }
       if (route === 'Planejamento/ConsultarSaldoSIPlanejada') {
         return json(200, Object.entries(inputs).flatMap(([ip, keys]) => keys
           .map((k) => ({ ...k, Insumo: ip, Produto: body.Produto, Contrato: body.Contrato }))
-          .filter((_, i) => (body.Produto === -3) === (i === 0))))
+          .filter((_, i) => (body.Produto === 37) === (i === 0))))
       }
       if (route === 'ContratoMaterialServico/CriarContrato') return create()
       throw new Error(`rota inesperada ${route}`)
@@ -170,16 +170,17 @@ describe('UauERPProvider.pushContract', () => {
   it('liga cada IP ao serviço do planejamento (somando o mesmo IP) e devolve o número do UAU', async () => {
     const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
     expect(await new UauERPProvider(config).pushContract(payload)).toEqual({ erpContractId: '77' })
-    // Pares produto/contrato repetidos são lidos uma vez só
-    expect(sent.filter((s) => s.route === 'Planejamento/ConsultarSaldoSIPlanejada')).toHaveLength(2)
+    // Pares produto/contrato repetidos são lidos uma vez só; o Indireto (-3) nem é lido
+    const reads = sent.filter((s) => s.route === 'Planejamento/ConsultarSaldoSIPlanejada')
+    expect(reads.map((s) => s.body.Produto)).toEqual([37, 38])
     const body = sent.find((s) => s.route === 'ContratoMaterialServico/CriarContrato')!.body
     expect(body).toMatchObject({ Empresa: 2, Obra: 'CTEST', Contratado: 6528, Tipo: 'CTD08', Controle: 0, DtInicio: '2027-01-04' })
     expect(body).not.toHaveProperty('VinculoPL')
     expect((body.Itens as unknown[])[0]).toEqual({
       CodigoItem: 'IS00002', QtdeItem: 10, PrecoItem: 1300, TipoItem: 0,
       VinculoPL: [
-        { Item: '01.01', CodigoProduto: -3, Contrato: -3, Servico: 'CPL00101', Insumo: 'IP00101', ValorVinculado: 9000.01 },
-        { Item: '01.02', CodigoProduto: -3, Contrato: -3, Servico: 'CPL00102', Insumo: 'IP00102', ValorVinculado: 4000 },
+        { Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', ValorVinculado: 9000.01 },
+        { Item: '01.02', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00102', Insumo: 'IP00102', ValorVinculado: 4000 },
       ],
     })
   })
@@ -187,7 +188,7 @@ describe('UauERPProvider.pushContract', () => {
   it('IP fora do planejamento ou em dois serviços barra o envio antes de gravar', async () => {
     const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }, { Item: '02.01', Servico: 'CPL00201' }] })
     const err = (await new UauERPProvider(config).pushContract(payload).catch((e: Error) => e)) as Error
-    expect(err.message).toContain('IP fora do planejamento da obra CTEST no UAU: IP00102')
+    expect(err.message).toContain('IP fora do planejamento da obra CTEST no UAU (o planejamento Indireto não aceita vínculo pela API): IP00102')
     expect(err.message).toContain('IP00101 (01.01 CPL00101 / 02.01 CPL00201)')
     expect(sent.some((s) => s.route === 'ContratoMaterialServico/CriarContrato')).toBe(false)
   })

@@ -20,10 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v29 |
-| dev | v30 |
+| produção | v30 |
+| dev | v31 |
 
-## v30 — dev (2026-12-14)
+## v31 — dev (2026-12-14)
+
+- **Enviar ao UAU sem o planejamento Indireto:** o vínculo de cada IP passa a considerar só as partes do planejamento com produto e contrato maiores que zero. O Indireto do UAU (produto/contrato -3) é recusado pelo `CriarContrato`; antes, um IP que estava no Indireto e em outra parte (ex.: IP00102 na CTEST) era dado como "em mais de um serviço". IP que só existe no Indireto barra o envio com mensagem dizendo isso.
+- Teste do provider UAU atualizado para o caso.
+
+## v30 — produção (2026-12-14)
 
 - **Enviar ao UAU:** a solicitação de contrato concluída ganha o botão "Enviar ao UAU", para quem gerencia contratos. Ele cria o contrato no UAU (`ContratoMaterialServico/CriarContrato`) com empresa e obra, fornecedor (código de pessoa), tipo de contrato (mesmos códigos CTD), objeto (código e título do QC), datas e itens (IS = serviço, IM = material; o controle sai serviço, material ou misto). O estágio fica em branco.
 - **Vínculo com o planejamento:** cada IP já vinculado aos itens vai ao UAU no serviço do planejamento da obra em que ele está, com o valor em R$ do vínculo. O app lê o planejamento na hora (`Planejamento/ConsultarSaldoSIPlanejada`).

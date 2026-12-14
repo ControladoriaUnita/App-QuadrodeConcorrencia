@@ -190,7 +190,7 @@ export class UauERPProvider implements ERPProvider {
       throw new AppError(
         'ERP_PLANNING',
         [
-          missing.length && `IP fora do planejamento da obra ${p.work} no UAU: ${missing.join(', ')}.`,
+          missing.length && `IP fora do planejamento da obra ${p.work} no UAU (o planejamento Indireto não aceita vínculo pela API): ${missing.join(', ')}.`,
           ambiguous.length && `IP em mais de um serviço do planejamento: ${ambiguous.map((ip) => `${ip} (${planning.get(ip)!.map((k) => `${k.Item} ${k.Servico}`).join(' / ')})`).join('; ')}.`,
           'Nada foi enviado ao UAU.',
         ].filter(Boolean).join(' '),
@@ -243,6 +243,8 @@ export class UauERPProvider implements ERPProvider {
     if (!services.ok) throw uauError(`A UAU respondeu HTTP ${services.status} ao ler o planejamento da obra ${work}.${describe(services.data)}`)
     const pairs = new Map<string, { Produto: number; Contrato: number }>()
     for (const r of extractRows(services.data)) {
+      // Produto/contrato ≤ 0 é o planejamento "Indireto" (-3): o CriarContrato recusa vínculo com ele
+      if (!(Number(r.Prod_plt) > 0 && Number(r.Contrato_plt) > 0)) continue
       pairs.set(`${str(r.Prod_plt)}|${str(r.Contrato_plt)}`, { Produto: Number(r.Prod_plt), Contrato: Number(r.Contrato_plt) })
     }
     const byInput = new Map<string, PlanningKey[]>()
