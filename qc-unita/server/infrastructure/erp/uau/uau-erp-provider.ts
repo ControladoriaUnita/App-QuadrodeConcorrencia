@@ -220,7 +220,7 @@ export class UauERPProvider implements ERPProvider {
           ...(byIp.size && {
             VinculoPL: [...byIp].map(([ip, amount]) => {
               const k = planning.get(ip)![0]!
-              return { Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: ip, ValorVinculado: amount.round(2).toNumberUnsafe() }
+              return { Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: ip, ValorVinculado: cents(amount) }
             }),
           }),
         }
@@ -267,6 +267,12 @@ export class UauERPProvider implements ERPProvider {
     return Promise.reject(new ErpNotConfiguredError(this.name, `${what}: ainda não implementado para a UAU.`))
   }
 }
+
+/**
+ * Centavos para baixo: o app guarda os vínculos com 4 casas, e arredondar para cima faz a soma
+ * passar do total do item no UAU ("valor vinculado maior que o valor total do item").
+ */
+const cents = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{2})\d*$/, '$1'))
 
 interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number }
 

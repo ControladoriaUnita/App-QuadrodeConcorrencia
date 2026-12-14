@@ -167,7 +167,7 @@ describe('UauERPProvider.pushContract', () => {
     return sent
   }
 
-  it('liga cada IP ao serviço do planejamento (somando o mesmo IP) e devolve o número do UAU', async () => {
+  it('liga cada IP ao serviço do planejamento (somando o mesmo IP, centavos para baixo) e devolve o número do UAU', async () => {
     const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
     expect(await new UauERPProvider(config).pushContract(payload)).toEqual({ erpContractId: '77' })
     // Pares produto/contrato repetidos são lidos uma vez só; o Indireto (-3) nem é lido
@@ -179,7 +179,7 @@ describe('UauERPProvider.pushContract', () => {
     expect((body.Itens as unknown[])[0]).toEqual({
       CodigoItem: 'IS00002', QtdeItem: 10, PrecoItem: 1300, TipoItem: 0,
       VinculoPL: [
-        { Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', ValorVinculado: 9000.01 },
+        { Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', ValorVinculado: 9000 },
         { Item: '01.02', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00102', Insumo: 'IP00102', ValorVinculado: 4000 },
       ],
     })

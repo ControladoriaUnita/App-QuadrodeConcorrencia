@@ -20,10 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v30 |
-| dev | v31 |
+| produção | v31 |
+| dev | v32 |
 
-## v31 — dev (2026-12-14)
+## v32 — dev (2026-12-14)
+
+- **Enviar ao UAU — valor vinculado em centavos para baixo:** os vínculos ficam no app com 4 casas decimais e eram arredondados para o centavo mais próximo no envio; um vínculo de R$ x,xx5 subia um centavo e passava do total do item, e o UAU recusava ("valor vinculado com o planejamento é maior que o valor total do item"). Agora o valor é cortado nos centavos e nunca passa do total.
+- Teste do provider UAU cobre o caso.
+
+## v31 — produção (2026-12-14)
 
 - **Enviar ao UAU sem o planejamento Indireto:** o vínculo de cada IP passa a considerar só as partes do planejamento com produto e contrato maiores que zero. O Indireto do UAU (produto/contrato -3) é recusado pelo `CriarContrato`; antes, um IP que estava no Indireto e em outra parte (ex.: IP00102 na CTEST) era dado como "em mais de um serviço". IP que só existe no Indireto barra o envio com mensagem dizendo isso.
 - Teste do provider UAU atualizado para o caso.
