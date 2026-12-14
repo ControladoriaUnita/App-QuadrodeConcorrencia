@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Building2, LogOut, Maximize, Minimize, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
+import { Building2, ChevronDown, ChevronRight, LogOut, Maximize, Minimize, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import logoWhite from '@/assets/brand/logo-unita-white.png'
 import { Button } from '@/components/ui'
 import { useAuth } from '@/lib/auth'
@@ -20,6 +20,16 @@ const readNavHidden = () => {
   }
 }
 
+const NAV_CLOSED_KEY = 'qc.navClosed'
+/** Módulos fechados no menu (lista de nomes); sem localStorage, todos abertos */
+const readNavClosed = (): string[] => {
+  try {
+    return JSON.parse(localStorage.getItem(NAV_CLOSED_KEY) ?? '[]') as string[]
+  } catch {
+    return []
+  }
+}
+
 interface NavItem {
   label: string
   /** Destino; null = depende de uma obra selecionada */
@@ -32,7 +42,7 @@ interface NavItem {
 /**
  * Header grafite fixo (56px) com borda laranja de 2px — DESIGN_SYSTEM §7.
  * Navegação na lateral, em módulos: Concorrências (quadro, orçamento e fora de escopo da obra em uso) →
- * Contratos → Aprovações → Consulta (fornecedores, IPs e insumos da UAU) → Cadastros e configurações. O botão ao lado do logo recolhe a barra.
+ * Contratos → Aprovações → Consulta (fornecedores, IPs e insumos da UAU) → Cadastros e configurações. O botão no topo da barra a recolhe.
  */
 export function AppShell() {
   const { user, demo, signOut, can } = useAuth()
@@ -50,6 +60,16 @@ export function AppShell() {
     setNavHidden(v)
     try {
       localStorage.setItem(NAV_HIDDEN_KEY, v ? '1' : '0')
+    } catch {
+      /* sem localStorage */
+    }
+  }
+  const [navClosed, setNavClosed] = useState(readNavClosed)
+  const toggleModule = (label: string) => {
+    const v = navClosed.includes(label) ? navClosed.filter((x) => x !== label) : [...navClosed, label]
+    setNavClosed(v)
+    try {
+      localStorage.setItem(NAV_CLOSED_KEY, JSON.stringify(v))
     } catch {
       /* sem localStorage */
     }
@@ -101,16 +121,6 @@ export function AppShell() {
     <div className="min-h-full">
       <header className="sticky top-0 z-30 border-b-2 border-primary bg-secondary">
         <div className="flex h-14 items-center gap-4 px-4 lg:px-6 2xl:px-10">
-          <button
-            type="button"
-            onClick={toggleNav}
-            aria-expanded={!navHidden}
-            aria-label={navHidden ? 'Mostrar menu lateral' : 'Recolher menu lateral'}
-            title={navHidden ? 'Mostrar menu lateral' : 'Recolher menu lateral'}
-            className="-ml-1 shrink-0 rounded-control p-1.5 text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
-          >
-            {navHidden ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
-          </button>
           <NavLink to="/" className="shrink-0" aria-label="Início">
             <img src={logoWhite} alt="Unità Engenharia" className="h-7" />
           </NavLink>
@@ -180,14 +190,37 @@ export function AppShell() {
       </header>
       <div className="flex">
         {/* top-[58px] = header de 56px + borda de 2px, o mesmo deslocamento das abas fixas (Tabs sticky) */}
-        <nav aria-label="Principal" hidden={navHidden} className="sticky top-[58px] h-[calc(100dvh-58px)] w-52 shrink-0 overflow-y-auto bg-secondary px-2 py-4">
+        {/* Recolhida, a barra vira uma faixa estreita só com o botão de mostrar */}
+        <aside className={cn('sticky top-[58px] flex h-[calc(100dvh-58px)] shrink-0 flex-col bg-secondary', navHidden ? 'w-10' : 'w-52')}>
+          <div className={cn('flex pt-2', navHidden ? 'justify-center' : 'justify-end px-2')}>
+            <button
+              type="button"
+              onClick={toggleNav}
+              aria-expanded={!navHidden}
+              aria-label={navHidden ? 'Mostrar menu lateral' : 'Recolher menu lateral'}
+              title={navHidden ? 'Mostrar menu lateral' : 'Recolher menu lateral'}
+              className="shrink-0 rounded-control p-1.5 text-ink-300 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {navHidden ? <PanelLeftOpen className="size-5" /> : <PanelLeftClose className="size-5" />}
+            </button>
+          </div>
+          <nav aria-label="Principal" hidden={navHidden} className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
           {modules.map((m) => {
             const items = m.items.filter((n) => !n.permission || can(n.permission))
             if (!items.length) return null
+            const open = !navClosed.includes(m.label)
             return (
-              <div key={m.label} className="mb-5">
-                <p className="mb-1 px-2.5 text-[11px] font-semibold tracking-wide text-ink-500 uppercase">{m.label}</p>
-                {items.map((n) => {
+              <div key={m.label} className="mb-3">
+                <button
+                  type="button"
+                  onClick={() => toggleModule(m.label)}
+                  aria-expanded={open}
+                  className="mb-1 flex w-full items-center gap-1 rounded-control px-2.5 py-1 text-left text-[11px] font-semibold tracking-wide text-ink-500 uppercase hover:text-white"
+                >
+                  {open ? <ChevronDown className="size-3.5 shrink-0" /> : <ChevronRight className="size-3.5 shrink-0" />}
+                  {m.label}
+                </button>
+                {open && items.map((n) => {
                   const active = n.match.test(pathname)
                   const cls = 'flex items-center rounded-control border-l-2 px-2.5 py-1.5 text-sm font-medium transition-colors'
                   return n.to ? (
@@ -203,7 +236,8 @@ export function AppShell() {
               </div>
             )
           })}
-        </nav>
+          </nav>
+        </aside>
         <main className="min-w-0 flex-1 px-4 pt-4 pb-8 lg:px-6 2xl:px-10">
           <Outlet />
         </main>

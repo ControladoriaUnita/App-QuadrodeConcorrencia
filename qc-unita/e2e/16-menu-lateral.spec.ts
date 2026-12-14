@@ -26,3 +26,18 @@ test('módulo Consulta: fornecedores, IPs e insumos da UAU; o endereço antigo a
   await nav(page).getByRole('link', { name: 'Fornecedores' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Fornecedores' })).toBeVisible()
 })
+
+test('cada módulo agrupa suas abas: fecha, continua fechado ao recarregar e abre de novo', async ({ page }) => {
+  await abrirAlpha(page)
+  const modulo = nav(page).getByRole('button', { name: 'Consulta' })
+  await expect(modulo).toHaveAttribute('aria-expanded', 'true')
+  await modulo.click()
+  await expect(modulo).toHaveAttribute('aria-expanded', 'false')
+  await expect(nav(page).getByRole('link', { name: 'Insumos' })).toBeHidden()
+  await expect(nav(page).getByRole('link', { name: 'Quadro de concorrências' })).toBeVisible()
+
+  await page.reload()
+  await expect(nav(page).getByRole('link', { name: 'Insumos' })).toBeHidden()
+  await nav(page).getByRole('button', { name: 'Consulta' }).click()
+  await expect(nav(page).getByRole('link', { name: 'Insumos' })).toBeVisible()
+})

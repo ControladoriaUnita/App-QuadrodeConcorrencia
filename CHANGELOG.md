@@ -20,10 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v35 |
-| dev | v35 |
+| produção | v36 |
+| dev | v36 |
 
-## v35 — produção (2026-12-14)
+## v36 — produção (2026-12-14)
+
+- **Módulos do menu lateral viram grupos:** clicar no nome do módulo fecha ou abre as abas dele; o app lembra quais ficaram fechados.
+- **O botão de recolher o menu fica dentro da barra lateral**, no topo; recolhida, a barra vira uma faixa estreita com o botão de mostrar.
+
+## v35 (2026-12-14)
 
 - Publica a v34: um teste de segurança intermitente (assinatura que por acaso começava com "x") barrou o build da v34 na Vercel. O teste foi corrigido; o app não mudou.
 
