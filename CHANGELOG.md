@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v49 |
+| produção | v50 |
 | dev | v50 |
 
-## v50 — dev (2026-12-15)
+## v50 — produção (2026-12-15)
 
 Medições refeitas: a tela ficou mais simples e a medição passou a ser gravada no UAU (teste real na CTEST, contrato 28: medição nº 1 com dois pavimentos).
 - **Corrigido: a medição era recusada pelo UAU.** O campo `Item` da medição levava a ordem da linha (1, 2…). Agora leva o número do item no contrato, que se repete quando o mesmo serviço é medido em vários pavimentos.
@@ -38,7 +38,7 @@ Medições refeitas: a tela ficou mais simples e a medição passou a ser gravad
   - O período sugerido começa no dia seguinte à última medição.
   - Dá para "Salvar rascunho" ou "Salvar e enviar ao UAU" de uma vez.
 
-## v49 — produção (2026-12-15)
+## v49 (2026-12-15)
 
 - **Adiantamento no campo do contrato:** o valor de adiantamento da solicitação agora vai no próprio contrato criado no UAU ("permite adiantamento parcial" marcado e o limite de adiantamento em R$), como é feito à mão no UAU. O app deixa de criar o pedido de compra de adiantamento, e acaba a recusa por "contrato não aprovado". Testado na CTEST: no contrato nº 29, o UAU gravou o limite de R$ 40, conferido na tela do UAU.
 - A seção 1.8 da solicitação fica só com o valor; a data e o CAP do adiantamento saem, porque só serviam ao pedido de compra. A solicitação enviada mostra o selo "Adiantamento no contrato: até R$ …", e a janela do "Enviar ao UAU" diz que o adiantamento vai no contrato.
