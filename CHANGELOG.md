@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v48 |
+| produção | v49 |
 | dev | v49 |
 
-## v49 — dev (2026-12-15)
+## v49 — produção (2026-12-15)
 
 - **Adiantamento no campo do contrato:** o valor de adiantamento da solicitação agora vai no próprio contrato criado no UAU ("permite adiantamento parcial" marcado e o limite de adiantamento em R$), como é feito à mão no UAU. O app deixa de criar o pedido de compra de adiantamento, e acaba a recusa por "contrato não aprovado". Testado na CTEST: no contrato nº 29, o UAU gravou o limite de R$ 40, conferido na tela do UAU.
 - A seção 1.8 da solicitação fica só com o valor; a data e o CAP do adiantamento saem, porque só serviam ao pedido de compra. A solicitação enviada mostra o selo "Adiantamento no contrato: até R$ …", e a janela do "Enviar ao UAU" diz que o adiantamento vai no contrato.
@@ -31,7 +31,7 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 - Contratos enviados antes desta versão com pedido de adiantamento continuam com o selo do pedido.
 - **Seção de adiantamento oculta por enquanto:** a seção 1.8 não aparece na solicitação. O envio do valor no campo do contrato está pronto e volta a valer quando a seção for reexibida.
 
-## v48 — produção (2026-12-15)
+## v48 (2026-12-15)
 
 - **Estrutura amarrada ao contrato:** em Medições, cada contrato ganha o campo "Estrutura do contrato", para escolher uma estrutura (torres e pavimentos) da mesma obra já gravada no UAU. A estrutura fica fixa depois da primeira medição do contrato.
 - **Medição por pavimento:** com a estrutura amarrada, cada serviço é medido por pavimento ("Torre A · 1º pavimento"), e o mesmo serviço pode entrar em vários pavimentos no mesmo período (botão "+ Pavimento"). Cada linha vai ao UAU como um acompanhamento do contrato, com o código da estrutura e a sequência do pavimento. Sem estrutura, a medição continua como antes.
