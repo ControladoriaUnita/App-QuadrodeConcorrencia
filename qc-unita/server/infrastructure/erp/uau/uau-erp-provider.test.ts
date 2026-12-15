@@ -174,15 +174,27 @@ describe('UauERPProvider.pushContract', () => {
     const reads = sent.filter((s) => s.route === 'Planejamento/ConsultarSaldoSIPlanejada')
     expect(reads.map((s) => s.body.Produto)).toEqual([37, 38])
     const body = sent.find((s) => s.route === 'ContratoMaterialServico/CriarContrato')!.body
-    expect(body).toMatchObject({ Empresa: 2, Obra: 'CTEST', Contratado: 6528, Tipo: 'CTD08', Controle: 0, DtInicio: '2027-01-04' })
+    expect(body).toMatchObject({ Empresa: 2, Obra: 'CTEST', Contratado: 6528, Tipo: 'CTD08', Controle: 2, DtInicio: '2027-01-04' })
     expect(body).not.toHaveProperty('VinculoPL')
     expect((body.Itens as unknown[])[0]).toEqual({
-      CodigoItem: 'IS00002', QtdeItem: 10, PrecoItem: 1300, TipoItem: 0,
+      CodigoItem: 'IS00002', QtdeItem: 10, PrecoItem: 1300, TipoItem: 1,
       VinculoPL: [
         { Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', ValorVinculado: 9000 },
         { Item: '01.02', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00102', Insumo: 'IP00102', ValorVinculado: 4000 },
       ],
     })
+  })
+
+  it('IS e IM vão como item de insumo (TipoItem 1): o "serviço" (0) do UAU é composição, e IS como 0 era recusado', async () => {
+    const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
+    const im = { code: 'IM07922', kind: 'material' as const, quantity: '1', unitPrice: '100', links: [] }
+    await new UauERPProvider(config).pushContract({ ...payload, items: [...payload.items, im] })
+    const mixed = sent.find((s) => s.route === 'ContratoMaterialServico/CriarContrato')!.body
+    expect(mixed.Controle).toBe(2)
+    expect((mixed.Itens as { TipoItem: number }[]).map((i) => i.TipoItem)).toEqual([1, 1])
+    sent.length = 0
+    await new UauERPProvider(config).pushContract({ ...payload, items: [im] })
+    expect(sent.find((s) => s.route === 'ContratoMaterialServico/CriarContrato')!.body.Controle).toBe(1)
   })
 
   it('IP fora do planejamento ou em dois serviços barra o envio antes de gravar', async () => {
@@ -199,7 +211,7 @@ describe('UauERPProvider.pushContract', () => {
     const err = (await new UauERPProvider(config).pushContract({ ...payload, items: [{ ...payload.items[0]!, description: 'Topografia' }] }).catch((e: Error) => e)) as Error
     const [first, more] = err.message.split('\n\n')
     expect(first).toBe('O UAU recusou o contrato (HTTP 400). O serviço com código IS00002 não existe ou encontra-se inativo.')
-    expect(more).toContain('Itens recusados: IS00002 (Topografia), enviado como serviço.')
+    expect(more).toContain('Itens recusados: IS00002 (Topografia).')
     expect(more).toContain('não no orçamento da obra')
     expect(more).toContain('Nada foi criado no UAU')
   })

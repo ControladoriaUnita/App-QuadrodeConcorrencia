@@ -21,7 +21,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v43 |
-| dev | v43 |
+| dev | v44 |
+
+## v44 — dev (2026-12-15)
+
+- **"Enviar ao UAU" com insumos de serviço (IS):** o app mandava cada IS como item de serviço (`TipoItem 0`), mas no UAU "serviço" é uma composição do cadastro de serviços. Por isso ele recusava com "O serviço com código ISxxxxx não existe ou encontra-se inativo", mesmo com o insumo ativo e confirmado. Agora IS e IM vão como item de insumo (`TipoItem 1`), como nos contratos lançados à mão no UAU, e o contrato com IS vai como misto (`Controle 2`); só com IM continua material. Causa confirmada no UAU com o contrato nº 2 da P077C (INFRATECH), lançado à mão, em que os IS estão como insumo. A mensagem de recusa de item deixa de falar em tipo enviado.
+- Pendente: o pedido de adiantamento dos itens IS ainda usa o pedido de serviço, cujo código também é uma composição; precisa ser revisto antes do primeiro adiantamento com IS.
 
 ## v43 — produção (2026-12-15)
 

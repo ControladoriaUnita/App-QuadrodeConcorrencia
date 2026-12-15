@@ -220,8 +220,9 @@ export class UauERPProvider implements ERPProvider {
       DtInicio: p.startOn,
       DtFim: p.endOn,
       Contratado: Number(p.supplierCode),
-      // 0 = serviço, 1 = material, 2 = misto
-      Controle: kinds.size > 1 ? 2 : kinds.has('material') ? 1 : 0,
+      // 0 = serviço, 1 = material, 2 = misto. Insumo de serviço (IS) entra como item de insumo, então
+      // contrato com IS é misto, como os lançados à mão no UAU (ex.: P077C nº 2)
+      Controle: kinds.has('service') ? 2 : 1,
       ...(p.advance && { AdiantamentoParcial: true }),
       Itens: p.items.map((i) => {
         // Mesmo IP repetido no item vira um vínculo só, com os valores somados
@@ -231,7 +232,9 @@ export class UauERPProvider implements ERPProvider {
           CodigoItem: i.code,
           QtdeItem: Number(i.quantity),
           PrecoItem: Number(i.unitPrice),
-          TipoItem: i.kind === 'material' ? 1 : 0,
+          // 0 = "serviço" no UAU é composição do cadastro de serviços; IS e IM são insumos (1). Com 0 o
+          // UAU responde "O serviço com código ISxxxxx não existe ou encontra-se inativo".
+          TipoItem: 1,
           ...(byIp.size && {
             VinculoPL: [...byIp].map(([ip, amount]) => {
               const k = planning.get(ip)![0]!
@@ -473,9 +476,8 @@ const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim
 
 /** Mensagem curta que a UAU manda nos erros (sem repassar a resposta inteira). */
 /**
- * "O serviço com código IS01434 não existe ou encontra-se inativo" não diz qual item é nem o que
- * conferir: o UAU procura o código no cadastro geral de insumos com o tipo enviado (IS → serviço,
- * IM → material), não no orçamento da obra.
+ * "O material com código IM… não existe ou encontra-se inativo" não diz qual item é nem o que
+ * conferir: o UAU procura o código no cadastro geral de insumos, não no orçamento da obra.
  */
 function explainRejectedItems(message: string, items: ErpContractPayload['items']): string {
   const codes = [...new Set([...message.matchAll(/c[óo]digo\s+(\w+)\s+n[ãa]o existe/gi)].map((m) => m[1]!.toUpperCase()))]
@@ -483,13 +485,13 @@ function explainRejectedItems(message: string, items: ErpContractPayload['items'
   const list = codes.map((code) => {
     const item = items.find((i) => i.code.toUpperCase() === code)
     if (!item) return code
-    return `${code}${item.description ? ` (${item.description})` : ''}, enviado como ${item.kind === 'material' ? 'material' : 'serviço'}`
+    return `${code}${item.description ? ` (${item.description})` : ''}`
   })
   return [
     '\n',
     `Itens recusados: ${list.join('; ')}.`,
-    'O UAU procura cada item no cadastro geral de insumos pelo tipo enviado (IS vai como serviço, IM como material), e não no orçamento da obra: estar no orçamento e ativo na obra não basta.',
-    'Confira no cadastro de insumos do UAU se cada um está ativo, confirmado (não pendente) e com o tipo igual ao enviado. Compare com um item deste contrato que o UAU aceitou.',
+    'O UAU procura cada item no cadastro geral de insumos, e não no orçamento da obra: estar no orçamento não basta.',
+    'Confira no cadastro de insumos do UAU se cada um existe, está ativo e confirmado (não pendente).',
     'Nada foi criado no UAU. Depois de corrigir o cadastro, envie de novo.',
   ].join('\n')
 }
