@@ -499,6 +499,7 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
 
   const items = c.items.map((i) => ({
     code: i.code,
+    description: i.description,
     kind: kindOf(i.code)!,
     unit: i.unit,
     quantity: i.quantity,

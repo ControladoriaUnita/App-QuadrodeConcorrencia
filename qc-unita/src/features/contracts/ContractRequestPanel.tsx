@@ -244,7 +244,9 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
         </p>
       )}
       {anyError && (
-        <Alert tone="error" title={anyError.message}>
+        // Depois de uma linha em branco vem a explicação (ex.: itens recusados pelo UAU)
+        <Alert tone="error" title={anyError.message.split('\n\n')[0]}>
+          {anyError.message.includes('\n\n') && <p className="whitespace-pre-line">{anyError.message.split('\n\n').slice(1).join('\n\n')}</p>}
           {Array.isArray(anyError.details) && (
             <ul className="mt-1 list-disc pl-5">{(anyError.details as { message: string }[]).map((d) => <li key={d.message}>{d.message}</li>)}</ul>
           )}

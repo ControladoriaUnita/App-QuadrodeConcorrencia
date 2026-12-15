@@ -242,7 +242,7 @@ export class UauERPProvider implements ERPProvider {
       }),
     }
     const res = await this.client.call(CREATE_CONTRACT_ROUTE, body, { timeoutMs: 45_000 })
-    if (!res.ok) throw uauError(`O UAU recusou o contrato (HTTP ${res.status}).${describe(res.data)}`)
+    if (!res.ok) throw uauError(`O UAU recusou o contrato (HTTP ${res.status}).${describe(res.data)}${explainRejectedItems(describe(res.data), p.items)}`)
     const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
     const number = str(row?.NumeroContrato)
     if (!number) {
@@ -472,6 +472,28 @@ interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
 
 /** Mensagem curta que a UAU manda nos erros (sem repassar a resposta inteira). */
+/**
+ * "O serviço com código IS01434 não existe ou encontra-se inativo" não diz qual item é nem o que
+ * conferir: o UAU procura o código no cadastro geral de insumos com o tipo enviado (IS → serviço,
+ * IM → material), não no orçamento da obra.
+ */
+function explainRejectedItems(message: string, items: ErpContractPayload['items']): string {
+  const codes = [...new Set([...message.matchAll(/c[óo]digo\s+(\w+)\s+n[ãa]o existe/gi)].map((m) => m[1]!.toUpperCase()))]
+  if (!codes.length) return ''
+  const list = codes.map((code) => {
+    const item = items.find((i) => i.code.toUpperCase() === code)
+    if (!item) return code
+    return `${code}${item.description ? ` (${item.description})` : ''}, enviado como ${item.kind === 'material' ? 'material' : 'serviço'}`
+  })
+  return [
+    '\n',
+    `Itens recusados: ${list.join('; ')}.`,
+    'O UAU procura cada item no cadastro geral de insumos pelo tipo enviado (IS vai como serviço, IM como material), e não no orçamento da obra: estar no orçamento e ativo na obra não basta.',
+    'Confira no cadastro de insumos do UAU se cada um está ativo, confirmado (não pendente) e com o tipo igual ao enviado. Compare com um item deste contrato que o UAU aceitou.',
+    'Nada foi criado no UAU. Depois de corrigir o cadastro, envie de novo.',
+  ].join('\n')
+}
+
 function describe(data: unknown): string {
   if (typeof data === 'string') return data.trim() ? ` ${data.trim().slice(0, 200)}` : ''
   // Erros de validação vêm em lista: [{ Detalhe, Mensagem, Descricao }]

@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v42 |
-| dev | v42 |
+| produção | v43 |
+| dev | v43 |
 
-## v42 — produção (2026-12-14)
+## v43 — produção (2026-12-15)
+
+- **Recusa de item no "Enviar ao UAU" explicada por completo:** quando o UAU responde "O serviço com código ISxxxxx não existe ou encontra-se inativo", o aviso mantém a mensagem do UAU no título e embaixo lista os itens recusados (código, descrição e se foram enviados como serviço ou material). Ele também explica que o UAU confere o cadastro geral de insumos pelo tipo do item, e não o orçamento da obra. Diz ainda o que conferir no cadastro do UAU (ativo, confirmado e tipo igual ao enviado) e que nada foi criado no UAU, então dá para enviar de novo depois de corrigir.
+
+## v42 (2026-12-14)
 
 - **Escala pela tela (zoom já ajustado):** o app abre menor em notebooks, como um zoom do navegador: 87,5% em telas de até 1440 px de largura e 94% até 1700 px; monitores maiores ficam no tamanho normal. O menu lateral mantém largura mínima para os rótulos não quebrarem, e o topo, o menu e as abas fixas acompanham a escala.
 - **Barras de rolagem finas e discretas** em todo o app (claras no menu lateral grafite).

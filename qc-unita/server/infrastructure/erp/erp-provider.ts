@@ -82,6 +82,8 @@ export interface ErpContractPayload {
   advance?: boolean
   items: {
     code: string
+    /** Só para explicar recusas do ERP */
+    description?: string
     kind: 'service' | 'material'
     quantity: string
     unitPrice: string

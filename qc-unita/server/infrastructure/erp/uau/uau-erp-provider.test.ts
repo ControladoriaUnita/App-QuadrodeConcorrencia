@@ -193,6 +193,17 @@ describe('UauERPProvider.pushContract', () => {
     expect(sent.some((s) => s.route === 'ContratoMaterialServico/CriarContrato')).toBe(false)
   })
 
+  it('item recusado pelo UAU ("não existe ou encontra-se inativo") vem explicado, com a descrição', async () => {
+    fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] },
+      () => json(400, [{ Mensagem: 'O serviço com código IS00002 não existe ou encontra-se inativo.' }]))
+    const err = (await new UauERPProvider(config).pushContract({ ...payload, items: [{ ...payload.items[0]!, description: 'Topografia' }] }).catch((e: Error) => e)) as Error
+    const [first, more] = err.message.split('\n\n')
+    expect(first).toBe('O UAU recusou o contrato (HTTP 400). O serviço com código IS00002 não existe ou encontra-se inativo.')
+    expect(more).toContain('Itens recusados: IS00002 (Topografia), enviado como serviço.')
+    expect(more).toContain('não no orçamento da obra')
+    expect(more).toContain('Nada foi criado no UAU')
+  })
+
   it('recusa do UAU volta com a mensagem dele', async () => {
     fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] },
       () => json(400, [{ Detalhe: 'Contratado', Mensagem: 'O fornecedor informado está inativo.', Descricao: 'Erro' }]))
