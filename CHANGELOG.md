@@ -20,15 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v43 |
+| produção | v44 |
 | dev | v44 |
 
-## v44 — dev (2026-12-15)
+## v44 — produção (2026-12-15)
 
-- **"Enviar ao UAU" com insumos de serviço (IS):** o app mandava cada IS como item de serviço (`TipoItem 0`), mas no UAU "serviço" é uma composição do cadastro de serviços. Por isso ele recusava com "O serviço com código ISxxxxx não existe ou encontra-se inativo", mesmo com o insumo ativo e confirmado. Agora IS e IM vão como item de insumo (`TipoItem 1`), como nos contratos lançados à mão no UAU, e o contrato com IS vai como misto (`Controle 2`); só com IM continua material. Causa confirmada no UAU com o contrato nº 2 da P077C (INFRATECH), lançado à mão, em que os IS estão como insumo. A mensagem de recusa de item deixa de falar em tipo enviado.
+- **"Enviar ao UAU" com insumos de serviço (IS):** o app mandava cada IS como item de serviço (`TipoItem 0`), mas no UAU "serviço" é uma composição do cadastro de serviços. Por isso ele recusava com "O serviço com código ISxxxxx não existe ou encontra-se inativo", mesmo com o insumo ativo e confirmado. Agora IS e IM vão como item de insumo (`TipoItem 1`), como nos contratos lançados à mão no UAU, e o contrato com IS vai como misto (`Controle 2`); só com IM continua material. Causa confirmada no UAU com o contrato nº 2 da P077C (INFRATECH), lançado à mão, em que os IS estão como insumo, e testada na CTEST: o contrato nº 28 foi criado com o IS01434, e o vínculo de R$ 100 baixou o saldo do IP00102. A mensagem de recusa de item deixa de falar em tipo enviado.
 - Pendente: o pedido de adiantamento dos itens IS ainda usa o pedido de serviço, cujo código também é uma composição; precisa ser revisto antes do primeiro adiantamento com IS.
 
-## v43 — produção (2026-12-15)
+## v43 (2026-12-15)
 
 - **Recusa de item no "Enviar ao UAU" explicada por completo:** quando o UAU responde "O serviço com código ISxxxxx não existe ou encontra-se inativo", o aviso mantém a mensagem do UAU no título e embaixo lista os itens recusados (código, descrição e se foram enviados como serviço ou material). Ele também explica que o UAU confere o cadastro geral de insumos pelo tipo do item, e não o orçamento da obra. Diz ainda o que conferir no cadastro do UAU (ativo, confirmado e tipo igual ao enviado) e que nada foi criado no UAU, então dá para enviar de novo depois de corrigir.
 
