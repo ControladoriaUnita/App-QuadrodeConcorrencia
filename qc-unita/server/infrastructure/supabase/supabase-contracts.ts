@@ -23,7 +23,7 @@ const toSnake = (o: object) => Object.fromEntries(Object.entries(o).filter(([, v
 const PARTY = 'id, legal_name, trade_name, tax_id, contact_name, phone, email, cnd_valid_until, erp_id, is_placeholder'
 const HEADER = `id, code, status, start_on, end_on, total_amount::text, pct_material::text, pct_equipment::text, pct_service::text,
   budget_amount::text, available_amount::text, erp_contract_id, projects, scope_definitions, direct_billing_materials,
-  measurement_criteria, notes, advance_amount::text, advance_on, advance_cap, erp_advance_orders, submitted_at, submitted_by, sent_to_erp_at, signed_on, cancel_reason, created_at, created_by,
+  measurement_criteria, notes, advance_amount::text, advance_on, advance_cap, erp_advance_orders, structure_id, submitted_at, submitted_by, sent_to_erp_at, signed_on, cancel_reason, created_at, created_by,
   competitions(id, code, title, requested_on, procurement_owner_id, procurement_owner_name, works(id, code, name, erp_id)),
   competition_revisions(id, number, frozen_at, snapshot_hash),
   contract_types(id, code, name, direct_billing),
@@ -231,6 +231,7 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
         advanceOn: (cr.advance_on as string) ?? null,
         advanceCap: (cr.advance_cap as string) ?? null,
         erpAdvanceOrders: (cr.erp_advance_orders as string) ?? null,
+        structureId: (cr.structure_id as string) ?? null,
         submittedAt: (cr.submitted_at as string) ?? null,
         submittedByName: who.get(cr.submitted_by as string) ?? null,
         sentToErpAt: (cr.sent_to_erp_at as string) ?? null,

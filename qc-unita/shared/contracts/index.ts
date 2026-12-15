@@ -1236,6 +1236,8 @@ export interface ContractRequestDTO {
   advanceCap: string | null
   /** Pedidos de adiantamento gravados no UAU ("material:123,servico:456") */
   erpAdvanceOrders: string | null
+  /** Estrutura da obra (torres e pavimentos) usada nas medições deste contrato */
+  structureId: string | null
   submittedAt: string | null
   submittedByName: string | null
   sentToErpAt: string | null
@@ -1626,7 +1628,8 @@ export const saveMeasurementSchema = z
   .object({
     periodStart: isoDate,
     periodEnd: isoDate,
-    structureId: uuid.nullable(),
+    /** Ignorado: a medição usa a estrutura do contrato (mantido para clientes antigos) */
+    structureId: uuid.nullable().optional(),
     notes: z.string().trim().max(2000).nullable(),
     lines: z
       .array(
@@ -1642,3 +1645,5 @@ export const saveMeasurementSchema = z
   })
   .refine((d) => d.periodEnd >= d.periodStart, { message: 'O fim do período vem antes do início', path: ['periodEnd'] })
 export type SaveMeasurementInput = z.infer<typeof saveMeasurementSchema>
+
+export const setContractStructureSchema = z.object({ structureId: uuid.nullable() })

@@ -25,6 +25,10 @@ export function useMeasurementMutations(contractId: string) {
   const qc = useQueryClient()
   const onSuccess = () => qc.invalidateQueries({ queryKey: ['measurements', contractId] })
   return {
+    setStructure: useMutation({
+      mutationFn: (structureId: string | null) => api(`/contracts/${contractId}/structure`, { method: 'PUT', body: { structureId } }),
+      onSuccess: () => qc.invalidateQueries({ queryKey: ['contract', contractId] }),
+    }),
     create: useMutation({ mutationFn: (b: SaveMeasurementInput) => api<{ id: string }>(`/contracts/${contractId}/measurements`, { method: 'POST', body: b }), onSuccess }),
     update: useMutation({ mutationFn: ({ id, ...b }: SaveMeasurementInput & { id: string }) => api(`/measurements/${id}`, { method: 'PUT', body: b }), onSuccess }),
     remove: useMutation({ mutationFn: (id: string) => api(`/measurements/${id}`, { method: 'DELETE' }), onSuccess }),

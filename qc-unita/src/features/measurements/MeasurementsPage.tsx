@@ -1,7 +1,8 @@
 /**
- * Medições dos contratos gravados no UAU: o período, a estrutura (torre/pavimento, opcional) e a
- * quantidade de cada serviço — digitada ou como % do contratado. "Enviar ao UAU" grava o
- * acompanhamento de cada item e a medição em aberto; aprovação e pagamento seguem no UAU.
+ * Medições dos contratos gravados no UAU: o período e a quantidade de cada serviço, digitada ou como %
+ * do contratado — por pavimento quando o contrato tem estrutura (torres e pavimentos) amarrada.
+ * "Enviar ao UAU" grava o acompanhamento de cada linha e a medição em aberto; aprovação e pagamento
+ * seguem no UAU.
  */
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
@@ -11,6 +12,7 @@ import { Decimal } from '@shared/domain/decimal'
 import { Alert, Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, EmptyState, Field, Input, Select, Skeleton } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { cn } from '@/utils/cn'
 import { formatDate, formatPercent, formatQuantity } from '@/utils/format'
 import { useContract, useContracts } from '@/features/contracts/api'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
@@ -53,6 +55,7 @@ export function MeasurementsPage() {
 }
 
 type Line = { quantity: string; percent: string; sequence: string }
+const emptyLine: Line = { quantity: '', percent: '', sequence: '' }
 
 function ContractMeasurements({ workId, contractId }: { workId: string; contractId: string }) {
   const contract = useContract(contractId)
@@ -60,7 +63,8 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
   const structures = useStructures(workId)
   const m = useMeasurementMutations(contractId)
   const canManage = useAuth().can('contract.manage')
-  const [form, setForm] = useState<{ periodStart: string; periodEnd: string; structureId: string; notes: string; lines: Record<string, Line> } | null>(null)
+  // Linhas por item; com estrutura, uma linha por pavimento medido
+  const [form, setForm] = useState<{ periodStart: string; periodEnd: string; notes: string; lines: Record<string, Line[]> } | null>(null)
   const [confirm, setConfirm] = useState<{ kind: 'send' | 'remove'; m: MeasurementDTO } | null>(null)
 
   const c = contract.data
@@ -69,14 +73,26 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
 
   const services = c.items.filter((i) => /^IS/i.test(i.code))
   const sent = (structures.data ?? []).filter((s) => s.sentAt)
-  const structure = sent.find((s) => s.id === form?.structureId)
+  const structure = sent.find((s) => s.id === c.structureId)
+  // Pavimentos (itens) com o nome da torre (nível pai) na frente
+  const floors = (structure?.entries ?? [])
+    .filter((e) => e.kind === 'item')
+    .map((e) => {
+      const tower = structure!.entries.find((t) => t.kind === 'level' && t.sequence === e.sequence.split('.').slice(0, -1).join('.'))
+      return { sequence: e.sequence, label: `${tower ? `${tower.itemDescription} · ` : ''}${e.itemDescription}` }
+    })
+  const floorLabel = (seq: string | null) => (seq ? floors.find((f) => f.sequence === seq)?.label ?? seq : '')
   const itemOf = (id: string) => c.items.find((i) => i.id === id)
   const measuredBefore = (itemId: string) =>
     Decimal.sum((list.data ?? []).flatMap((x) => x.lines.filter((l) => l.contractItemId === itemId).map((l) => l.quantity)))
-  const error = [m.create, m.remove, m.send].map((x) => x.error).find(Boolean) as ApiError | undefined
+  const error = [m.create, m.remove, m.send, m.setStructure].map((x) => x.error).find(Boolean) as ApiError | undefined
 
-  const setLine = (itemId: string, patch: Partial<Line>) =>
-    setForm((f) => f && { ...f, lines: { ...f.lines, [itemId]: { ...(f.lines[itemId] ?? { quantity: '', percent: '', sequence: '' }), ...patch } } })
+  const rowsOf = (itemId: string) => form?.lines[itemId] ?? [emptyLine]
+  const setLine = (itemId: string, row: number, patch: Partial<Line>) =>
+    setForm((f) => f && { ...f, lines: { ...f.lines, [itemId]: rowsOf(itemId).map((l, i) => (i === row ? { ...l, ...patch } : l)) } })
+  const addRow = (itemId: string) => setForm((f) => f && { ...f, lines: { ...f.lines, [itemId]: [...rowsOf(itemId), emptyLine] } })
+  const removeRow = (itemId: string, row: number) =>
+    setForm((f) => f && { ...f, lines: { ...f.lines, [itemId]: rowsOf(itemId).filter((_, i) => i !== row) } })
   const fromPercent = (item: ContractRequestDTO['items'][number], pct: string) => {
     const p = Number(pct.replace(',', '.'))
     return p > 0 ? Decimal.from(item.quantity).times(String(p / 100)).toFixed(4) : ''
@@ -84,15 +100,17 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
 
   const save = async () => {
     if (!form) return
-    const lines: SaveMeasurementInput['lines'] = Object.entries(form.lines)
-      .filter(([, l]) => Number(l.quantity.replace(',', '.')) > 0)
-      .map(([contractItemId, l]) => ({
-        contractItemId,
-        quantity: l.quantity.replace(',', '.'),
-        percent: l.percent ? String(Number(l.percent.replace(',', '.')) / 100) : null,
-        sequence: form.structureId && l.sequence ? l.sequence : null,
-      }))
-    await m.create.mutateAsync({ periodStart: form.periodStart, periodEnd: form.periodEnd, structureId: form.structureId || null, notes: form.notes.trim() || null, lines })
+    const lines: SaveMeasurementInput['lines'] = Object.entries(form.lines).flatMap(([contractItemId, rows]) =>
+      rows
+        .filter((l) => Number(l.quantity.replace(',', '.')) > 0)
+        .map((l) => ({
+          contractItemId,
+          quantity: l.quantity.replace(',', '.'),
+          percent: l.percent ? String(Number(l.percent.replace(',', '.')) / 100) : null,
+          sequence: structure && l.sequence ? l.sequence : null,
+        })),
+    )
+    await m.create.mutateAsync({ periodStart: form.periodStart, periodEnd: form.periodEnd, notes: form.notes.trim() || null, lines })
     setForm(null)
   }
 
@@ -103,7 +121,11 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
         <Card>
           <CardHeader
             title="Nova medição"
-            description="Informe a quantidade medida no período ou o percentual do contratado. Só itens de serviço (IS): material é medido pela entrega, no UAU."
+            description={
+              structure
+                ? `Meça cada serviço por pavimento da estrutura “${structure.description}”: a quantidade ou o percentual do contratado. Só itens de serviço (IS).`
+                : 'Informe a quantidade medida no período ou o percentual do contratado. Só itens de serviço (IS): material é medido pela entrega, no UAU.'
+            }
             actions={
               <div className="flex gap-2">
                 <Button size="sm" variant="ghost" onClick={() => setForm(null)}>Cancelar</Button>
@@ -119,16 +141,10 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
               <Field label="Fim do período" required>
                 <Input type="date" value={form.periodEnd} onChange={(e) => setForm({ ...form, periodEnd: e.target.value })} />
               </Field>
-              <Field label="Estrutura" hint={sent.length ? undefined : 'Nenhuma estrutura gravada no UAU nesta obra.'}>
-                <Select value={form.structureId} onChange={(e) => setForm({ ...form, structureId: e.target.value })}>
-                  <option value="">Sem estrutura</option>
-                  {sent.map((s) => <option key={s.id} value={s.id}>{s.description}</option>)}
-                </Select>
+              <Field label="Observação">
+                <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
               </Field>
             </div>
-            <Field label="Observação">
-              <Input value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
-            </Field>
             {!services.length ? (
               <Alert tone="warning">Este contrato não tem itens de serviço (IS) para medir.</Alert>
             ) : (
@@ -141,34 +157,39 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
                       <th className="px-2 py-1 text-right">Já medido</th>
                       <th className="px-2 py-1 text-left">Quantidade</th>
                       <th className="px-2 py-1 text-left">%</th>
-                      {structure && <th className="px-2 py-1 text-left">Torre/pavimento</th>}
+                      {structure && <th className="px-2 py-1 text-left">Torre / pavimento</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {services.map((i) => {
-                      const l = form.lines[i.id] ?? { quantity: '', percent: '', sequence: '' }
-                      return (
-                        <tr key={i.id} className="border-t border-border">
-                          <td className="px-2 py-1">{i.code} · {i.description}</td>
-                          <td className="px-2 py-1 text-right">{formatQuantity(i.quantity)} {i.unit}</td>
-                          <td className="px-2 py-1 text-right">{formatQuantity(measuredBefore(i.id).toFixed(4))}</td>
+                    {services.map((i) =>
+                      rowsOf(i.id).map((l, row) => (
+                        <tr key={`${i.id}-${row}`} className={cn(row === 0 && 'border-t border-border')}>
+                          <td className="min-w-56 px-2 py-1">{row === 0 && `${i.code} · ${i.description}`}</td>
+                          <td className="px-2 py-1 text-right">{row === 0 && `${formatQuantity(i.quantity)} ${i.unit ?? ''}`}</td>
+                          <td className="px-2 py-1 text-right">{row === 0 && formatQuantity(measuredBefore(i.id).toFixed(4))}</td>
                           <td className="px-2 py-1">
-                            <Input className="h-8 w-28" inputMode="decimal" aria-label={`Quantidade de ${i.code}`} value={l.quantity} onChange={(e) => setLine(i.id, { quantity: e.target.value, percent: '' })} />
+                            <Input className="h-8 w-28" inputMode="decimal" aria-label={`Quantidade de ${i.code}`} value={l.quantity} onChange={(e) => setLine(i.id, row, { quantity: e.target.value, percent: '' })} />
                           </td>
                           <td className="px-2 py-1">
-                            <Input className="h-8 w-20" inputMode="decimal" aria-label={`Percentual de ${i.code}`} value={l.percent} onChange={(e) => setLine(i.id, { percent: e.target.value, quantity: fromPercent(i, e.target.value) })} />
+                            <Input className="h-8 w-20" inputMode="decimal" aria-label={`Percentual de ${i.code}`} value={l.percent} onChange={(e) => setLine(i.id, row, { percent: e.target.value, quantity: fromPercent(i, e.target.value) })} />
                           </td>
                           {structure && (
                             <td className="px-2 py-1">
-                              <Select className="h-8" aria-label={`Torre/pavimento de ${i.code}`} value={l.sequence} onChange={(e) => setLine(i.id, { sequence: e.target.value })}>
-                                <option value="">—</option>
-                                {structure.entries.map((e) => <option key={e.sequence} value={e.sequence}>{e.sequence} {e.itemDescription}</option>)}
-                              </Select>
+                              <div className="flex items-center gap-1">
+                                <Select className="h-8 min-w-48" aria-label={`Pavimento de ${i.code}`} value={l.sequence} onChange={(e) => setLine(i.id, row, { sequence: e.target.value })}>
+                                  <option value="">Escolha o pavimento</option>
+                                  {floors.map((f) => <option key={f.sequence} value={f.sequence}>{f.label}</option>)}
+                                </Select>
+                                {row > 0 && <Button size="sm" variant="ghost" aria-label="Tirar pavimento" icon={<Trash2 className="size-4" />} onClick={() => removeRow(i.id, row)} />}
+                                {row === rowsOf(i.id).length - 1 && (
+                                  <Button size="sm" variant="ghost" icon={<Plus className="size-4" />} onClick={() => addRow(i.id)}>Pavimento</Button>
+                                )}
+                              </div>
                             </td>
                           )}
                         </tr>
-                      )
-                    })}
+                      )),
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -181,11 +202,33 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
             title={`Medições do contrato UAU nº ${c.erpContractId}`}
             description="A medição vai ao UAU em aberto; aprovação e pagamento seguem no UAU."
             actions={canManage && (
-              <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setForm({ periodStart: '', periodEnd: '', structureId: '', notes: '', lines: {} })}>
+              <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setForm({ periodStart: '', periodEnd: '', notes: '', lines: {} })}>
                 Nova medição
               </Button>
             )}
           />
+          <div className="flex flex-wrap items-end gap-3 border-b border-border px-5 pb-3">
+            <Field
+              label="Estrutura do contrato"
+              className="min-w-64"
+              hint={
+                list.data?.length
+                  ? 'Definida: o contrato já tem medição.'
+                  : sent.length
+                    ? 'Torres e pavimentos usados nas medições deste contrato.'
+                    : 'Nenhuma estrutura desta obra gravada no UAU (menu Contratos › Estruturas).'
+              }
+            >
+              <Select
+                value={c.structureId ?? ''}
+                disabled={!canManage || !!list.data?.length || m.setStructure.isPending}
+                onChange={(e) => m.setStructure.mutate(e.target.value || null)}
+              >
+                <option value="">Sem estrutura</option>
+                {sent.map((s) => <option key={s.id} value={s.id}>{s.description}</option>)}
+              </Select>
+            </Field>
+          </div>
           {list.isLoading ? (
             <div className="p-5"><Skeleton className="h-9" /></div>
           ) : !list.data?.length ? (
@@ -201,7 +244,7 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
                       {x.erpNumber !== null ? <Badge tone="info" icon={<Server className="size-3" />}>UAU nº {x.erpNumber}</Badge> : x.lines.some((l) => l.trackingCode) ? <Badge tone="warning">Envio incompleto</Badge> : <Badge>Rascunho</Badge>}
                     </div>
                     <p className="text-sm text-text-muted">
-                      {x.lines.map((l) => `${itemOf(l.contractItemId)?.code ?? '?'}: ${formatQuantity(l.quantity)}${l.percent ? ` (${formatPercent(l.percent, 1)})` : ''}${l.sequence ? ` em ${l.sequence}` : ''}`).join(' · ')}
+                      {x.lines.map((l) => `${itemOf(l.contractItemId)?.code ?? '?'}: ${formatQuantity(l.quantity)}${l.percent ? ` (${formatPercent(l.percent, 1)})` : ''}${l.sequence ? ` em ${floorLabel(l.sequence)}` : ''}`).join(' · ')}
                     </p>
                   </div>
                   {canManage && x.erpNumber === null && (

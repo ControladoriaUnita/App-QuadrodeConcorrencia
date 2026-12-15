@@ -186,6 +186,7 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
         advanceOn: (cr.advanceOn as string) ?? null,
         advanceCap: (cr.advanceCap as string) ?? null,
         erpAdvanceOrders: (cr.erpAdvanceOrders as string) ?? null,
+        structureId: (cr.structureId as string) ?? null,
         submittedAt: (cr.submittedAt as string) ?? null,
         submittedByName: name(cr.submittedBy),
         sentToErpAt: (cr.sentToErpAt as string) ?? null,

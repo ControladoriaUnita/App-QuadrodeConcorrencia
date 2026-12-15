@@ -394,6 +394,7 @@ export interface ContractPatch {
   advanceOn?: string | null
   advanceCap?: string | null
   erpAdvanceOrders?: string | null
+  structureId?: string | null
   status?: ContractRequestStatus
   submittedAt?: string
   submittedBy?: string

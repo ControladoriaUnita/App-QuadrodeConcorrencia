@@ -437,7 +437,7 @@ describe('aditivos', () => {
     push.mockRestore()
   })
 
-  it('estrutura e medição: gravadas no UAU em ordem, travadas depois e só com itens de serviço', async () => {
+  it('estrutura e medição: estrutura gravada no UAU e amarrada ao contrato; serviço medido por pavimento; travadas depois', async () => {
     const id = await seeded()
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
     const workId = c.work.id
@@ -446,15 +446,15 @@ describe('aditivos', () => {
       entries: [
         { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
         { sequence: '01.01', kind: 'item', itemCode: 'P1', itemDescription: '1º pavimento' },
+        { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pavimento' },
       ],
     }
     expect((await call('POST', `/works/${workId}/structures`, structure, PLAN)).status).toBe(403)
     expect((await call('POST', `/works/${workId}/structures`, { ...structure, entries: [structure.entries[0], structure.entries[0]] })).status).toBe(422)
     const { data: s } = await call<{ id: string }>('POST', `/works/${workId}/structures`, structure)
-    const service = c.items.find((i) => /^IS/.test(i.code))!
-    const measurement = { periodStart: '2026-12-01', periodEnd: '2026-12-10', structureId: s.id, notes: null, lines: [{ contractItemId: service.id, quantity: '1', percent: null, sequence: '01.01' }] }
-    const early = await call<{ error: { message: string } }>('POST', `/contracts/${id}/measurements`, measurement)
-    expect(early.data.error.message).toContain('ainda não foi gravada no UAU')
+    // Só estrutura já gravada no UAU vai para o contrato
+    const early = await call<{ error: { message: string } }>('PUT', `/contracts/${id}/structure`, { structureId: s.id })
+    expect(early.data.error.message).toContain('Grave a estrutura no UAU')
 
     const sentS = await call<{ erpCode: number }>('POST', `/structures/${s.id}/erp`)
     expect(sentS.status, JSON.stringify(sentS.data)).toBe(200)
@@ -462,17 +462,29 @@ describe('aditivos', () => {
     expect(listed!.erpCode).toBe(sentS.data.erpCode)
     expect(listed!.entries.every((e) => e.sent)).toBe(true)
     expect((await call<{ error: { code: string } }>('PUT', `/structures/${s.id}`, structure)).data.error.code).toBe('STRUCTURE_IN_ERP')
+    expect((await call('PUT', `/contracts/${id}/structure`, { structureId: s.id }, PLAN)).status).toBe(403)
+    expect((await call('PUT', `/contracts/${id}/structure`, { structureId: s.id })).status).toBe(200)
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.structureId).toBe(s.id)
 
+    const service = c.items.find((i) => /^IS/.test(i.code))!
+    const line = (sequence: string | null, quantity = '1') => ({ contractItemId: service.id, quantity, percent: null, sequence })
+    const measurement = { periodStart: '2026-12-01', periodEnd: '2026-12-10', notes: null, lines: [line('01.01'), line('01.02', '2')] }
+    const msg = async (lines: ReturnType<typeof line>[]) =>
+      (await call<{ error: { message: string } }>('POST', `/contracts/${id}/measurements`, { ...measurement, lines })).data.error.message
+    expect(await msg([line(null)])).toContain('Informe o pavimento')
+    expect(await msg([line('01')])).toContain('fora da estrutura')
+    expect(await msg([line('01.01'), line('01.01')])).toContain('mesmo pavimento')
     const material = c.items.find((i) => /^IM/.test(i.code))
-    if (material) {
-      const bad = await call<{ error: { message: string } }>('POST', `/contracts/${id}/measurements`, { ...measurement, lines: [{ ...measurement.lines[0], contractItemId: material.id }] })
-      expect(bad.data.error.message).toContain('não é serviço (IS)')
-    }
+    if (material) expect(await msg([{ ...line('01.01'), contractItemId: material.id }])).toContain('não é serviço (IS)')
+
     const { data: m } = await call<{ id: string }>('POST', `/contracts/${id}/measurements`, measurement)
+    // Com medição, a estrutura do contrato não muda mais
+    expect((await call<{ error: { code: string } }>('PUT', `/contracts/${id}/structure`, { structureId: null })).data.error.code).toBe('CONTRACT_MEASURED')
     const sentM = await call<{ erpNumber: number }>('POST', `/measurements/${m.id}/erp`)
     expect(sentM.status, JSON.stringify(sentM.data)).toBe(200)
     const [ms] = (await call<MeasurementDTO[]>('GET', `/contracts/${id}/measurements`)).data
-    expect(ms).toMatchObject({ number: 1, erpNumber: sentM.data.erpNumber, lines: [{ sequence: '01.01', trackingCode: 1000 }] })
+    expect(ms).toMatchObject({ number: 1, structureId: s.id, erpNumber: sentM.data.erpNumber, lines: [{ sequence: '01.01' }, { sequence: '01.02', quantity: '2' }] })
+    expect(ms!.lines.every((l) => l.trackingCode)).toBe(true)
     expect((await call<{ error: { code: string } }>('DELETE', `/measurements/${m.id}`)).data.error.code).toBe('MEASUREMENT_IN_ERP')
   })
 })

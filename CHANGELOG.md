@@ -21,7 +21,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v47 |
-| dev | v47 |
+| dev | v48 |
+
+## v48 — dev (2026-12-15)
+
+- **Estrutura amarrada ao contrato:** em Medições, cada contrato ganha o campo "Estrutura do contrato", para escolher uma estrutura (torres e pavimentos) da mesma obra já gravada no UAU. A estrutura fica fixa depois da primeira medição do contrato.
+- **Medição por pavimento:** com a estrutura amarrada, cada serviço é medido por pavimento ("Torre A · 1º pavimento"), e o mesmo serviço pode entrar em vários pavimentos no mesmo período (botão "+ Pavimento"). Cada linha vai ao UAU como um acompanhamento do contrato, com o código da estrutura e a sequência do pavimento. Sem estrutura, a medição continua como antes.
+- **Banco:** rodar a migration `032_contract_structure.sql` na produção antes de publicar (coluna `structure_id` na solicitação de contrato).
 
 ## v47 — produção (2026-12-15)
 

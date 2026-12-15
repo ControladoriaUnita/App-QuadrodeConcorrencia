@@ -44,6 +44,7 @@ import {
   type ApiErrorBody,
   saveOutOfScopeSchema,
   saveMeasurementSchema,
+  setContractStructureSchema,
   saveStructureSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
@@ -289,6 +290,10 @@ route('PUT', '/contracts/:id/items/:itemId/allocations', async ({ repos, ctx, pa
 route('POST', '/contracts/:id/sync', async ({ repos, ctx, params }) => contracts.syncContractFromMap(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/submit', async ({ repos, ctx, params }) => contracts.submitContractRequest(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/erp', async ({ repos, ctx, params }) => contracts.sendContractToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('PUT', '/contracts/:id/structure', async ({ repos, ctx, params, body }) => {
+  await measurements.setContractStructure(repos, ctx, parse(uuidParam, params.id), parse(setContractStructureSchema, await body()).structureId)
+  return { ok: true }
+})
 route('GET', '/contracts/:id/measurements', async ({ repos, ctx, params }) => measurements.listMeasurements(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/measurements', async ({ repos, ctx, params, body }) =>
   measurements.createMeasurement(repos, ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body())), 201)

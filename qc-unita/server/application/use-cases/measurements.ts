@@ -74,7 +74,31 @@ export async function listMeasurements(repos: Repositories, ctx: RequestContext,
   return repos.measurements.list(contractId)
 }
 
-/** Itens medidos: do contrato e de serviço (o UAU mede serviço pelo acompanhamento) */
+/**
+ * Amarra ao contrato a estrutura da obra (torres e pavimentos) usada nas medições. Só estrutura da
+ * mesma obra e já gravada no UAU; troca só antes da primeira medição do contrato.
+ */
+export async function setContractStructure(repos: Repositories, ctx: RequestContext, contractId: string, structureId: string | null) {
+  const c = await loadContract(repos, ctx, contractId, 'contract.manage')
+  if (structureId) {
+    const s = await repos.structures.get(structureId)
+    if (!s || s.workId !== c.work.id) throw new AppError('STRUCTURE_INVALID', 'Estrutura de outra obra.', 422)
+    if (!s.sentAt) throw new AppError('STRUCTURE_INVALID', 'Grave a estrutura no UAU antes de usá-la no contrato.', 422)
+  }
+  if ((c.structureId ?? null) === structureId) return
+  if ((await repos.measurements.list(contractId)).length) {
+    throw new DomainError('CONTRACT_MEASURED', 'O contrato já tem medição: a estrutura não muda mais. Exclua as medições ainda não enviadas ao UAU para trocar.')
+  }
+  await repos.contracts.update(contractId, { structureId })
+}
+
+/** Sequências medíveis da estrutura: os itens (pavimentos), não os níveis (torres) */
+export const measurableEntries = (s: WorkStructureDTO) => s.entries.filter((e) => e.kind === 'item')
+
+/**
+ * Itens medidos: do contrato e de serviço (o UAU mede serviço pelo acompanhamento). Contrato com
+ * estrutura mede cada serviço por pavimento (o mesmo serviço pode vir em vários pavimentos).
+ */
 async function checkLines(repos: Repositories, ctx: RequestContext, contractId: string, input: SaveMeasurementInput) {
   const c = await loadContract(repos, ctx, contractId, 'contract.manage')
   if (!c.erpContractId) throw new DomainError('CONTRACT_NOT_IN_ERP', 'Envie o contrato ao UAU antes de medir.')
@@ -84,28 +108,31 @@ async function checkLines(repos: Repositories, ctx: RequestContext, contractId: 
     if (!item) return ['Item que não é deste contrato.']
     return /^IS/i.test(item.code) ? [] : [`O item ${item.code} não é serviço (IS): o UAU mede material pela entrega, fora do app.`]
   })
-  if (new Set(input.lines.map((l) => l.contractItemId)).size !== input.lines.length) problems.push('Item repetido na medição.')
-  if (input.structureId) {
-    const s = await repos.structures.get(input.structureId)
-    if (!s || s.workId !== c.work.id) problems.push('Estrutura de outra obra.')
-    else if (!s.sentAt) problems.push('A estrutura ainda não foi gravada no UAU.')
-    else {
-      const seqs = new Set(s.entries.map((e) => e.sequence))
-      for (const l of input.lines) if (l.sequence && !seqs.has(l.sequence)) problems.push(`Sequência ${l.sequence} fora da estrutura.`)
+  const structure = c.structureId ? await repos.structures.get(c.structureId) : null
+  if (structure) {
+    const seqs = new Set(measurableEntries(structure).map((e) => e.sequence))
+    for (const l of input.lines) {
+      const code = items.get(l.contractItemId)?.code ?? ''
+      if (!l.sequence) problems.push(`Informe o pavimento do item ${code}.`)
+      else if (!seqs.has(l.sequence)) problems.push(`Pavimento ${l.sequence} fora da estrutura do contrato.`)
     }
   }
+  const keys = input.lines.map((l) => `${l.contractItemId}|${structure ? l.sequence : ''}`)
+  if (new Set(keys).size !== keys.length) problems.push(structure ? 'Serviço repetido no mesmo pavimento.' : 'Item repetido na medição.')
   if (problems.length) throw new AppError('MEASUREMENT_INVALID', problems.join(' '), 422)
-  return c
+  return { c, structureId: structure?.id ?? null }
 }
 
-const clean = (input: SaveMeasurementInput) => ({
+/** A medição usa a estrutura do contrato; sem ela, as linhas vão sem pavimento */
+const clean = (input: SaveMeasurementInput, structureId: string | null) => ({
   ...input,
-  lines: input.lines.map((l) => ({ ...l, sequence: input.structureId ? l.sequence : null, trackingCode: null })),
+  structureId,
+  lines: input.lines.map((l) => ({ ...l, sequence: structureId ? l.sequence : null, trackingCode: null })),
 })
 
 export async function createMeasurement(repos: Repositories, ctx: RequestContext, contractId: string, input: SaveMeasurementInput) {
-  await checkLines(repos, ctx, contractId, input)
-  return { id: await repos.measurements.create(contractId, clean(input), ctx.actor.id) }
+  const { structureId } = await checkLines(repos, ctx, contractId, input)
+  return { id: await repos.measurements.create(contractId, clean(input, structureId), ctx.actor.id) }
 }
 
 async function loadMeasurement(repos: Repositories, id: string): Promise<MeasurementDTO> {
@@ -122,9 +149,9 @@ const assertMeasurementDraft = (m: MeasurementDTO) => {
 
 export async function updateMeasurement(repos: Repositories, ctx: RequestContext, id: string, input: SaveMeasurementInput) {
   const m = await loadMeasurement(repos, id)
-  await checkLines(repos, ctx, m.contractRequestId, input)
+  const { structureId } = await checkLines(repos, ctx, m.contractRequestId, input)
   assertMeasurementDraft(m)
-  await repos.measurements.update(id, clean(input), ctx.actor.id)
+  await repos.measurements.update(id, clean(input, structureId), ctx.actor.id)
 }
 
 export async function deleteMeasurement(repos: Repositories, ctx: RequestContext, id: string) {
