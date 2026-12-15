@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v47 |
+| produção | v48 |
 | dev | v48 |
 
-## v48 — dev (2026-12-15)
+## v48 — produção (2026-12-15)
 
 - **Estrutura amarrada ao contrato:** em Medições, cada contrato ganha o campo "Estrutura do contrato", para escolher uma estrutura (torres e pavimentos) da mesma obra já gravada no UAU. A estrutura fica fixa depois da primeira medição do contrato.
 - **Medição por pavimento:** com a estrutura amarrada, cada serviço é medido por pavimento ("Torre A · 1º pavimento"), e o mesmo serviço pode entrar em vários pavimentos no mesmo período (botão "+ Pavimento"). Cada linha vai ao UAU como um acompanhamento do contrato, com o código da estrutura e a sequência do pavimento. Sem estrutura, a medição continua como antes.
@@ -31,7 +31,7 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 - Testado na CTEST: a estrutura de teste (código 41, Torre A com dois pavimentos) foi gravada no UAU, e a medição por pavimento chegou ao UAU com a data e a estrutura aceitas. Ela parou porque o contrato nº 28 não está aprovado lá.
 - **Banco:** rodar a migration `032_contract_structure.sql` na produção antes de publicar (coluna `structure_id` na solicitação de contrato).
 
-## v47 — produção (2026-12-15)
+## v47 (2026-12-15)
 
 - **Fluxo de aprovação em PDF:** o anexo do contrato no UAU passa de imagem SVG para `Fluxo de aprovação - <QC>.pdf`, uma página A4 com o visual do app: logo, dados do contrato (QC, obra, solicitação, nº no UAU, fornecedor, valor, revisão, tipo) e a linha do tempo das etapas com selo de situação, papel, quem decidiu e quando, e o comentário em destaque. Quebra em páginas quando há muitas etapas. Gerado no servidor com `pdf-lib`.
 - A janela de confirmação do "Enviar ao UAU" deixa de falar em dois pedidos de adiantamento e explica o que vai: contrato, anexos com o PDF do fluxo e o adiantamento (gravado quando o contrato estiver aprovado no UAU). Com o contrato já no UAU, diz que vai só o que falta.
