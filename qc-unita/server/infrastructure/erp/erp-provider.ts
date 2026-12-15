@@ -79,7 +79,8 @@ export interface ErpContractPayload {
   startOn: string
   endOn: string
   /** Contrato com adiantamento (UAU: AdiantamentoParcial) */
-  advance?: boolean
+  /** Valor do adiantamento: vai no campo de adiantamento do contrato (permite parcial + limite em R$) */
+  advanceAmount?: string | null
   items: {
     code: string
     /** Só para explicar recusas do ERP */
@@ -100,27 +101,6 @@ export interface ErpAttachmentsPayload {
   /** Nome da pasta do contrato (UAU: "<nº> - <título>") */
   title: string
   files: { fileName: string; read: () => Promise<Uint8Array> }[]
-}
-
-/** Tipo do pedido de adiantamento no UAU: um pedido para os materiais e outro para os serviços */
-export type AdvanceOrderKind = 'material' | 'service'
-
-/**
- * Adiantamento de um contrato já gravado no ERP: vira pedido de compra de adiantamento, com cada
- * item na proporção adiantamento ÷ total do contrato e o vínculo de cada IP no planejamento.
- */
-export interface ErpAdvancePayload {
-  company: string
-  work: string
-  erpContractId: string
-  amount: string
-  contractTotal: string
-  /** Data do adiantamento (aaaa-mm-dd); também define o mês do planejamento */
-  on: string
-  cap: string
-  items: (ErpContractPayload['items'][number] & { unit: string })[]
-  /** Pedidos já gravados (retomada depois de uma falha) */
-  done: Partial<Record<AdvanceOrderKind, string>>
 }
 
 /** Estrutura (torres e pavimentos) a gravar no ERP; retoma de onde parou */
@@ -184,8 +164,6 @@ export interface ERPProvider {
   pushContract(payload: ErpContractPayload): Promise<{ erpContractId: string }>
   /** Anexa ao contrato os arquivos que ainda não estão nele no ERP (pelo nome) */
   pushAttachments(payload: ErpAttachmentsPayload): Promise<void>
-  /** Grava os pedidos de adiantamento que faltam; cada um é avisado em onOrder assim que gravado. */
-  pushAdvance(payload: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void>
   /** Grava a estrutura e as linhas que faltam, avisando cada passo para a retomada. */
   pushStructure(payload: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void>
   /** Grava os acompanhamentos que faltam (onTracking) e a medição; retorna o número da medição. */

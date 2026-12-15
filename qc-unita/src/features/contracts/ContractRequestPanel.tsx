@@ -185,6 +185,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             {!c.qcApproved && c.status === 'draft' && <Badge tone="warning">QC ainda não aprovado</Badge>}
             {c.erpContractId && <Badge tone="info" icon={<Server className="size-3" />}>UAU nº {c.erpContractId}</Badge>}
             {/(material|servico):/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Adiantamento: pedido {c.erpAdvanceOrders!.split(',').filter((p) => !p.startsWith('anexos:')).join(' · ').replace(/material:/, '').replace(/servico:/, 'serviço ')}</Badge>}
+            {c.advanceAmount && c.erpContractId && !/(material|servico):/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Adiantamento no contrato: até {formatBRL(c.advanceAmount)}</Badge>}
             {/anexos:/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Anexos no UAU</Badge>}
             <span className="text-sm text-text-muted">
               Contratado <span className="font-medium text-ink-700">{c.supplier.tradeName || c.supplier.legalName}</span>
@@ -290,13 +291,13 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
 
       <ConfirmDialog
         open={dialog === 'erp'}
-        title={c.erpContractId ? 'Completar o envio ao UAU?' : 'Criar o contrato no UAU?'}
+        title={c.erpContractId ? 'Enviar os anexos ao UAU?' : 'Criar o contrato no UAU?'}
         description={
           (c.erpContractId
-            ? `O contrato nº ${c.erpContractId} já está no UAU. Agora vai só o que falta: anexos ainda não enviados e o pedido de adiantamento, se houver.`
-            : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.') +
-          ' Os anexos da solicitação e o PDF do fluxo de aprovação vão para a pasta de contratos da obra.' +
-          (c.advanceAmount ? ' O adiantamento vai como um pedido de compra de adiantamento, gravado quando o contrato estiver aprovado no UAU.' : '')
+            ? `O contrato nº ${c.erpContractId} já está no UAU. Agora vão só os anexos ainda não enviados.`
+            : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.' +
+              (c.advanceAmount ? ` O adiantamento vai no campo de adiantamento do contrato (parcial, até ${formatBRL(c.advanceAmount)}).` : '')) +
+          ' Os anexos da solicitação e o PDF do fluxo de aprovação vão para a pasta de contratos da obra.'
         }
         confirmLabel="Enviar ao UAU"
         loading={m.sendToErp.isPending}

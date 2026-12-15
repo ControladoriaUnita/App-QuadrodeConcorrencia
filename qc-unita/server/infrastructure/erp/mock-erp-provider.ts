@@ -5,7 +5,7 @@
  * revestimentos, esquadrias, pintura e grua).
  */
 import budgetFixture from './fixtures/budget-sample.json'
-import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type AdvanceOrderKind, type ErpAdvancePayload, type ErpContractPayload, type ErpMeasurementPayload, type ErpStructurePayload, type ErpMaterial, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
+import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpMeasurementPayload, type ErpStructurePayload, type ErpMaterial, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
 
 const WORKS: ErpWork[] = [
   { erpId: 'UAU-OBRA-2041', code: '2041', name: 'Residencial Alpha', clientName: 'SPE Alpha Empreendimentos', city: 'São Paulo', state: 'SP', status: 'active', costCenter: 'CC-2041' },
@@ -94,11 +94,6 @@ export class MockERPProvider implements ERPProvider {
 
   async pushAttachments(): Promise<void> {
     await this.delay()
-  }
-
-  async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
-    await this.delay()
-    if (!p.done.material && !p.done.service) await onOrder('material', `${p.erpContractId}1`)
   }
 
   async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void> {

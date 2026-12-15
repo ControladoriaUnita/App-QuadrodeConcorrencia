@@ -24,8 +24,6 @@ interface FormValues {
   notes: string
   hasAdvance: boolean
   advanceAmount: string
-  advanceOn: string
-  advanceCap: string
 }
 
 const nul = (v: string) => (v.trim() === '' ? null : v.trim())
@@ -63,8 +61,6 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
     notes: c.notes ?? '',
     hasAdvance: !!c.advanceAmount,
     advanceAmount: c.advanceAmount ?? '',
-    advanceOn: c.advanceOn ?? '',
-    advanceCap: c.advanceCap ?? 'ADI0001',
   }
   const { register, handleSubmit, reset, watch, control, formState } = useForm<FormValues>({ defaultValues: defaults })
   const projects = useFieldArray({ control, name: 'projects' })
@@ -90,8 +86,6 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
       measurementCriteria: nul(v.measurementCriteria),
       notes: nul(v.notes),
       advanceAmount: v.hasAdvance ? nul(v.advanceAmount.replace(',', '.')) : null,
-      advanceOn: v.hasAdvance ? nul(v.advanceOn) : null,
-      advanceCap: v.hasAdvance ? nul(v.advanceCap) : null,
     }),
   )
 
@@ -173,21 +167,15 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
             </Section>
           </div>
 
-          <Section title="1.8 Adiantamento" hint="Vai ao UAU como pedido de compra de adiantamento, junto com o contrato.">
+          <Section title="1.8 Adiantamento" hint="Vai ao UAU no campo de adiantamento do contrato: permite adiantamento parcial, com este valor como limite.">
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" className="size-4" disabled={disabled} {...register('hasAdvance')} />
               Contrato com adiantamento
             </label>
             {hasAdvance && (
-              <div className="mt-2 grid gap-2 sm:grid-cols-[12rem_10rem_10rem_auto] sm:items-end">
+              <div className="mt-2 grid gap-2 sm:grid-cols-[12rem_auto] sm:items-end">
                 <Field label="Valor (R$)" error={issue('advanceAmount')}>
                   <Input inputMode="decimal" disabled={disabled} {...register('advanceAmount')} />
-                </Field>
-                <Field label="Data" error={issue('advanceOn')}>
-                  <Input type="date" disabled={disabled} {...register('advanceOn')} />
-                </Field>
-                <Field label="CAP" hint="Padrão ADI0001">
-                  <Input disabled={disabled} {...register('advanceCap')} />
                 </Field>
                 <p className="tabular pb-2 text-sm text-text-muted">
                   {advancePct ? `${formatPercent(advancePct, 1)} do total de ${formatBRL(c.totalAmount)}` : `Total do contrato: ${formatBRL(c.totalAmount)}`}

@@ -24,7 +24,7 @@ import type {
   UpdateContractRequestInput,
 } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
-import type { AdvanceOrderKind, ERPProvider } from '../../infrastructure/erp/erp-provider'
+import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { buildQcMap } from '../../../shared/domain/competition/qc-map'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import {
@@ -74,7 +74,6 @@ function headerOf(c: ContractData) {
     measurementCriteria: c.measurementCriteria,
     supplierCndValidUntil: c.supplier.cndValidUntil,
     advanceAmount: c.advanceAmount,
-    advanceOn: c.advanceOn,
     totalAmount: c.totalAmount,
   }
 }
@@ -464,10 +463,10 @@ export async function canSendToErp(repos: Repositories, ctx: RequestContext, c: 
 }
 
 /**
- * Passos gravados no UAU depois do contrato, em erp_advance_orders: pedidos de adiantamento e anexos
- * ("material:123,servico:456,anexos:3"; "servico" só de envio antigo).
+ * Passos gravados no UAU depois do contrato, em erp_advance_orders: anexos ("anexos:3"). Envios
+ * antigos (até a v48) também guardam o pedido de adiantamento ("material:123", "servico:456").
  */
-type ErpSteps = Partial<Record<AdvanceOrderKind | 'attachments', string>>
+type ErpSteps = Partial<Record<'material' | 'service' | 'attachments', string>>
 export function erpSteps(text: string | null): ErpSteps {
   const out: ErpSteps = {}
   for (const [k, n] of (text ?? '').split(',').map((p) => p.split(':'))) {
@@ -482,18 +481,18 @@ const contractAttachments = (repos: Repositories, c: ContractData) =>
   repos.attachments.list({ workId: c.work.id, entityType: 'contract_request', entityId: c.id })
 
 /**
- * Contrato já no UAU com passo faltando: adiantamento sem pedido, ou anexos a enviar (a imagem do fluxo
- * de aprovação vai em todo contrato; anexo novo na solicitação depois do envio também conta).
+ * Contrato já no UAU com anexos a enviar (o PDF do fluxo de aprovação vai em todo contrato; anexo novo
+ * na solicitação depois do envio também conta).
  */
 async function erpPending(repos: Repositories, c: ContractData) {
   const done = erpSteps(c.erpAdvanceOrders)
-  if (c.advanceAmount && !done.material && !done.service) return true
   return !done.attachments || (await contractAttachments(repos, c)).length + 1 > Number(done.attachments)
 }
 
 /**
- * Cria o contrato no UAU, anexa os arquivos da solicitação e, se houver adiantamento, grava o pedido de adiantamento. Cada passo gravado
- * fica salvo na hora: se o UAU recusar no meio, o próximo envio continua de onde parou.
+ * Cria o contrato no UAU (com o adiantamento no campo de adiantamento do contrato: permite parcial e
+ * limite em R$) e anexa os arquivos da solicitação. Cada passo gravado fica salvo na hora: se o UAU
+ * recusar no meio, o próximo envio continua de onde parou.
  */
 export async function sendContractToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string) {
   const c = await loadContract(repos, ctx, id)
@@ -531,7 +530,7 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
         object: `${c.competition.code} · ${c.competition.title}`.slice(0, 250),
         startOn: c.startOn,
         endOn: c.endOn,
-        advance: !!c.advanceAmount,
+        advanceAmount: c.advanceAmount,
         items,
       })
     ).erpContractId
@@ -550,15 +549,6 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
     await erp.pushAttachments({ company: company!, work: work!, erpContractId, title: c.competition.title, files })
     done.attachments = String(files.length)
     await repos.contracts.update(id, { erpAdvanceOrders: formatSteps(done) })
-  }
-  if (c.advanceAmount) {
-    await erp.pushAdvance(
-      { company: company!, work: work!, erpContractId, amount: c.advanceAmount, contractTotal: c.totalAmount, on: c.advanceOn ?? today(ctx), cap: c.advanceCap || 'ADI0001', items, done },
-      async (kind, number) => {
-        done[kind] = number
-        await repos.contracts.update(id, { erpAdvanceOrders: formatSteps(done) })
-      },
-    )
   }
   return { erpContractId }
 }

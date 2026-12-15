@@ -5,7 +5,7 @@
  *  - Autenticação: Autenticador/AutenticarUsuario → token em cache por 59 minutos;
  *    chamadas simultâneas compartilham o mesmo login; HTTP 401 renova o token uma vez.
  *  - Toda rota é POST em <base>/api/v1.0/<Controller>/<Metodo> com X-INTEGRATION-Authorization.
- *  - Somente leitura, com as exceções de WRITE_ROUTES: criar o contrato, o pedido de adiantamento,
+ *  - Somente leitura, com as exceções de WRITE_ROUTES: criar o contrato, os anexos,
  *    a estrutura e a medição (acompanhamento + medição) a partir do app.
  */
 import { AppError } from '../../../application/context'
@@ -39,11 +39,9 @@ export function isReadRoute(route: string): boolean {
 /** Únicas rotas que gravam no UAU permitidas (botão "Enviar ao UAU" da solicitação de contrato) */
 export const WRITE_ROUTES: ReadonlySet<string> = new Set([
   'ContratoMaterialServico/CriarContrato',
-  'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento',
   // Anexos do contrato (a consulta "ListaArquivoPorChave" não começa com um prefixo de leitura)
   'Anexo/ListaArquivoPorChave',
   'Anexo/AnexarArquivosBase64Request',
-  'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento',
   'Estrutura/InserirItemDeEstrutura',
   'Estrutura/InserirEstrutura',
   'Estrutura/InserirItemNaEstrutura',

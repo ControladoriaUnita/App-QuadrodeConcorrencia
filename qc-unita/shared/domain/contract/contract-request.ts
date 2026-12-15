@@ -173,9 +173,8 @@ export interface ContractHeader {
   directBillingMaterials: string | null
   measurementCriteria: string | null
   supplierCndValidUntil: string | null
-  /** Adiantamento (R$) e data; não passa do total do contrato */
+  /** Adiantamento (R$): vai no campo de adiantamento do contrato no UAU; não passa do total do contrato */
   advanceAmount?: string | null
-  advanceOn?: string | null
   totalAmount?: string
 }
 
@@ -200,7 +199,6 @@ export function validateContractRequest(h: ContractHeader, items: { quantity: De
   if (h.advanceAmount) {
     req(Decimal.from(h.advanceAmount).isPositive(), 'advanceAmount', 'O adiantamento deve ser maior que zero.')
     if (h.totalAmount && Decimal.from(h.advanceAmount).gt(h.totalAmount)) issues.push({ field: 'advanceAmount', message: 'O adiantamento não pode passar do total do contrato.' })
-    req(h.advanceOn, 'advanceOn', 'Informe a data do adiantamento.')
   }
   if (today && h.supplierCndValidUntil && h.supplierCndValidUntil < today) {
     issues.push({ field: 'supplier', message: `CND do contratado vencida em ${h.supplierCndValidUntil}.` })

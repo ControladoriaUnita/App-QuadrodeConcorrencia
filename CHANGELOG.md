@@ -21,7 +21,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v48 |
-| dev | v48 |
+| dev | v49 |
+
+## v49 — dev (2026-12-15)
+
+- **Adiantamento no campo do contrato:** o valor de adiantamento da solicitação agora vai no próprio contrato criado no UAU ("permite adiantamento parcial" marcado e o limite de adiantamento em R$), como é feito à mão no UAU. O app deixa de criar o pedido de compra de adiantamento, e acaba a recusa por "contrato não aprovado". Testado na CTEST: no contrato nº 29, o UAU gravou o limite de R$ 40, conferido na tela do UAU.
+- A seção 1.8 da solicitação fica só com o valor; a data e o CAP do adiantamento saem, porque só serviam ao pedido de compra. A solicitação enviada mostra o selo "Adiantamento no contrato: até R$ …", e a janela do "Enviar ao UAU" diz que o adiantamento vai no contrato.
+- Pelo UAU, o limite de adiantamento só é aceito em contrato do tipo "Direto". Se o tipo de contrato não permitir, o UAU recusa a criação do contrato e o app mostra o motivo.
+- Contratos enviados antes desta versão com pedido de adiantamento continuam com o selo do pedido.
 
 ## v48 — produção (2026-12-15)
 

@@ -25,7 +25,7 @@ function suppliersOnly(list: ErpSupplier[]): ERPProvider {
   return {
     name: 'uau', supports: new Set(['suppliers'] as const),
     getSuppliers: async () => list, getWorks: pending, getWork: pending, getBudget: pending, getMaterials: pending, pushContract: pending,
-    pushAttachments: pending, pushAdvance: pending, pushStructure: pending, pushMeasurement: pending,
+    pushAttachments: pending, pushStructure: pending, pushMeasurement: pending,
     listCompanies: pending, listWorkOptions: pending,
   }
 }

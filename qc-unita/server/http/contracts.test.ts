@@ -391,22 +391,28 @@ describe('aditivos', () => {
     expect(again.data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
   })
 
-  it('adiantamento: o envio ao UAU grava um pedido só, com IS e IM, e não grava outro', async () => {
+  it('adiantamento: vai no campo de adiantamento do contrato criado no UAU; não gera pedido nem novo envio', async () => {
     const id = await seeded()
     const db = getMemoryDb()
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
     expect(c.erpContractId).toBeTruthy()
-    db.put('contract_requests', { ...db.get('contract_requests', id)!, advanceAmount: '1000.00', advanceOn: '2026-12-01', advanceCap: 'ADI0001' })
-    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(true)
+    const original = db.get('contract_requests', id)!
+    // Contrato já no UAU com os anexos enviados: o adiantamento não deixa nada pendente
+    db.put('contract_requests', { ...original, advanceAmount: '1000.00', erpAdvanceOrders: 'anexos:1' })
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(false)
+    // Na criação, o valor vai com o contrato
+    db.put('contract_requests', { ...original, advanceAmount: '1000.00', erpContractId: null, erpAdvanceOrders: null })
+    const push = vi.spyOn(getErpProvider(), 'pushContract')
     const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
     expect(sent.status, JSON.stringify(sent.data)).toBe(200)
-    expect(sent.data.erpContractId).toBe(c.erpContractId)
+    expect(push.mock.calls[0]![0].advanceAmount).toBe('1000.00')
+    push.mockRestore()
     const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
-    expect(after.erpAdvanceOrders).toMatch(/^material:\d+,anexos:1$/)
+    expect(after.erpAdvanceOrders).toBe('anexos:1')
     expect(after.can.sendToErp).toBe(false)
-    expect((await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)).data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
     // Aditivo e distrato seguem só no app, também para o contrato que já está no UAU
     expect(after.can.addendum).toBe(true)
+    db.put('contract_requests', original)
   })
 
   it('anexos: todo contrato leva a imagem do fluxo de aprovação; anexo novo depois do envio volta a poder ser enviado', async () => {

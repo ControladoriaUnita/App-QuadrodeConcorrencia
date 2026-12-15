@@ -9,8 +9,6 @@ import { AppError } from '../../../application/context'
 import {
   byCompanyAndCode,
   ErpNotConfiguredError,
-  type AdvanceOrderKind,
-  type ErpAdvancePayload,
   type ErpAttachmentsPayload,
   type ErpContractPayload,
   type ErpMeasurementPayload,
@@ -50,8 +48,6 @@ const PLANNING_SERVICES_ROUTE = 'Planejamento/ConsultarServicoPlanejamentoPorObr
 const PLANNING_INPUTS_ROUTE = 'Planejamento/ConsultarSaldoSIPlanejada'
 const CREATE_CONTRACT_ROUTE = 'ContratoMaterialServico/CriarContrato'
 const CONTRACT_ITEMS_ROUTE = 'ContratoMaterialServico/ConsultarItensContrato'
-const WORK_ROUTE = 'Obras/ConsultarObraPorChave'
-const ADVANCE_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento'
 const ATTACHMENT_LIST_ROUTE = 'Anexo/ListaArquivoPorChave'
 const ATTACHMENT_DIRS_ROUTE = 'Anexo/ListarDiretorios'
 const ATTACHMENT_ROUTE = 'Anexo/AnexarArquivosBase64Request'
@@ -230,7 +226,7 @@ export class UauERPProvider implements ERPProvider {
       // 0 = serviço, 1 = material, 2 = misto. Insumo de serviço (IS) entra como item de insumo, então
       // contrato com IS é misto, como os lançados à mão no UAU (ex.: P077C nº 2)
       Controle: kinds.has('service') ? 2 : 1,
-      ...(p.advance && { AdiantamentoParcial: true }),
+      ...(p.advanceAmount && { AdiantamentoParcial: true, LimiteAdiantamentoValor: Number(p.advanceAmount) }),
       Itens: p.items.map((i) => {
         // Mesmo IP repetido no item vira um vínculo só, com os valores somados
         const byIp = new Map<string, Decimal>()
@@ -300,71 +296,6 @@ export class UauERPProvider implements ERPProvider {
       )
       if (!res.ok) throw uauError(`O UAU recusou o anexo ${f.fileName} (HTTP ${res.status}).${describe(res.data)} Os anexos já gravados não são enviados de novo.`)
     }
-  }
-
-  /**
-   * Adiantamento: pedido de compra de adiantamento ligado ao contrato (tipo 1), com todos os itens.
-   * IS e IM são insumos no contrato (TipoItem 1); o pedido de serviço (tipo 15) pede composição do
-   * cadastro de serviços e recusaria o IS. Cada item entra na proporção adiantamento ÷ total do
-   * contrato; o vínculo de cada IP vai no mês da data do adiantamento.
-   */
-  async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
-    // Pedido de serviço (tipo 15) de envio antigo conta como feito: não gravar outro adiantamento
-    if (p.done.material || p.done.service || !p.items.length) return
-    const [itemNumbers, fiscal, planning] = await Promise.all([
-      this.contractItemNumbers(p.company, p.erpContractId, p.items.map((i) => i.code)),
-      this.fiscalWork(p.company, p.work),
-      this.planningByInput(p.company, p.work),
-    ])
-    const ratio = Decimal.from(p.amount).div(p.contractTotal, 10)
-    const [y, m, d] = p.on.split('-')
-    const date = `${m}/${d}/${y}`
-    const month = `${m}/${y}`
-    const lines = p.items.map((i, idx) => {
-      const quantity = floor4(Decimal.from(i.quantity).times(ratio))
-      const itemTotal = Decimal.from(i.quantity).times(i.unitPrice)
-      const byIp = new Map<string, Decimal>()
-      for (const l of i.links) {
-        const ip = l.planningCode.toUpperCase()
-        byIp.set(ip, (byIp.get(ip) ?? Decimal.from(0)).plus(l.amount))
-      }
-      const links = [...byIp].map(([ip, amount]) => {
-        const keys = planning.get(ip) ?? []
-        if (keys.length !== 1) throw new AppError('ERP_PLANNING', `IP ${ip} ${keys.length ? 'em mais de um serviço' : 'fora'} do planejamento da obra ${p.work} no UAU. O adiantamento não foi enviado.`, 422)
-        const k = keys[0]!
-        return {
-          produtoPl: k.Produto, contratoPl: k.Contrato, itemPl: k.Item, servicoPl: k.Servico, mesPl: month, codigoInsumoPl: ip,
-          quantidadeVinculo: itemTotal.isPositive() ? floor4(Decimal.from(quantity).times(amount).div(itemTotal, 10)) : 0,
-          numeroItemContrato: itemNumbers[idx],
-        }
-      })
-      return { item: i, quantity, links }
-    })
-    const body = {
-      dadosPedido: {
-        codigoEmpresa: Number(p.company),
-        codigoObra: p.work,
-        codigoObraFiscal: fiscal,
-        considerarVinculoSemSaldoMes: true,
-        observacao: `Adiantamento do contrato ${p.erpContractId}`,
-      },
-      numeroContrato: Number(p.erpContractId),
-      listaDadosItemPedido: lines.filter((l) => l.quantity > 0).map(({ item, quantity, links }) => (
-        { codigoInsumo: item.code, CAP: p.cap, unidade: item.unit, controleEstoque: 0, dataEntrega: date, quantidade: quantity, precoOrcado: Number(item.unitPrice), listaVinculo: links }
-      )),
-    }
-    const res = await this.client.call(ADVANCE_ROUTE, body, { timeoutMs: 45_000 })
-    // Resposta: [número do pedido, mensagem de erro]
-    const out = Array.isArray(res.data) ? res.data.map(str) : []
-    if (!res.ok || !/^\d+$/.test(out[0] ?? '') || out[1]) {
-      const why = out[1] ? ` ${out[1].slice(0, 200)}` : describe(res.data)
-      // O contrato recém-criado pelo app nasce pendente de aprovação no UAU
-      const hint = /n[ãa]o est[áa] aprovado/i.test(why)
-        ? ` O contrato nº ${p.erpContractId} já está no UAU, mas o adiantamento só é gravado depois que ele for aprovado lá. Aprove o contrato no UAU e clique em "Enviar ao UAU" de novo.`
-        : ''
-      throw uauError(`O UAU recusou o pedido de adiantamento (HTTP ${res.status}).${why}${hint}`)
-    }
-    await onOrder('material', out[0]!)
   }
 
   /**
@@ -468,13 +399,6 @@ export class UauERPProvider implements ERPProvider {
     return rows.map((r) => Number(r.Item_itens))
   }
 
-  /** Obra fiscal da obra (o pedido de compra exige) */
-  private async fiscalWork(company: string, work: string): Promise<string> {
-    const res = await this.client.call(WORK_ROUTE, { empresa: Number(company), obra: work }, { timeoutMs: 20_000 })
-    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler a obra ${work}.${describe(res.data)}`)
-    return str(extractRows(res.data)[0]?.Fisc_obr) || work
-  }
-
   /** Acompanhamento recém-gravado: o maior código do item ainda sem medição e não usado nesta medição */
   private async lastOpenTracking(company: string, contract: string, service: string, item: number, used: number[]): Promise<number> {
     const res = await this.client.call(TRACKING_READ_ROUTE, { Empresa: Number(company), Contrato: Number(contract), Servico: service }, { timeoutMs: 30_000 })
@@ -534,7 +458,6 @@ const safeFolder = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/
  */
 const cents = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{2})\d*$/, '$1'))
 /** Quantidade com 4 casas, cortada (a soma nunca passa do total) */
-const floor4 = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{4})\d*$/, '$1'))
 
 interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number }
 
