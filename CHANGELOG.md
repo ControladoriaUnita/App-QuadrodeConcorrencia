@@ -21,7 +21,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v46 |
-| dev | v46 |
+| dev | v47 |
+
+## v47 — dev (2026-12-15)
+
+- **Fluxo de aprovação em PDF:** o anexo do contrato no UAU passa de imagem SVG para `Fluxo de aprovação - <QC>.pdf`, uma página A4 com o visual do app: logo, dados do contrato (QC, obra, solicitação, nº no UAU, fornecedor, valor, revisão, tipo) e a linha do tempo das etapas com selo de situação, papel, quem decidiu e quando, e o comentário em destaque. Quebra em páginas quando há muitas etapas. Gerado no servidor com `pdf-lib`.
+- A janela de confirmação do "Enviar ao UAU" deixa de falar em dois pedidos de adiantamento e explica o que vai: contrato, anexos com o PDF do fluxo e o adiantamento (gravado quando o contrato estiver aprovado no UAU). Com o contrato já no UAU, diz que vai só o que falta.
 
 ## v46 — produção (2026-12-15)
 

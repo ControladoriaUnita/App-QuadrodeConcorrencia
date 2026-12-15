@@ -290,12 +290,13 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
 
       <ConfirmDialog
         open={dialog === 'erp'}
-        title={c.erpContractId ? 'Enviar o adiantamento ao UAU?' : 'Criar o contrato no UAU?'}
+        title={c.erpContractId ? 'Completar o envio ao UAU?' : 'Criar o contrato no UAU?'}
         description={
           (c.erpContractId
-            ? 'O contrato já está no UAU; falta gravar o pedido de adiantamento.'
-            : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o envio não pode ser repetido.') +
-          (c.advanceAmount ? ' O adiantamento vai como pedido de compra de adiantamento (um para materiais e outro para serviços).' : '')
+            ? `O contrato nº ${c.erpContractId} já está no UAU. Agora vai só o que falta: anexos ainda não enviados e o pedido de adiantamento, se houver.`
+            : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.') +
+          ' Os anexos da solicitação e o PDF do fluxo de aprovação vão para a pasta de contratos da obra.' +
+          (c.advanceAmount ? ' O adiantamento vai como um pedido de compra de adiantamento, gravado quando o contrato estiver aprovado no UAU.' : '')
         }
         confirmLabel="Enviar ao UAU"
         loading={m.sendToErp.isPending}

@@ -16,7 +16,7 @@
  * criado lá com os IPs dos itens e o número volta para erp_contract_id. Não há assinatura.
  * sent_to_erp e signed são de contratos antigos e também valem como concluídos.
  */
-import { approvalFlowSvg } from './approval-image'
+import { approvalFlowPdf } from './approval-pdf'
 import type {
   ContractListItemDTO,
   ContractRequestDTO,
@@ -542,10 +542,10 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
   if (!done.attachments || attachments.length + 1 > Number(done.attachments)) {
     // Todo contrato leva a imagem do fluxo de aprovação do QC, com aprovadores e comentários. O que já
     // está no contrato no UAU (mesmo nome) não vai de novo.
-    const flow = approvalFlowSvg(c, await repos.approvals.listForRevision(c.revision.id), ctx.now().toISOString())
+    const flow = await approvalFlowPdf(c, await repos.approvals.listForRevision(c.revision.id), ctx.now().toISOString(), erpContractId)
     const files = [
       ...attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
-      { fileName: `Fluxo de aprovação - ${c.competition.code}.svg`, read: async () => new TextEncoder().encode(flow) },
+      { fileName: `Fluxo de aprovação - ${c.competition.code}.pdf`, read: async () => flow },
     ]
     await erp.pushAttachments({ company: company!, work: work!, erpContractId, title: c.competition.title, files })
     done.attachments = String(files.length)
