@@ -1,11 +1,12 @@
 /**
  * Solicitação de contrato e aditivos pela API (modo memória).
  */
-import { beforeAll, describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it, vi } from 'vitest'
 import type { CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO, MeasurementDTO, WorkStructureDTO } from '../../shared/contracts'
 import { buildQcMap } from '../../shared/domain/competition/qc-map'
 import { Decimal } from '../../shared/domain/decimal'
 import { getMemoryDb } from '../infrastructure/memory/memory-db'
+import { getErpProvider } from '../infrastructure/erp'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
 import { handle } from './router'
 
@@ -401,28 +402,39 @@ describe('aditivos', () => {
     expect(sent.status, JSON.stringify(sent.data)).toBe(200)
     expect(sent.data.erpContractId).toBe(c.erpContractId)
     const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
-    expect(after.erpAdvanceOrders).toMatch(/^material:\d+$/)
+    expect(after.erpAdvanceOrders).toMatch(/^material:\d+,anexos:1$/)
     expect(after.can.sendToErp).toBe(false)
     expect((await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)).data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
     // Aditivo e distrato seguem só no app, também para o contrato que já está no UAU
     expect(after.can.addendum).toBe(true)
   })
 
-  it('anexos da solicitação: contrato já no UAU com anexo novo volta a poder ser enviado e grava só os anexos', async () => {
+  it('anexos: todo contrato leva a imagem do fluxo de aprovação; anexo novo depois do envio volta a poder ser enviado', async () => {
     const id = await seeded()
     const db = getMemoryDb()
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
     expect(c.erpContractId).toBeTruthy()
-    expect(c.can.sendToErp).toBe(false)
+    // Contrato enviado antes da imagem do fluxo (só o pedido de adiantamento registrado): ainda falta anexá-la
+    db.put('contract_requests', { ...db.get('contract_requests', id)!, erpAdvanceOrders: 'material:123' })
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(true)
+    const erp = getErpProvider()
+    const push = vi.spyOn(erp, 'pushAttachments')
+    expect((await call('POST', `/contracts/${id}/erp`)).status).toBe(200)
+    const files = push.mock.calls[0]![0].files
+    expect(files.map((f) => f.fileName)).toEqual([`Fluxo de aprovação - ${c.competition.code}.svg`])
+    const svg = new TextDecoder().decode(await files[0]!.read())
+    expect(svg).toContain(`Fluxo de aprovação — ${c.competition.code}`)
+    expect(svg).toContain('Aprovado')
+    const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(after.erpAdvanceOrders).toBe('material:123,anexos:1')
+    expect(after.can.sendToErp).toBe(false)
+
     db.put('attachments', { id: 'anexo-1', workId: c.work.id, entityType: 'contract_request', entityId: id, category: 'contract', storagePath: `${c.work.id}/contract_request/${id}/x-minuta.pdf`, fileName: 'minuta.pdf', uploadedAt: '2026-12-15T10:00:00Z' })
     expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(true)
-    const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
-    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
-    expect(sent.data.erpContractId).toBe(c.erpContractId)
-    const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
-    // O pedido de adiantamento já gravado continua registrado
-    expect(after.erpAdvanceOrders).toMatch(/^material:\d+,anexos:1$/)
-    expect(after.can.sendToErp).toBe(false)
+    expect((await call('POST', `/contracts/${id}/erp`)).status).toBe(200)
+    expect(push.mock.calls[1]![0].files.map((f) => f.fileName)).toEqual(['minuta.pdf', `Fluxo de aprovação - ${c.competition.code}.svg`])
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.erpAdvanceOrders).toMatch(/,anexos:2$/)
+    push.mockRestore()
   })
 
   it('estrutura e medição: gravadas no UAU em ordem, travadas depois e só com itens de serviço', async () => {

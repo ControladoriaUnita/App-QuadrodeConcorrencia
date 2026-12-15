@@ -16,6 +16,7 @@
  * criado lá com os IPs dos itens e o número volta para erp_contract_id. Não há assinatura.
  * sent_to_erp e signed são de contratos antigos e também valem como concluídos.
  */
+import { approvalFlowSvg } from './approval-image'
 import type {
   ContractListItemDTO,
   ContractRequestDTO,
@@ -480,11 +481,14 @@ const formatSteps = (o: ErpSteps) =>
 const contractAttachments = (repos: Repositories, c: ContractData) =>
   repos.attachments.list({ workId: c.work.id, entityType: 'contract_request', entityId: c.id })
 
-/** Contrato já no UAU com adiantamento sem pedido ou anexos ainda não enviados */
+/**
+ * Contrato já no UAU com passo faltando: adiantamento sem pedido, ou anexos a enviar (a imagem do fluxo
+ * de aprovação vai em todo contrato; anexo novo na solicitação depois do envio também conta).
+ */
 async function erpPending(repos: Repositories, c: ContractData) {
   const done = erpSteps(c.erpAdvanceOrders)
   if (c.advanceAmount && !done.material && !done.service) return true
-  return !done.attachments && (await contractAttachments(repos, c)).length > 0
+  return !done.attachments || (await contractAttachments(repos, c)).length + 1 > Number(done.attachments)
 }
 
 /**
@@ -534,16 +538,17 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
     await repos.contracts.update(id, { erpContractId, sentToErpAt: ctx.now().toISOString() })
   }
   const done = erpSteps(c.erpAdvanceOrders)
-  const attachments = done.attachments ? [] : await contractAttachments(repos, c)
-  if (attachments.length) {
-    await erp.pushAttachments({
-      company: company!,
-      work: work!,
-      erpContractId,
-      title: c.competition.title,
-      files: attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
-    })
-    done.attachments = String(attachments.length)
+  const attachments = await contractAttachments(repos, c)
+  if (!done.attachments || attachments.length + 1 > Number(done.attachments)) {
+    // Todo contrato leva a imagem do fluxo de aprovação do QC, com aprovadores e comentários. O que já
+    // está no contrato no UAU (mesmo nome) não vai de novo.
+    const flow = approvalFlowSvg(c, await repos.approvals.listForRevision(c.revision.id), ctx.now().toISOString())
+    const files = [
+      ...attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
+      { fileName: `Fluxo de aprovação - ${c.competition.code}.svg`, read: async () => new TextEncoder().encode(flow) },
+    ]
+    await erp.pushAttachments({ company: company!, work: work!, erpContractId, title: c.competition.title, files })
+    done.attachments = String(files.length)
     await repos.contracts.update(id, { erpAdvanceOrders: formatSteps(done) })
   }
   if (c.advanceAmount) {
