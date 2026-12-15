@@ -32,6 +32,10 @@ const nul = (v: string) => (v.trim() === '' ? null : v.trim())
 export type ContractFormSection = 'general' | 'projects' | 'scope'
 export const CONTRACT_FORM_SECTIONS: ContractFormSection[] = ['general', 'projects', 'scope']
 
+
+/** Seção de adiantamento oculta por enquanto (decisão do usuário em 2026-12-15); o envio ao UAU continua pronto */
+const SHOW_ADVANCE = false
+
 export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
   c: ContractRequestDTO
   saving: boolean
@@ -167,22 +171,24 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
             </Section>
           </div>
 
-          <Section title="1.8 Adiantamento" hint="Vai ao UAU no campo de adiantamento do contrato: permite adiantamento parcial, com este valor como limite.">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" className="size-4" disabled={disabled} {...register('hasAdvance')} />
-              Contrato com adiantamento
-            </label>
-            {hasAdvance && (
-              <div className="mt-2 grid gap-2 sm:grid-cols-[12rem_auto] sm:items-end">
-                <Field label="Valor (R$)" error={issue('advanceAmount')}>
-                  <Input inputMode="decimal" disabled={disabled} {...register('advanceAmount')} />
-                </Field>
-                <p className="tabular pb-2 text-sm text-text-muted">
-                  {advancePct ? `${formatPercent(advancePct, 1)} do total de ${formatBRL(c.totalAmount)}` : `Total do contrato: ${formatBRL(c.totalAmount)}`}
-                </p>
-              </div>
-            )}
-          </Section>
+          {SHOW_ADVANCE && (
+            <Section title="1.8 Adiantamento" hint="Vai ao UAU no campo de adiantamento do contrato: permite adiantamento parcial, com este valor como limite.">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" className="size-4" disabled={disabled} {...register('hasAdvance')} />
+                Contrato com adiantamento
+              </label>
+              {hasAdvance && (
+                <div className="mt-2 grid gap-2 sm:grid-cols-[12rem_auto] sm:items-end">
+                  <Field label="Valor (R$)" error={issue('advanceAmount')}>
+                    <Input inputMode="decimal" disabled={disabled} {...register('advanceAmount')} />
+                  </Field>
+                  <p className="tabular pb-2 text-sm text-text-muted">
+                    {advancePct ? `${formatPercent(advancePct, 1)} do total de ${formatBRL(c.totalAmount)}` : `Total do contrato: ${formatBRL(c.totalAmount)}`}
+                  </p>
+                </div>
+              )}
+            </Section>
+          )}
         </CardBody>
       </Card>
 

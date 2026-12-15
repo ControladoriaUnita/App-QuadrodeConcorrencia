@@ -29,6 +29,7 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 - A seção 1.8 da solicitação fica só com o valor; a data e o CAP do adiantamento saem, porque só serviam ao pedido de compra. A solicitação enviada mostra o selo "Adiantamento no contrato: até R$ …", e a janela do "Enviar ao UAU" diz que o adiantamento vai no contrato.
 - Pelo UAU, o limite de adiantamento só é aceito em contrato do tipo "Direto". Se o tipo de contrato não permitir, o UAU recusa a criação do contrato e o app mostra o motivo.
 - Contratos enviados antes desta versão com pedido de adiantamento continuam com o selo do pedido.
+- **Seção de adiantamento oculta por enquanto:** a seção 1.8 não aparece na solicitação. O envio do valor no campo do contrato está pronto e volta a valer quando a seção for reexibida.
 
 ## v48 — produção (2026-12-15)
 
