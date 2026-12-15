@@ -21,7 +21,22 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v49 |
-| dev | v49 |
+| dev | v50 |
+
+## v50 — dev (2026-12-15)
+
+Medições refeitas: a tela ficou mais simples e a medição passou a ser gravada no UAU (teste real na CTEST, contrato 28: medição nº 1 com dois pavimentos).
+- **Corrigido: a medição era recusada pelo UAU.** O campo `Item` da medição levava a ordem da linha (1, 2…). Agora leva o número do item no contrato, que se repete quando o mesmo serviço é medido em vários pavimentos.
+- **O período não pode começar antes do início do contrato.** O UAU recusa o acompanhamento nesse caso. Agora o app avisa antes de salvar e o servidor também bloqueia.
+- **Não mede além do contratado.** Somando as medições anteriores e a atual, nenhum serviço pode passar da quantidade contratada (no app e no servidor).
+- **Tela nova:**
+  - No alto aparecem o fornecedor, o valor contratado dos serviços, o valor medido, o saldo a medir e as medições ainda fora do UAU.
+  - O cartão "Como medir" mostra se o contrato mede no total ou por pavimento. A escolha só pode ser feita antes da primeira medição.
+  - As medições aparecem numa tabela com período, o que foi medido, o valor e a situação. Rascunho pode ser editado.
+  - A medição nova é lançada numa grade de pavimentos (agrupados por torre) por serviços, ou numa lista de serviços quando o contrato mede no total.
+  - Pode lançar em quantidade ou em % do contratado. A grade mostra ao vivo o total do período, o valor e o saldo depois da medição.
+  - O período sugerido começa no dia seguinte à última medição.
+  - Dá para "Salvar rascunho" ou "Salvar e enviar ao UAU" de uma vez.
 
 ## v49 — produção (2026-12-15)
 

@@ -5,6 +5,7 @@
  * continua de onde parou (cada passo gravado fica salvo na hora).
  */
 import type { MeasurementDTO, SaveMeasurementInput, SaveStructureInput, WorkStructureDTO } from '../../../shared/contracts'
+import { Decimal } from '../../../shared/domain/decimal'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { AppError, notFound, requirePermission, type RequestContext } from '../context'
@@ -99,7 +100,7 @@ export const measurableEntries = (s: WorkStructureDTO) => s.entries.filter((e) =
  * Itens medidos: do contrato e de serviço (o UAU mede serviço pelo acompanhamento). Contrato com
  * estrutura mede cada serviço por pavimento (o mesmo serviço pode vir em vários pavimentos).
  */
-async function checkLines(repos: Repositories, ctx: RequestContext, contractId: string, input: SaveMeasurementInput) {
+async function checkLines(repos: Repositories, ctx: RequestContext, contractId: string, input: SaveMeasurementInput, editingId: string | null = null) {
   const c = await loadContract(repos, ctx, contractId, 'contract.manage')
   if (!c.erpContractId) throw new DomainError('CONTRACT_NOT_IN_ERP', 'Envie o contrato ao UAU antes de medir.')
   const items = new Map(c.items.map((i) => [i.id, i]))
@@ -115,6 +116,25 @@ async function checkLines(repos: Repositories, ctx: RequestContext, contractId: 
       const code = items.get(l.contractItemId)?.code ?? ''
       if (!l.sequence) problems.push(`Informe o pavimento do item ${code}.`)
       else if (!seqs.has(l.sequence)) problems.push(`Pavimento ${l.sequence} fora da estrutura do contrato.`)
+    }
+  }
+  // O UAU recusa acompanhamento com data antes do início do contrato
+  if (input.periodStart < c.startOn) problems.push(`O período começa antes do início do contrato (${c.startOn.split('-').reverse().join('/')}).`)
+  // Não mede além do contratado: medições anteriores (menos a que está sendo editada) + esta
+  const before = new Map<string, Decimal>()
+  for (const m of await repos.measurements.list(contractId)) {
+    if (m.id === editingId) continue
+    for (const l of m.lines) before.set(l.contractItemId, (before.get(l.contractItemId) ?? Decimal.from(0)).plus(l.quantity))
+  }
+  const now = new Map<string, Decimal>()
+  for (const l of input.lines) now.set(l.contractItemId, (now.get(l.contractItemId) ?? Decimal.from(0)).plus(l.quantity))
+  for (const [itemId, q] of now) {
+    const item = items.get(itemId)
+    if (!item) continue
+    const total = q.plus(before.get(itemId) ?? Decimal.from(0))
+    if (total.gt(item.quantity)) {
+      const fmt = (d: Decimal | string) => Number(Decimal.from(d).toFixed(4)).toLocaleString('pt-BR', { maximumFractionDigits: 4 })
+      problems.push(`O item ${item.code} passa do contratado: ${fmt(total)} ${item.unit} medidos de ${fmt(item.quantity)} ${item.unit}.`)
     }
   }
   const keys = input.lines.map((l) => `${l.contractItemId}|${structure ? l.sequence : ''}`)
@@ -149,7 +169,7 @@ const assertMeasurementDraft = (m: MeasurementDTO) => {
 
 export async function updateMeasurement(repos: Repositories, ctx: RequestContext, id: string, input: SaveMeasurementInput) {
   const m = await loadMeasurement(repos, id)
-  const { structureId } = await checkLines(repos, ctx, m.contractRequestId, input)
+  const { structureId } = await checkLines(repos, ctx, m.contractRequestId, input, id)
   assertMeasurementDraft(m)
   await repos.measurements.update(id, clean(input, structureId), ctx.actor.id)
 }

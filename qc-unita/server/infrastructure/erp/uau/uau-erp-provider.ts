@@ -378,7 +378,8 @@ export class UauERPProvider implements ERPProvider {
       Observacao: p.notes ?? '',
       UltimaMedicao: 0,
       Status: 0,
-      Itens: codes.map((CodigoAcompanhamento, i) => ({ Item: i + 1, CodigoAcompanhamento })),
+      // Item = número do item do contrato no UAU (não a ordem da linha): o mesmo item pode vir em vários pavimentos
+      Itens: codes.map((CodigoAcompanhamento, i) => ({ Item: itemNumbers[p.lines[i]!.itemIndex]!, CodigoAcompanhamento })),
     }
     const res = await this.client.call(MEASUREMENT_ROUTE, body, { timeoutMs: 45_000 })
     if (!res.ok) throw uauError(`O UAU recusou a medição (HTTP ${res.status}).${describe(res.data)} Os acompanhamentos ficaram gravados; envie de novo depois de corrigir.`)

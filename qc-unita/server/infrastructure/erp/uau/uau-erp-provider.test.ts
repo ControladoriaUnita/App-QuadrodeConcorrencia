@@ -336,7 +336,7 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
       {
         company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', notes: null,
         structureCode: 12, contractItemCodes: ['IS00002', 'IM00010'],
-        lines: [{ itemIndex: 0, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }],
+        lines: [{ itemIndex: 0, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }, { itemIndex: 0, code: 'IS00002', quantity: '1', sequence: '01.02', trackingCode: 9 }],
       },
       async (i, c) => { tracked.push(`${i}:${c}`) },
     )
@@ -345,7 +345,8 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     expect(sent.find((s) => s.route === 'AcompanhamentosServicos/AcompanharServicoContrato')!.body).toMatchObject({
       empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '01/12/2026', data_fim: '10/12/2026', mes_pl: '12/2026', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
     })
-    expect(sent.find((s) => s.route === 'Medicao/ManterMedicao')!.body).toMatchObject({ Empresa: 2, NumeroContrato: 77, CodigoFornecedor: 6528, Status: 0, Itens: [{ Item: 1, CodigoAcompanhamento: 7 }] })
+    // Item = número do item do contrato no UAU, repetido quando o mesmo serviço vem em dois pavimentos
+    expect(sent.find((s) => s.route === 'Medicao/ManterMedicao')!.body).toMatchObject({ Empresa: 2, NumeroContrato: 77, CodigoFornecedor: 6528, Status: 0, Itens: [{ Item: 1, CodigoAcompanhamento: 7 }, { Item: 1, CodigoAcompanhamento: 9 }] })
   })
 
   it('medição: contrato não aprovado no UAU explica que é preciso aprovar lá; erro 500 mostra a causa (Mensagem)', async () => {
