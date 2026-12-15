@@ -20,16 +20,16 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v45 |
+| produção | v46 |
 | dev | v46 |
 
-## v46 — dev (2026-12-15)
+## v46 — produção (2026-12-15)
 
 - **Anexos da solicitação vão para o contrato no UAU:** o "Enviar ao UAU" anexa os arquivos da solicitação ao contrato (chave "Contrato <nº>", a mesma dos contratos lançados à mão), na pasta da obra: `<empresa>-<obra>\2-CONSTRUCAO\2-SUPRIMENTOS\8-CONTRATOS\<nº> - <título do QC>`. O UAU cria as subpastas. Empresa sem pasta própria (ex.: a de testes) usa `1-UNITA\UNITA\3-Suprimentos\QC Unita\<empresa>-<obra>`. Arquivo com o mesmo nome que já está no contrato não vai de novo, então um envio interrompido continua de onde parou. Contrato já no UAU com anexo ainda não enviado volta a mostrar "Enviar ao UAU", que grava só o que falta. A solicitação mostra o selo "Anexos no UAU".
 - **Imagem do fluxo de aprovação em todo contrato:** junto com os anexos vai `Fluxo de aprovação - <QC>.svg`, com o QC, a obra, o contrato e o fornecedor, e cada etapa em ordem: papel ou diretor, situação, quem decidiu, quando (horário de Brasília) e o comentário. Contrato já enviado ao UAU sem a imagem volta a mostrar "Enviar ao UAU" para anexá-la.
 - Testado na CTEST (contrato nº 28, pasta de Suprimentos). A gravação numa pasta de obra (ex.: `77-Vila 197`) ainda não foi testada.
 
-## v45 — produção (2026-12-15)
+## v45 (2026-12-15)
 
 - **Adiantamento com insumos de serviço (IS):** o adiantamento agora é um só pedido de compra de adiantamento de contrato (tipo 1), com todos os itens (IS e IM) como insumo, igual ao contrato. Antes os IS iam num pedido de serviço (tipo 15), que pede uma composição do cadastro de serviços e recusaria o IS. Um pedido de serviço já gravado por envio antigo conta como feito, e o app não grava outro. O selo da solicitação mostra só o número do pedido.
 - **Adiantamento antes da aprovação do contrato no UAU:** o contrato criado pelo app nasce pendente de aprovação no UAU, e o UAU só grava o adiantamento depois que ele for aprovado ("O contrato de material/serviço informado não está aprovado"). A mensagem agora explica isso e pede para aprovar o contrato no UAU e clicar em "Enviar ao UAU" de novo; o app já guarda o número do contrato e grava só o adiantamento que faltou.
