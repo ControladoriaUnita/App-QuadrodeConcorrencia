@@ -27,6 +27,8 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 - **Estrutura amarrada ao contrato:** em Medições, cada contrato ganha o campo "Estrutura do contrato", para escolher uma estrutura (torres e pavimentos) da mesma obra já gravada no UAU. A estrutura fica fixa depois da primeira medição do contrato.
 - **Medição por pavimento:** com a estrutura amarrada, cada serviço é medido por pavimento ("Torre A · 1º pavimento"), e o mesmo serviço pode entrar em vários pavimentos no mesmo período (botão "+ Pavimento"). Cada linha vai ao UAU como um acompanhamento do contrato, com o código da estrutura e a sequência do pavimento. Sem estrutura, a medição continua como antes.
+- **Correção na medição:** o UAU lê as datas do acompanhamento como dia/mês/ano, e o app mandava mês/dia: toda medição era recusada com "erro ao processar sua requisição". Agora vai no formato certo, e o erro interno do UAU mostra a causa real. Contrato ainda não aprovado no UAU explica que é preciso aprová-lo lá antes de medir.
+- Testado na CTEST: a estrutura de teste (código 41, Torre A com dois pavimentos) foi gravada no UAU, e a medição por pavimento chegou ao UAU com a data e a estrutura aceitas. Ela parou porque o contrato nº 28 não está aprovado lá.
 - **Banco:** rodar a migration `032_contract_structure.sql` na produção antes de publicar (coluna `structure_id` na solicitação de contrato).
 
 ## v47 — produção (2026-12-15)

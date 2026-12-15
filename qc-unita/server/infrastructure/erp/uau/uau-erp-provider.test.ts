@@ -234,7 +234,8 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
       sent.push({ route, body })
       const answer = answers[route]
       if (!answer) throw new Error(`rota inesperada ${route}`)
-      return json(200, answer(body))
+      const r = answer(body)
+      return r instanceof Response ? r : json(200, r)
     }))
     return sent
   }
@@ -381,8 +382,28 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     expect(r).toEqual({ erpNumber: 4 })
     expect(tracked).toEqual(['0:7'])
     expect(sent.find((s) => s.route === 'AcompanhamentosServicos/AcompanharServicoContrato')!.body).toMatchObject({
-      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '12/01/2026', data_fim: '12/10/2026', mes_pl: '12/2026', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
+      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '01/12/2026', data_fim: '10/12/2026', mes_pl: '12/2026', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
     })
     expect(sent.find((s) => s.route === 'Medicao/ManterMedicao')!.body).toMatchObject({ Empresa: 2, NumeroContrato: 77, CodigoFornecedor: 6528, Status: 0, Itens: [{ Item: 1, CodigoAcompanhamento: 7 }] })
+  })
+
+  it('medição: contrato não aprovado no UAU explica que é preciso aprovar lá; erro 500 mostra a causa (Mensagem)', async () => {
+    const payload = {
+      company: '2', work: 'CTEST', erpContractId: '28', supplierCode: '5030', periodStart: '2026-12-01', periodEnd: '2026-12-15', notes: null,
+      structureCode: 41, contractItemCodes: ['IS00002', 'IM00010'],
+      lines: [{ itemIndex: 0, code: 'IS00002', quantity: '0.3', sequence: '01.01', trackingCode: null }],
+    }
+    fakeRoutes({
+      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
+      'AcompanhamentosServicos/AcompanharServicoContrato': () =>
+        json(400, { Detalhe: '', Mensagem: '', Descricao: "Não é possível inserir o registro, pois o contrato não está com o Status de ''Aprovado''." }),
+    })
+    await expect(new UauERPProvider(config).pushMeasurement(payload, async () => {})).rejects.toThrow(/não está com o Status de ''Aprovado''\.[^]*Aprove o contrato no UAU e envie a medição de novo/)
+    fakeRoutes({
+      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
+      'AcompanhamentosServicos/AcompanharServicoContrato': () =>
+        json(500, { Detalhe: 'Erro interno do servidor.', Mensagem: "A conversão da cadeia de caracteres '12/15/2026' no tipo 'Date' não é válida.", Descricao: 'Ocorreu um erro ao processar sua requisição.' }),
+    })
+    await expect(new UauERPProvider(config).pushMeasurement(payload, async () => {})).rejects.toThrow(/conversão da cadeia de caracteres/)
   })
 })

@@ -417,8 +417,9 @@ export class UauERPProvider implements ERPProvider {
         contrato_servico: Number(p.erpContractId),
         item_contrato: item,
         servico: l.code,
-        data_inicio: `${ms}/${ds}/${ys}`,
-        data_fim: `${me}/${de}/${ye}`,
+        // O UAU lê a data como dd/MM/aaaa (MM/dd volta HTTP 500 "conversão ... no tipo 'Date' não é válida")
+        data_inicio: `${ds}/${ms}/${ys}`,
+        data_fim: `${de}/${me}/${ye}`,
         mes_pl: `${me}/${ye}`,
         quantidade: Number(l.quantity),
         porcentagem_acomp: 100,
@@ -428,7 +429,13 @@ export class UauERPProvider implements ERPProvider {
         sequencia: p.structureCode && l.sequence ? l.sequence : '',
       }
       const res = await this.client.call(TRACKING_ROUTE, body, { timeoutMs: 30_000 })
-      if (!res.ok) throw uauError(`O UAU recusou o acompanhamento do item ${l.code} (HTTP ${res.status}).${describe(res.data)}`)
+      if (!res.ok) {
+        const why = describe(res.data)
+        const hint = /aprovado/i.test(why)
+          ? ` O contrato nº ${p.erpContractId} está no UAU, mas a medição só é gravada depois que ele for aprovado lá. Aprove o contrato no UAU e envie a medição de novo.`
+          : ''
+        throw uauError(`O UAU recusou o acompanhamento do item ${l.code} (HTTP ${res.status}).${why}${hint}`)
+      }
       const code = /^\d+$/.test(str(res.data)) ? Number(str(res.data)) : await this.lastOpenTracking(p.company, p.erpContractId, l.code, item, codes)
       codes.push(code)
       await onTracking(i, code)
@@ -564,7 +571,8 @@ function describe(data: unknown): string {
   }).join('')
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     const d = data as Record<string, unknown>
-    const msg = d.Descricao ?? d.Message ?? d.message
+    // Em erro interno (500) a Descricao é genérica e a causa vem na Mensagem
+    const msg = [d.Mensagem, d.Descricao, d.Message, d.message].find((m) => typeof m === 'string' && m.trim())
     if (msg) return ` ${String(msg).slice(0, 200)}`
   }
   return ''
