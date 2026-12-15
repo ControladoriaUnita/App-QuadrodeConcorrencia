@@ -20,15 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v46 |
+| produção | v47 |
 | dev | v47 |
 
-## v47 — dev (2026-12-15)
+## v47 — produção (2026-12-15)
 
 - **Fluxo de aprovação em PDF:** o anexo do contrato no UAU passa de imagem SVG para `Fluxo de aprovação - <QC>.pdf`, uma página A4 com o visual do app: logo, dados do contrato (QC, obra, solicitação, nº no UAU, fornecedor, valor, revisão, tipo) e a linha do tempo das etapas com selo de situação, papel, quem decidiu e quando, e o comentário em destaque. Quebra em páginas quando há muitas etapas. Gerado no servidor com `pdf-lib`.
 - A janela de confirmação do "Enviar ao UAU" deixa de falar em dois pedidos de adiantamento e explica o que vai: contrato, anexos com o PDF do fluxo e o adiantamento (gravado quando o contrato estiver aprovado no UAU). Com o contrato já no UAU, diz que vai só o que falta.
 
-## v46 — produção (2026-12-15)
+## v46 (2026-12-15)
 
 - **Anexos da solicitação vão para o contrato no UAU:** o "Enviar ao UAU" anexa os arquivos da solicitação ao contrato (chave "Contrato <nº>", a mesma dos contratos lançados à mão), na pasta da obra: `<empresa>-<obra>\2-CONSTRUCAO\2-SUPRIMENTOS\8-CONTRATOS\<nº> - <título do QC>`. O UAU cria as subpastas. Empresa sem pasta própria (ex.: a de testes) usa `1-UNITA\UNITA\3-Suprimentos\QC Unita\<empresa>-<obra>`. Arquivo com o mesmo nome que já está no contrato não vai de novo, então um envio interrompido continua de onde parou. Contrato já no UAU com anexo ainda não enviado volta a mostrar "Enviar ao UAU", que grava só o que falta. A solicitação mostra o selo "Anexos no UAU".
 - **Imagem do fluxo de aprovação em todo contrato:** junto com os anexos vai `Fluxo de aprovação - <QC>.svg`, com o QC, a obra, o contrato e o fornecedor, e cada etapa em ordem: papel ou diretor, situação, quem decidiu, quando (horário de Brasília) e o comentário. Contrato já enviado ao UAU sem a imagem volta a mostrar "Enviar ao UAU" para anexá-la.
