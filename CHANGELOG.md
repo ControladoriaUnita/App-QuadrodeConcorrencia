@@ -26,6 +26,7 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 ## v45 — dev (2026-12-15)
 
 - **Adiantamento com insumos de serviço (IS):** o adiantamento agora é um só pedido de compra de adiantamento de contrato (tipo 1), com todos os itens (IS e IM) como insumo, igual ao contrato. Antes os IS iam num pedido de serviço (tipo 15), que pede uma composição do cadastro de serviços e recusaria o IS. Um pedido de serviço já gravado por envio antigo conta como feito, e o app não grava outro. O selo da solicitação mostra só o número do pedido.
+- **Adiantamento antes da aprovação do contrato no UAU:** o contrato criado pelo app nasce pendente de aprovação no UAU, e o UAU só grava o adiantamento depois que ele for aprovado ("O contrato de material/serviço informado não está aprovado"). A mensagem agora explica isso e pede para aprovar o contrato no UAU e clicar em "Enviar ao UAU" de novo; o app já guarda o número do contrato e grava só o adiantamento que faltou.
 
 ## v44 — produção (2026-12-15)
 

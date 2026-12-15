@@ -308,7 +308,12 @@ export class UauERPProvider implements ERPProvider {
     // Resposta: [número do pedido, mensagem de erro]
     const out = Array.isArray(res.data) ? res.data.map(str) : []
     if (!res.ok || !/^\d+$/.test(out[0] ?? '') || out[1]) {
-      throw uauError(`O UAU recusou o pedido de adiantamento (HTTP ${res.status}).${out[1] ? ` ${out[1].slice(0, 200)}` : describe(res.data)}`)
+      const why = out[1] ? ` ${out[1].slice(0, 200)}` : describe(res.data)
+      // O contrato recém-criado pelo app nasce pendente de aprovação no UAU
+      const hint = /n[ãa]o est[áa] aprovado/i.test(why)
+        ? ` O contrato nº ${p.erpContractId} já está no UAU, mas o adiantamento só é gravado depois que ele for aprovado lá. Aprove o contrato no UAU e clique em "Enviar ao UAU" de novo.`
+        : ''
+      throw uauError(`O UAU recusou o pedido de adiantamento (HTTP ${res.status}).${why}${hint}`)
     }
     await onOrder('material', out[0]!)
   }

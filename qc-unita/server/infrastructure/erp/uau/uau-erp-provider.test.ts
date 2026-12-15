@@ -279,6 +279,17 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     expect(sent).toEqual([])
   })
 
+  it('adiantamento com o contrato ainda não aprovado no UAU explica o que fazer', async () => {
+    fakeRoutes({
+      'ContratoMaterialServico/ConsultarItensContrato': () => [{ Item_itens: 1, Serv_itens: 'IS00002' }],
+      'Obras/ConsultarObraPorChave': () => [],
+      'Planejamento/ConsultarServicoPlanejamentoPorObra': () => [],
+      'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento': () => ['', 'O contrato de material/serviço informado não está aprovado.'],
+    })
+    const p = { company: '2', work: 'CTEST', erpContractId: '28', amount: '1', contractTotal: '10', on: '2026-12-05', cap: 'ADI0001', items: [{ code: 'IS00002', kind: 'service' as const, unit: 'm2', quantity: '1', unitPrice: '10', links: [] }], done: {} }
+    await expect(new UauERPProvider(config).pushAdvance(p, async () => {})).rejects.toThrow('Aprove o contrato no UAU e clique em "Enviar ao UAU" de novo.')
+  })
+
   it('adiantamento: itens do contrato no UAU diferentes dos do app barram antes de gravar', async () => {
     const sent = fakeRoutes({
       'ContratoMaterialServico/ConsultarItensContrato': () => [{ Item_itens: 1, Serv_itens: 'IS00099' }],
