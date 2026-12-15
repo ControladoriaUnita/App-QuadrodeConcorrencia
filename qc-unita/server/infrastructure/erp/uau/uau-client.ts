@@ -40,6 +40,9 @@ export function isReadRoute(route: string): boolean {
 export const WRITE_ROUTES: ReadonlySet<string> = new Set([
   'ContratoMaterialServico/CriarContrato',
   'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento',
+  // Anexos do contrato (a consulta "ListaArquivoPorChave" não começa com um prefixo de leitura)
+  'Anexo/ListaArquivoPorChave',
+  'Anexo/AnexarArquivosBase64Request',
   'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento',
   'Estrutura/InserirItemDeEstrutura',
   'Estrutura/InserirEstrutura',

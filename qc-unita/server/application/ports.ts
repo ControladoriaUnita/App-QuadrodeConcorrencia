@@ -475,6 +475,8 @@ export interface FileStorage {
   createUploadUrl(path: string, mimeType: string): Promise<{ uploadUrl: string; headers: Record<string, string> }>
   /** URL assinada de download (curta duração) */
   createDownloadUrl(path: string, fileName: string): Promise<string>
+  /** Conteúdo do arquivo (envio dos anexos ao ERP) */
+  read(path: string): Promise<Uint8Array>
   /** Tamanho do objeto, ou null se ainda não foi enviado */
   stat(path: string): Promise<{ size: number | null } | null>
   remove(path: string): Promise<void>

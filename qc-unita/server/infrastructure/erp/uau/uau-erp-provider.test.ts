@@ -290,6 +290,43 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     await expect(new UauERPProvider(config).pushAdvance(p, async () => {})).rejects.toThrow('Aprove o contrato no UAU e clique em "Enviar ao UAU" de novo.')
   })
 
+  it('anexos: vão para a pasta de contratos da obra, com a chave "Contrato <nº>", sem repetir o que já está no contrato', async () => {
+    const sent = fakeRoutes({
+      'Anexo/ListaArquivoPorChave': () => ({ Chave: 'Contrato 28', Arquivos: [{ CaminhoCompleto: '\\\\srv\\#Arquivos\\x\\Proposta.pdf', Origem: 1 }] }),
+      'Anexo/ListarDiretorios': () => [{ Nome: '68-PLUGIN - OBRAS' }, { Nome: '68-PLUGIN' }, { Nome: '7-ORÇAMENTOS' }, { Nome: '1-UNITA' }],
+      'Anexo/AnexarArquivosBase64Request': () => '',
+    })
+    const read = vi.fn(async () => new TextEncoder().encode('oi'))
+    await new UauERPProvider(config).pushAttachments({
+      company: '68', work: 'P068C', erpContractId: '28', title: 'Instalações: elétrica/hidráulica',
+      files: [{ fileName: 'proposta.PDF', read }, { fileName: 'Minuta final.v2.docx', read }],
+    })
+    expect(sent.filter((s) => s.route === 'Anexo/ListaArquivoPorChave')[0]!.body).toEqual({ Chave: 'Contrato', Valores: ['68', '28'] })
+    const uploads = sent.filter((s) => s.route === 'Anexo/AnexarArquivosBase64Request')
+    expect(uploads).toHaveLength(1)
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(uploads[0]!.body).toMatchObject({ empresa: 68, usuario: config.login })
+    expect((uploads[0]!.body.lista_arquivos as unknown[])[0]).toEqual({
+      ConteudoArquivo: 'b2k=', NomeArquivo: 'Minuta final.v2', Extension: 'docx', Identificador: 'Contrato 28', Origem: 1,
+      CaminhoArquivo: '68-PLUGIN\\2-CONSTRUCAO\\2-SUPRIMENTOS\\8-CONTRATOS\\28 - Instalações elétrica hidráulica',
+    })
+  })
+
+  it('anexos: empresa sem pasta própria vai para a pasta do QC em Suprimentos; nada a enviar não lista pastas', async () => {
+    const sent = fakeRoutes({
+      'Anexo/ListaArquivoPorChave': () => null,
+      'Anexo/ListarDiretorios': () => [{ Nome: '1-UNITA' }, { Nome: '20-OUTRA' }],
+      'Anexo/AnexarArquivosBase64Request': () => '',
+    })
+    const p = { company: '2', work: 'CTEST', erpContractId: '28', title: 'Teste', files: [{ fileName: 'a.pdf', read: async () => new Uint8Array() }] }
+    await new UauERPProvider(config).pushAttachments(p)
+    const body = sent.find((s) => s.route === 'Anexo/AnexarArquivosBase64Request')!.body
+    expect((body.lista_arquivos as { CaminhoArquivo: string }[])[0]!.CaminhoArquivo).toBe('1-UNITA\\UNITA\\3-Suprimentos\\QC Unita\\2-CTEST\\28 - Teste')
+    sent.length = 0
+    await new UauERPProvider(config).pushAttachments({ ...p, files: [] })
+    expect(sent.map((s) => s.route)).toEqual(['Anexo/ListaArquivoPorChave'])
+  })
+
   it('adiantamento: itens do contrato no UAU diferentes dos do app barram antes de gravar', async () => {
     const sent = fakeRoutes({
       'ContratoMaterialServico/ConsultarItensContrato': () => [{ Item_itens: 1, Serv_itens: 'IS00099' }],

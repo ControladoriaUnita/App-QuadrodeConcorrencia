@@ -92,6 +92,16 @@ export interface ErpContractPayload {
   }[]
 }
 
+/** Arquivos anexados à solicitação, para o contrato já gravado no ERP */
+export interface ErpAttachmentsPayload {
+  company: string
+  work: string
+  erpContractId: string
+  /** Nome da pasta do contrato (UAU: "<nº> - <título>") */
+  title: string
+  files: { fileName: string; read: () => Promise<Uint8Array> }[]
+}
+
 /** Tipo do pedido de adiantamento no UAU: um pedido para os materiais e outro para os serviços */
 export type AdvanceOrderKind = 'material' | 'service'
 
@@ -172,6 +182,8 @@ export interface ERPProvider {
   getMaterials(): Promise<ErpMaterial[]>
   /** Cria no ERP o contrato da solicitação concluída; retorna o número do contrato no ERP. */
   pushContract(payload: ErpContractPayload): Promise<{ erpContractId: string }>
+  /** Anexa ao contrato os arquivos que ainda não estão nele no ERP (pelo nome) */
+  pushAttachments(payload: ErpAttachmentsPayload): Promise<void>
   /** Grava os pedidos de adiantamento que faltam; cada um é avisado em onOrder assim que gravado. */
   pushAdvance(payload: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void>
   /** Grava a estrutura e as linhas que faltam, avisando cada passo para a retomada. */

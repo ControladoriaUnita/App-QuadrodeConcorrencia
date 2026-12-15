@@ -408,6 +408,23 @@ describe('aditivos', () => {
     expect(after.can.addendum).toBe(true)
   })
 
+  it('anexos da solicitação: contrato já no UAU com anexo novo volta a poder ser enviado e grava só os anexos', async () => {
+    const id = await seeded()
+    const db = getMemoryDb()
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(c.erpContractId).toBeTruthy()
+    expect(c.can.sendToErp).toBe(false)
+    db.put('attachments', { id: 'anexo-1', workId: c.work.id, entityType: 'contract_request', entityId: id, category: 'contract', storagePath: `${c.work.id}/contract_request/${id}/x-minuta.pdf`, fileName: 'minuta.pdf', uploadedAt: '2026-12-15T10:00:00Z' })
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(true)
+    const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
+    expect(sent.data.erpContractId).toBe(c.erpContractId)
+    const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    // O pedido de adiantamento já gravado continua registrado
+    expect(after.erpAdvanceOrders).toMatch(/^material:\d+,anexos:1$/)
+    expect(after.can.sendToErp).toBe(false)
+  })
+
   it('estrutura e medição: gravadas no UAU em ordem, travadas depois e só com itens de serviço', async () => {
     const id = await seeded()
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)

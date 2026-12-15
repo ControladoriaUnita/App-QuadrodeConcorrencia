@@ -11,6 +11,7 @@ import {
   ErpNotConfiguredError,
   type AdvanceOrderKind,
   type ErpAdvancePayload,
+  type ErpAttachmentsPayload,
   type ErpContractPayload,
   type ErpMeasurementPayload,
   type ErpStructurePayload,
@@ -51,6 +52,11 @@ const CREATE_CONTRACT_ROUTE = 'ContratoMaterialServico/CriarContrato'
 const CONTRACT_ITEMS_ROUTE = 'ContratoMaterialServico/ConsultarItensContrato'
 const WORK_ROUTE = 'Obras/ConsultarObraPorChave'
 const ADVANCE_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento'
+const ATTACHMENT_LIST_ROUTE = 'Anexo/ListaArquivoPorChave'
+const ATTACHMENT_DIRS_ROUTE = 'Anexo/ListarDiretorios'
+const ATTACHMENT_ROUTE = 'Anexo/AnexarArquivosBase64Request'
+/** Pasta quando a empresa não tem pasta própria nos anexos do UAU (a API só grava dentro das existentes) */
+const FALLBACK_ATTACHMENT_FOLDER = '1-UNITA\\UNITA\\3-Suprimentos\\QC Unita'
 const STRUCTURE_ITEM_ROUTE = 'Estrutura/InserirItemDeEstrutura'
 const STRUCTURE_ROUTE = 'Estrutura/InserirEstrutura'
 const STRUCTURE_ENTRY_ROUTE = 'Estrutura/InserirItemNaEstrutura'
@@ -64,6 +70,7 @@ export class UauERPProvider implements ERPProvider {
   readonly name = 'uau' as const
   readonly supports: ReadonlySet<ErpOperation> = new Set<ErpOperation>(['suppliers', 'materials', 'pushContract'])
   private readonly client: UauClient
+  private readonly login: string
   private readonly rangeSize: number
   private readonly maxCode: number
   private readonly stopAfterEmptyCodes: number
@@ -72,6 +79,7 @@ export class UauERPProvider implements ERPProvider {
 
   constructor(config: UauConfig, opts: UauProviderOptions = {}) {
     this.client = new UauClient(config)
+    this.login = config.login
     this.rangeSize = opts.rangeSize ?? 500
     this.maxCode = opts.maxCode ?? 200_000
     this.stopAfterEmptyCodes = opts.stopAfterEmptyCodes ?? 4000
@@ -251,6 +259,47 @@ export class UauERPProvider implements ERPProvider {
       throw uauError('O UAU respondeu sem o número do contrato. Confira no UAU se o contrato foi criado antes de enviar de novo.')
     }
     return { erpContractId: number }
+  }
+
+  /**
+   * Anexos do contrato, na pasta da obra como nos contratos lançados à mão:
+   * "<empresa>-<obra>\\2-CONSTRUCAO\\2-SUPRIMENTOS\\8-CONTRATOS\\<nº> - <título>" (o UAU cria as subpastas).
+   * Chave "Contrato <nº>" com a empresa no corpo. Arquivo que já está no contrato (mesmo nome) não vai de novo.
+   */
+  async pushAttachments(p: ErpAttachmentsPayload): Promise<void> {
+    const empresa = Number(p.company)
+    const listed = await this.client.call(ATTACHMENT_LIST_ROUTE, { Chave: 'Contrato', Valores: [p.company, p.erpContractId] }, { timeoutMs: 30_000 })
+    // 404 = contrato ainda sem anexos
+    if (!listed.ok && listed.status !== 404) throw uauError(`A UAU respondeu HTTP ${listed.status} ao listar os anexos do contrato ${p.erpContractId}.${describe(listed.data)}`)
+    const files = ((listed.data as { Arquivos?: { CaminhoCompleto?: string }[] } | null)?.Arquivos ?? [])
+    const existing = new Set(files.map((f) => str(f.CaminhoCompleto).split('\\').pop()!.toLowerCase()))
+    const pending = p.files.map((f) => ({ ...f, name: fileParts(f.fileName) })).filter((f) => !existing.has(f.name.full.toLowerCase()))
+    if (!pending.length) return
+
+    const dirs = await this.client.call(ATTACHMENT_DIRS_ROUTE, { Caminho: '', Origem: 1 }, { timeoutMs: 30_000 })
+    if (!dirs.ok) throw uauError(`A UAU respondeu HTTP ${dirs.status} ao listar as pastas de anexos.${describe(dirs.data)}`)
+    const root = (Array.isArray(dirs.data) ? (dirs.data as Record<string, unknown>[]) : [])
+      .map((d) => str(d.Nome))
+      .filter((n) => new RegExp(`^${empresa}\\s*-`).test(n))
+      .sort((a, b) => a.length - b.length)[0]
+    const leaf = safeFolder(`${p.erpContractId} - ${p.title}`)
+    const folder = root
+      ? `${root}\\2-CONSTRUCAO\\2-SUPRIMENTOS\\8-CONTRATOS\\${leaf}`
+      : `${FALLBACK_ATTACHMENT_FOLDER}\\${safeFolder(`${p.company}-${p.work}`)}\\${leaf}`
+
+    for (const f of pending) {
+      const content = Buffer.from(await f.read()).toString('base64')
+      const res = await this.client.call(
+        ATTACHMENT_ROUTE,
+        {
+          empresa,
+          usuario: this.login,
+          lista_arquivos: [{ ConteudoArquivo: content, NomeArquivo: f.name.base, Extension: f.name.ext, CaminhoArquivo: folder, Identificador: `Contrato ${p.erpContractId}`, Origem: 1 }],
+        },
+        { timeoutMs: 60_000 },
+      )
+      if (!res.ok) throw uauError(`O UAU recusou o anexo ${f.fileName} (HTTP ${res.status}).${describe(res.data)} Os anexos já gravados não são enviados de novo.`)
+    }
   }
 
   /**
@@ -460,6 +509,17 @@ export class UauERPProvider implements ERPProvider {
     return Promise.reject(new ErpNotConfiguredError(this.name, `${what}: ainda não implementado para a UAU.`))
   }
 }
+
+/** Nome do arquivo como o UAU pede: sem extensão (ele acrescenta) e sem caracteres proibidos no Windows */
+function fileParts(fileName: string) {
+  const dot = fileName.lastIndexOf('.')
+  const base = safeFolder(dot > 0 ? fileName.slice(0, dot) : fileName) || 'arquivo'
+  const ext = dot > 0 ? fileName.slice(dot + 1).replace(/[^A-Za-z0-9]/g, '').toLowerCase() : ''
+  return { base, ext, full: ext ? `${base}.${ext}` : base }
+}
+
+/** Nome de pasta/arquivo válido no Windows, com até 80 caracteres */
+const safeFolder = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80).trim().replace(/[. ]+$/, '')
 
 /**
  * Centavos para baixo: o app guarda os vínculos com 4 casas, e arredondar para cima faz a soma

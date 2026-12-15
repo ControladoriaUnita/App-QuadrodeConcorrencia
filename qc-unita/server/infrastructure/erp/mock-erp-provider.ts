@@ -92,6 +92,10 @@ export class MockERPProvider implements ERPProvider {
     return { erpContractId: String(parseInt(payload.contractRequestId.slice(0, 6), 16) % 9000 + 1000) }
   }
 
+  async pushAttachments(): Promise<void> {
+    await this.delay()
+  }
+
   async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
     await this.delay()
     if (!p.done.material && !p.done.service) await onOrder('material', `${p.erpContractId}1`)

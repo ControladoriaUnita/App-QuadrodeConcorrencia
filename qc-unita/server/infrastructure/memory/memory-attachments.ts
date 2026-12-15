@@ -79,6 +79,11 @@ export function createMemoryStorage(): FileStorage {
     async createDownloadUrl(path, fileName) {
       return `/api/dev-storage/${sign({ op: 'download', path, fileName }, 60_000)}`
     },
+    async read(path) {
+      const f = files.get(path)
+      if (!f) throw new Error(`Arquivo ${path} não encontrado.`)
+      return f.bytes
+    },
     async stat(path) {
       const f = files.get(path)
       return f ? { size: f.bytes.byteLength } : null

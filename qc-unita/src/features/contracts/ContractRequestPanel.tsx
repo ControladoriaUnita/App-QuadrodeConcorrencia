@@ -184,7 +184,8 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             <Badge tone={st.tone}>{st.label}</Badge>
             {!c.qcApproved && c.status === 'draft' && <Badge tone="warning">QC ainda não aprovado</Badge>}
             {c.erpContractId && <Badge tone="info" icon={<Server className="size-3" />}>UAU nº {c.erpContractId}</Badge>}
-            {c.erpAdvanceOrders && <Badge tone="info">Adiantamento: pedido {c.erpAdvanceOrders.replace(/material:/, '').replace(/servico:/, 'serviço ').replace(',', ' · ')}</Badge>}
+            {/(material|servico):/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Adiantamento: pedido {c.erpAdvanceOrders!.split(',').filter((p) => !p.startsWith('anexos:')).join(' · ').replace(/material:/, '').replace(/servico:/, 'serviço ')}</Badge>}
+            {/anexos:/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Anexos no UAU</Badge>}
             <span className="text-sm text-text-muted">
               Contratado <span className="font-medium text-ink-700">{c.supplier.tradeName || c.supplier.legalName}</span>
               {c.submittedAt && <> · concluída em {formatDateTime(c.submittedAt)}{c.submittedByName && ` por ${c.submittedByName}`}</>}

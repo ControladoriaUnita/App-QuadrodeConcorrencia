@@ -21,7 +21,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v45 |
-| dev | v45 |
+| dev | v46 |
+
+## v46 — dev (2026-12-15)
+
+- **Anexos da solicitação vão para o contrato no UAU:** o "Enviar ao UAU" anexa os arquivos da solicitação ao contrato (chave "Contrato <nº>", a mesma dos contratos lançados à mão), na pasta da obra: `<empresa>-<obra>\2-CONSTRUCAO\2-SUPRIMENTOS\8-CONTRATOS\<nº> - <título do QC>`. O UAU cria as subpastas. Empresa sem pasta própria (ex.: a de testes) usa `1-UNITA\UNITA\3-Suprimentos\QC Unita\<empresa>-<obra>`. Arquivo com o mesmo nome que já está no contrato não vai de novo, então um envio interrompido continua de onde parou. Contrato já no UAU com anexo ainda não enviado volta a mostrar "Enviar ao UAU", que grava só o que falta. A solicitação mostra o selo "Anexos no UAU".
+- Testado na CTEST (contrato nº 28, pasta de Suprimentos). A gravação numa pasta de obra (ex.: `77-Vila 197`) ainda não foi testada.
 
 ## v45 — produção (2026-12-15)
 

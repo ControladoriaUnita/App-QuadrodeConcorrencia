@@ -94,6 +94,11 @@ export function createSupabaseStorage(db: SupabaseClient): FileStorage {
       if (error || !data) throw new Error(`Não foi possível gerar o link do anexo: ${error?.message ?? 'sem resposta'}`)
       return data.signedUrl
     },
+    async read(path) {
+      const { data, error } = await bucket().download(path)
+      if (error || !data) throw new Error(`Não foi possível ler o anexo: ${error?.message ?? 'sem resposta'}`)
+      return new Uint8Array(await data.arrayBuffer())
+    },
     async stat(path) {
       const dir = path.slice(0, path.lastIndexOf('/'))
       const name = path.slice(path.lastIndexOf('/') + 1)

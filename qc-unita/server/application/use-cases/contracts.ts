@@ -458,28 +458,37 @@ export async function isLastApprover(repos: Repositories, ctx: RequestContext, c
 
 /** Envia ao UAU quem gerencia contratos ou o último aprovador do QC (decisão provisória de 2026-12-14). */
 export async function canSendToErp(repos: Repositories, ctx: RequestContext, c: ContractData) {
-  if (c.status !== 'submitted' || (c.erpContractId && !advancePending(c))) return false
+  if (c.status !== 'submitted' || (c.erpContractId && !(await erpPending(repos, c)))) return false
   return can(ctx.actor, 'contract.manage', c.work.id) || isLastApprover(repos, ctx, c)
 }
 
-/** Pedidos de adiantamento gravados no UAU, por tipo ("material:123,servico:456") */
-export function advanceOrders(text: string | null): Partial<Record<AdvanceOrderKind, string>> {
-  const out: Partial<Record<AdvanceOrderKind, string>> = {}
-  for (const [k, n] of (text ?? '').split(',').map((p) => p.split(':'))) if (n) out[k === 'servico' ? 'service' : 'material'] = n
+/**
+ * Passos gravados no UAU depois do contrato, em erp_advance_orders: pedidos de adiantamento e anexos
+ * ("material:123,servico:456,anexos:3"; "servico" só de envio antigo).
+ */
+type ErpSteps = Partial<Record<AdvanceOrderKind | 'attachments', string>>
+export function erpSteps(text: string | null): ErpSteps {
+  const out: ErpSteps = {}
+  for (const [k, n] of (text ?? '').split(',').map((p) => p.split(':'))) {
+    if (n) out[k === 'servico' ? 'service' : k === 'anexos' ? 'attachments' : 'material'] = n
+  }
   return out
 }
-const formatOrders = (o: Partial<Record<AdvanceOrderKind, string>>) =>
-  [o.material && `material:${o.material}`, o.service && `servico:${o.service}`].filter(Boolean).join(',')
+const formatSteps = (o: ErpSteps) =>
+  [o.material && `material:${o.material}`, o.service && `servico:${o.service}`, o.attachments && `anexos:${o.attachments}`].filter(Boolean).join(',')
 
-/** Adiantamento definido e ainda sem pedido no UAU (um só, com todos os itens; "servico:" é de envio antigo) */
-function advancePending(c: ContractData) {
-  if (!c.advanceAmount) return false
-  const done = advanceOrders(c.erpAdvanceOrders)
-  return !done.material && !done.service
+const contractAttachments = (repos: Repositories, c: ContractData) =>
+  repos.attachments.list({ workId: c.work.id, entityType: 'contract_request', entityId: c.id })
+
+/** Contrato já no UAU com adiantamento sem pedido ou anexos ainda não enviados */
+async function erpPending(repos: Repositories, c: ContractData) {
+  const done = erpSteps(c.erpAdvanceOrders)
+  if (c.advanceAmount && !done.material && !done.service) return true
+  return !done.attachments && (await contractAttachments(repos, c)).length > 0
 }
 
 /**
- * Cria o contrato no UAU e, se houver adiantamento, os pedidos de adiantamento. Cada passo gravado
+ * Cria o contrato no UAU, anexa os arquivos da solicitação e, se houver adiantamento, grava o pedido de adiantamento. Cada passo gravado
  * fica salvo na hora: se o UAU recusar no meio, o próximo envio continua de onde parou.
  */
 export async function sendContractToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string) {
@@ -487,7 +496,7 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
   if (!can(ctx.actor, 'contract.manage', c.work.id) && !(await isLastApprover(repos, ctx, c))) {
     throw new AppError('FORBIDDEN', 'Só quem gerencia contratos ou o último aprovador do QC envia ao UAU.', 403)
   }
-  if (c.erpContractId && !advancePending(c)) throw new DomainError('CONTRACT_ALREADY_IN_ERP', `Este contrato já foi enviado ao UAU (nº ${c.erpContractId}).`)
+  if (c.erpContractId && !(await erpPending(repos, c))) throw new DomainError('CONTRACT_ALREADY_IN_ERP', `Este contrato já foi enviado ao UAU (nº ${c.erpContractId}).`)
   assertStatus(c, ['submitted'], 'Só a solicitação concluída pode ser enviada ao UAU.')
   const [company, work] = (c.work.erpId ?? '').split(':')
   const problems = [
@@ -524,13 +533,25 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
     ).erpContractId
     await repos.contracts.update(id, { erpContractId, sentToErpAt: ctx.now().toISOString() })
   }
+  const done = erpSteps(c.erpAdvanceOrders)
+  const attachments = done.attachments ? [] : await contractAttachments(repos, c)
+  if (attachments.length) {
+    await erp.pushAttachments({
+      company: company!,
+      work: work!,
+      erpContractId,
+      title: c.competition.title,
+      files: attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
+    })
+    done.attachments = String(attachments.length)
+    await repos.contracts.update(id, { erpAdvanceOrders: formatSteps(done) })
+  }
   if (c.advanceAmount) {
-    const done = advanceOrders(c.erpAdvanceOrders)
     await erp.pushAdvance(
       { company: company!, work: work!, erpContractId, amount: c.advanceAmount, contractTotal: c.totalAmount, on: c.advanceOn ?? today(ctx), cap: c.advanceCap || 'ADI0001', items, done },
       async (kind, number) => {
         done[kind] = number
-        await repos.contracts.update(id, { erpAdvanceOrders: formatOrders(done) })
+        await repos.contracts.update(id, { erpAdvanceOrders: formatSteps(done) })
       },
     )
   }
