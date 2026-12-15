@@ -50,8 +50,7 @@ const PLANNING_INPUTS_ROUTE = 'Planejamento/ConsultarSaldoSIPlanejada'
 const CREATE_CONTRACT_ROUTE = 'ContratoMaterialServico/CriarContrato'
 const CONTRACT_ITEMS_ROUTE = 'ContratoMaterialServico/ConsultarItensContrato'
 const WORK_ROUTE = 'Obras/ConsultarObraPorChave'
-const ADVANCE_MATERIAL_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento'
-const ADVANCE_SERVICE_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento'
+const ADVANCE_ROUTE = 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento'
 const STRUCTURE_ITEM_ROUTE = 'Estrutura/InserirItemDeEstrutura'
 const STRUCTURE_ROUTE = 'Estrutura/InserirEstrutura'
 const STRUCTURE_ENTRY_ROUTE = 'Estrutura/InserirItemNaEstrutura'
@@ -255,13 +254,14 @@ export class UauERPProvider implements ERPProvider {
   }
 
   /**
-   * Adiantamento: pedido de compra de adiantamento ligado ao contrato — um para os materiais
-   * (tipo 1) e outro para os serviços (tipo 15). Cada item entra na proporção adiantamento ÷ total
-   * do contrato; o vínculo de cada IP vai no mês da data do adiantamento.
+   * Adiantamento: pedido de compra de adiantamento ligado ao contrato (tipo 1), com todos os itens.
+   * IS e IM são insumos no contrato (TipoItem 1); o pedido de serviço (tipo 15) pede composição do
+   * cadastro de serviços e recusaria o IS. Cada item entra na proporção adiantamento ÷ total do
+   * contrato; o vínculo de cada IP vai no mês da data do adiantamento.
    */
   async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
-    const kinds = (['material', 'service'] as const).filter((k) => !p.done[k] && p.items.some((i) => i.kind === k))
-    if (!kinds.length) return
+    // Pedido de serviço (tipo 15) de envio antigo conta como feito: não gravar outro adiantamento
+    if (p.done.material || p.done.service || !p.items.length) return
     const [itemNumbers, fiscal, planning] = await Promise.all([
       this.contractItemNumbers(p.company, p.erpContractId, p.items.map((i) => i.code)),
       this.fiscalWork(p.company, p.work),
@@ -291,32 +291,26 @@ export class UauERPProvider implements ERPProvider {
       })
       return { item: i, quantity, links }
     })
-    for (const kind of kinds) {
-      const mine = lines.filter((l) => l.item.kind === kind && l.quantity > 0)
-      const body = {
-        dadosPedido: {
-          codigoEmpresa: Number(p.company),
-          codigoObra: p.work,
-          codigoObraFiscal: fiscal,
-          considerarVinculoSemSaldoMes: true,
-          observacao: `Adiantamento do contrato ${p.erpContractId}`,
-        },
-        numeroContrato: Number(p.erpContractId),
-        listaDadosItemPedido: mine.map(({ item, quantity, links }) =>
-          kind === 'material'
-            ? { codigoInsumo: item.code, CAP: p.cap, unidade: item.unit, controleEstoque: 0, dataEntrega: date, quantidade: quantity, precoOrcado: Number(item.unitPrice), listaVinculo: links }
-            : { codigoServico: item.code, CAP: p.cap, unidade: item.unit, origemServico: 0, dataInicio: date, quantidade: quantity, precoOrcado: Number(item.unitPrice), listaVinculo: links },
-        ),
-      }
-      const res = await this.client.call(kind === 'material' ? ADVANCE_MATERIAL_ROUTE : ADVANCE_SERVICE_ROUTE, body, { timeoutMs: 45_000 })
-      // Resposta: [número do pedido, mensagem de erro]
-      const out = Array.isArray(res.data) ? res.data.map(str) : []
-      const label = kind === 'material' ? 'de materiais' : 'de serviços'
-      if (!res.ok || !/^\d+$/.test(out[0] ?? '') || out[1]) {
-        throw uauError(`O UAU recusou o pedido de adiantamento ${label} (HTTP ${res.status}).${out[1] ? ` ${out[1].slice(0, 200)}` : describe(res.data)}`)
-      }
-      await onOrder(kind, out[0]!)
+    const body = {
+      dadosPedido: {
+        codigoEmpresa: Number(p.company),
+        codigoObra: p.work,
+        codigoObraFiscal: fiscal,
+        considerarVinculoSemSaldoMes: true,
+        observacao: `Adiantamento do contrato ${p.erpContractId}`,
+      },
+      numeroContrato: Number(p.erpContractId),
+      listaDadosItemPedido: lines.filter((l) => l.quantity > 0).map(({ item, quantity, links }) => (
+        { codigoInsumo: item.code, CAP: p.cap, unidade: item.unit, controleEstoque: 0, dataEntrega: date, quantidade: quantity, precoOrcado: Number(item.unitPrice), listaVinculo: links }
+      )),
     }
+    const res = await this.client.call(ADVANCE_ROUTE, body, { timeoutMs: 45_000 })
+    // Resposta: [número do pedido, mensagem de erro]
+    const out = Array.isArray(res.data) ? res.data.map(str) : []
+    if (!res.ok || !/^\d+$/.test(out[0] ?? '') || out[1]) {
+      throw uauError(`O UAU recusou o pedido de adiantamento (HTTP ${res.status}).${out[1] ? ` ${out[1].slice(0, 200)}` : describe(res.data)}`)
+    }
+    await onOrder('material', out[0]!)
   }
 
   /**

@@ -94,8 +94,7 @@ export class MockERPProvider implements ERPProvider {
 
   async pushAdvance(p: ErpAdvancePayload, onOrder: (kind: AdvanceOrderKind, number: string) => Promise<void>): Promise<void> {
     await this.delay()
-    const kinds = [...new Set(p.items.map((i) => i.kind))].filter((k) => !p.done[k])
-    for (const k of kinds) await onOrder(k, `${p.erpContractId}${k === 'material' ? '1' : '2'}`)
+    if (!p.done.material && !p.done.service) await onOrder('material', `${p.erpContractId}1`)
   }
 
   async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void> {

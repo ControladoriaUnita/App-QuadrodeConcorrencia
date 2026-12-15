@@ -21,12 +21,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v44 |
-| dev | v44 |
+| dev | v45 |
+
+## v45 — dev (2026-12-15)
+
+- **Adiantamento com insumos de serviço (IS):** o adiantamento agora é um só pedido de compra de adiantamento de contrato (tipo 1), com todos os itens (IS e IM) como insumo, igual ao contrato. Antes os IS iam num pedido de serviço (tipo 15), que pede uma composição do cadastro de serviços e recusaria o IS. Um pedido de serviço já gravado por envio antigo conta como feito, e o app não grava outro. O selo da solicitação mostra só o número do pedido.
 
 ## v44 — produção (2026-12-15)
 
 - **"Enviar ao UAU" com insumos de serviço (IS):** o app mandava cada IS como item de serviço (`TipoItem 0`), mas no UAU "serviço" é uma composição do cadastro de serviços. Por isso ele recusava com "O serviço com código ISxxxxx não existe ou encontra-se inativo", mesmo com o insumo ativo e confirmado. Agora IS e IM vão como item de insumo (`TipoItem 1`), como nos contratos lançados à mão no UAU, e o contrato com IS vai como misto (`Controle 2`); só com IM continua material. Causa confirmada no UAU com o contrato nº 2 da P077C (INFRATECH), lançado à mão, em que os IS estão como insumo, e testada na CTEST: o contrato nº 28 foi criado com o IS01434, e o vínculo de R$ 100 baixou o saldo do IP00102. A mensagem de recusa de item deixa de falar em tipo enviado.
-- Pendente: o pedido de adiantamento dos itens IS ainda usa o pedido de serviço, cujo código também é uma composição; precisa ser revisto antes do primeiro adiantamento com IS.
 
 ## v43 (2026-12-15)
 

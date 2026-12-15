@@ -390,7 +390,7 @@ describe('aditivos', () => {
     expect(again.data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
   })
 
-  it('adiantamento: o envio ao UAU grava um pedido por tipo de item e retoma o que faltou', async () => {
+  it('adiantamento: o envio ao UAU grava um pedido só, com IS e IM, e não grava outro', async () => {
     const id = await seeded()
     const db = getMemoryDb()
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
@@ -401,8 +401,7 @@ describe('aditivos', () => {
     expect(sent.status, JSON.stringify(sent.data)).toBe(200)
     expect(sent.data.erpContractId).toBe(c.erpContractId)
     const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
-    const kinds = new Set(c.items.map((i) => (/^IS/.test(i.code) ? 'servico' : 'material')))
-    expect(after.erpAdvanceOrders!.split(',').map((p) => p.split(':')[0]).sort()).toEqual([...kinds].sort())
+    expect(after.erpAdvanceOrders).toMatch(/^material:\d+$/)
     expect(after.can.sendToErp).toBe(false)
     expect((await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)).data.error.code).toBe('CONTRACT_ALREADY_IN_ERP')
     // Aditivo e distrato seguem só no app, também para o contrato que já está no UAU

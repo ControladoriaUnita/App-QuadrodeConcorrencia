@@ -471,11 +471,11 @@ export function advanceOrders(text: string | null): Partial<Record<AdvanceOrderK
 const formatOrders = (o: Partial<Record<AdvanceOrderKind, string>>) =>
   [o.material && `material:${o.material}`, o.service && `servico:${o.service}`].filter(Boolean).join(',')
 
-/** Adiantamento definido e ainda sem todos os pedidos (um por tipo de item: material e serviço) */
+/** Adiantamento definido e ainda sem pedido no UAU (um só, com todos os itens; "servico:" é de envio antigo) */
 function advancePending(c: ContractData) {
   if (!c.advanceAmount) return false
   const done = advanceOrders(c.erpAdvanceOrders)
-  return c.items.some((i) => { const k = kindOf(i.code); return !!k && !done[k] })
+  return !done.material && !done.service
 }
 
 /**

@@ -240,34 +240,43 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
   }
   const contractItems = () => [{ Item_itens: 1, Serv_itens: 'IS00002' }, { Item_itens: 2, Serv_itens: 'IM00010' }]
 
-  it('adiantamento: um pedido por tipo, na proporção do total, com o vínculo do IP no mês da data; pula o já gravado', async () => {
+  it('adiantamento: um pedido de insumos (tipo 1) com IS e IM, na proporção do total e com o vínculo do IP no mês da data', async () => {
+    // O pedido de serviço (tipo 15) pede composição do cadastro de serviços e recusaria o IS
     const sent = fakeRoutes({
       'ContratoMaterialServico/ConsultarItensContrato': contractItems,
       'Obras/ConsultarObraPorChave': () => [{ Fisc_obr: 'FCTEST' }],
       'Planejamento/ConsultarServicoPlanejamentoPorObra': () => [{ Prod_plt: 37, Contrato_plt: 1 }],
       'Planejamento/ConsultarSaldoSIPlanejada': () => [{ Insumo: 'IP00101', Item: '01.01', Servico: 'CPL00101', Produto: 37, Contrato: 1 }],
-      'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento': () => ['501', ''],
+      'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento': () => ['501', ''],
     })
+    const p = {
+      company: '2', work: 'CTEST', erpContractId: '77', amount: '1500', contractTotal: '15000', on: '2026-12-05', cap: 'ADI0001',
+      items: [
+        { code: 'IS00002', kind: 'service' as const, unit: 'm2', quantity: '10', unitPrice: '1300', links: [{ planningCode: 'ip00101', amount: '13000' }] },
+        { code: 'IM00010', kind: 'material' as const, unit: 'un', quantity: '4', unitPrice: '500', links: [{ planningCode: 'IP00101', amount: '2000' }] },
+      ],
+      done: {},
+    }
     const orders: string[] = []
-    await new UauERPProvider(config).pushAdvance(
-      {
-        company: '2', work: 'CTEST', erpContractId: '77', amount: '1500', contractTotal: '15000', on: '2026-12-05', cap: 'ADI0001',
-        items: [
-          { code: 'IS00002', kind: 'service', unit: 'm2', quantity: '10', unitPrice: '1300', links: [{ planningCode: 'ip00101', amount: '13000' }] },
-          { code: 'IM00010', kind: 'material', unit: 'un', quantity: '4', unitPrice: '500', links: [{ planningCode: 'IP00101', amount: '2000' }] },
-        ],
-        done: { material: '500' },
-      },
-      async (kind, n) => { orders.push(`${kind}:${n}`) },
-    )
-    expect(orders).toEqual(['service:501'])
-    expect(sent.some((s) => s.route === 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento')).toBe(false)
-    const body = sent.find((s) => s.route === 'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento')!.body
+    await new UauERPProvider(config).pushAdvance(p, async (kind, n) => { orders.push(`${kind}:${n}`) })
+    expect(orders).toEqual(['material:501'])
+    expect(sent.some((s) => s.route === 'PedidoCompra/GravarPedidoDeCompraDoTipoServicoAdiantamento')).toBe(false)
+    const body = sent.find((s) => s.route === 'PedidoCompra/GravarPedidoDeCompraDoTipoAdiantamento')!.body
     expect(body).toMatchObject({ numeroContrato: 77, dadosPedido: { codigoEmpresa: 2, codigoObra: 'CTEST', codigoObraFiscal: 'FCTEST' } })
-    expect((body.listaDadosItemPedido as unknown[])[0]).toEqual({
-      codigoServico: 'IS00002', CAP: 'ADI0001', unidade: 'm2', origemServico: 0, dataInicio: '12/05/2026', quantidade: 1, precoOrcado: 1300,
-      listaVinculo: [{ produtoPl: 37, contratoPl: 1, itemPl: '01.01', servicoPl: 'CPL00101', mesPl: '12/2026', codigoInsumoPl: 'IP00101', quantidadeVinculo: 1, numeroItemContrato: 1 }],
-    })
+    expect(body.listaDadosItemPedido).toEqual([
+      {
+        codigoInsumo: 'IS00002', CAP: 'ADI0001', unidade: 'm2', controleEstoque: 0, dataEntrega: '12/05/2026', quantidade: 1, precoOrcado: 1300,
+        listaVinculo: [{ produtoPl: 37, contratoPl: 1, itemPl: '01.01', servicoPl: 'CPL00101', mesPl: '12/2026', codigoInsumoPl: 'IP00101', quantidadeVinculo: 1, numeroItemContrato: 1 }],
+      },
+      {
+        codigoInsumo: 'IM00010', CAP: 'ADI0001', unidade: 'un', controleEstoque: 0, dataEntrega: '12/05/2026', quantidade: 0.4, precoOrcado: 500,
+        listaVinculo: [{ produtoPl: 37, contratoPl: 1, itemPl: '01.01', servicoPl: 'CPL00101', mesPl: '12/2026', codigoInsumoPl: 'IP00101', quantidadeVinculo: 0.4, numeroItemContrato: 2 }],
+      },
+    ])
+    // Já gravado (inclusive pedido de serviço de envio antigo): não grava outro
+    sent.length = 0
+    await new UauERPProvider(config).pushAdvance({ ...p, done: { service: '400' } }, async () => {})
+    expect(sent).toEqual([])
   })
 
   it('adiantamento: itens do contrato no UAU diferentes dos do app barram antes de gravar', async () => {
