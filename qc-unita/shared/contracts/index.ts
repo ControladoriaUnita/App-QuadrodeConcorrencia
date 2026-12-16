@@ -184,6 +184,8 @@ export interface QcSupplierDTO {
   proposalValidUntil: string | null
   /** "Sem Fornecedor" (quadros internos): sem CNPJ real nem CND */
   isPlaceholder: boolean
+  /** Sem código de pessoa no UAU (convidado por CNPJ e e-mail): o contrato só vai ao UAU depois do cadastro */
+  outsideErp: boolean
 }
 
 export interface QcPriceDTO {
@@ -1007,6 +1009,27 @@ export interface WorkIndirectDTO {
 }
 
 export const addSupplierSchema = z.object({ supplierId: uuid })
+
+/** CNPJ com dígitos verificadores certos (só números) */
+export function isValidCnpj(digits: string): boolean {
+  if (!/^\d{14}$/.test(digits) || /^(\d)\1+$/.test(digits)) return false
+  const dv = (len: number) => {
+    const sum = [...digits.slice(0, len)].reduce((s, d, i) => s + Number(d) * (((len - 1 - i) % 8) + 2), 0) // pesos 5,4,3,2,9,8…2 e 6,5,4,3,2,9…2
+    const r = sum % 11
+    return r < 2 ? 0 : 11 - r
+  }
+  return dv(12) === Number(digits[12]) && dv(13) === Number(digits[13])
+}
+
+/** Convite a fornecedor fora do UAU: só CNPJ e e-mail (o link de cotação vai para esse e-mail) */
+export const addExternalSupplierSchema = z.object({
+  taxId: z
+    .string()
+    .transform((v) => v.replace(/\D/g, ''))
+    .refine(isValidCnpj, 'CNPJ inválido.'),
+  email: z.string().trim().toLowerCase().email('E-mail inválido.'),
+})
+export type AddExternalSupplierInput = z.infer<typeof addExternalSupplierSchema>
 
 export const updateSupplierTermsSchema = z
   .object({

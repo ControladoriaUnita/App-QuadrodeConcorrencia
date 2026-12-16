@@ -3,8 +3,8 @@
  * Sem mínimo de participantes: quadros internos usam só o "Sem Fornecedor".
  */
 import { useState } from 'react'
-import { AlertTriangle, Plus, Trash2 } from 'lucide-react'
-import type { CompetitionDetailDTO, QcSupplierDTO, UpdateSupplierTermsInput } from '@shared/contracts'
+import { AlertTriangle, ExternalLink, Plus, Trash2, UserPlus } from 'lucide-react'
+import { isValidCnpj, type CompetitionDetailDTO, type QcSupplierDTO, type UpdateSupplierTermsInput } from '@shared/contracts'
 import type { QcMap } from '@shared/domain/competition/qc-map'
 import { Badge, Button, Card, CardBody, CardHeader, Combobox, ConfirmDialog, EmptyState, Field, Input, Select, Textarea } from '@/components/ui'
 import { businessDaysFromStored, digitsOnly, VALIDITY_PAST_MESSAGE, validityInPast } from '@shared/domain/quote/proposal-terms'
@@ -21,11 +21,16 @@ interface Props {
   today: string
   adding: boolean
   onAdd: (supplierId: string) => Promise<unknown>
+  /** Convite fora do UAU: só CNPJ e e-mail */
+  onAddExternal: (b: { taxId: string; email: string }) => Promise<unknown>
   onUpdate: (id: string, patch: UpdateSupplierTermsInput) => void
   onRemove: (id: string) => Promise<unknown>
 }
 
-export function SuppliersPanel({ detail, map, today, adding, onAdd, onUpdate, onRemove }: Props) {
+/** App de cadastro de fornecedores, onde a obra pede o cadastro de quem está fora do UAU (sem ele, o botão não aparece) */
+const SIGNUP_URL = ((import.meta.env.VITE_SUPPLIER_SIGNUP_URL as string | undefined) ?? '').trim()
+
+export function SuppliersPanel({ detail, map, today, adding, onAdd, onAddExternal, onUpdate, onRemove }: Props) {
   const [search, setSearch] = useState('')
   const catalog = useSuppliers(search)
   const [removing, setRemoving] = useState<QcSupplierDTO | null>(null)
@@ -61,6 +66,7 @@ export function SuppliersPanel({ detail, map, today, adding, onAdd, onUpdate, on
             </Field>
             {adding && <Button variant="primary" icon={<Plus className="size-4" />} loading>Adicionando</Button>}
           </CardBody>
+          <ExternalInvite onAdd={onAddExternal} />
         </Card>
       )}
 
@@ -152,17 +158,41 @@ function SupplierCard({
             {s.tradeName || s.legalName}
             {rank && <Badge tone={rank === 1 ? 'primary' : 'neutral'}>{rank}º menor preço</Badge>}
             <Badge tone={supplierStatus[s.status].tone}>{supplierStatus[s.status].label}</Badge>
+            {s.outsideErp && (
+              <Badge tone="warning" title="Sem cadastro no UAU: cota normalmente, mas o contrato só vai ao UAU depois do cadastro.">
+                Fora do UAU
+              </Badge>
+            )}
           </span>
         }
         description={
           <span className="tabular">
-            {s.isPlaceholder ? 'Quadro interno, sem fornecedor externo' : `${s.legalName} · ${formatTaxId(s.taxId)}`} · Total {formatBRL(total)}
+            {s.isPlaceholder
+              ? 'Quadro interno, sem fornecedor externo'
+              : // Convidado só pelo CNPJ: o nome já é o CNPJ
+                s.legalName === formatTaxId(s.taxId)
+                ? `CNPJ ${s.legalName}`
+                : `${s.legalName} · ${formatTaxId(s.taxId)}`}{' '}
+            · Total {formatBRL(total)}
           </span>
         }
         actions={
-          removable && (
-            <Button variant="ghost" size="sm" aria-label={`Remover fornecedor ${s.tradeName || s.legalName}`} icon={<Trash2 className="size-4" />} onClick={onRemove} />
-          )
+          <span className="flex items-center gap-1">
+            {s.outsideErp && SIGNUP_URL && (
+              <a
+                href={SIGNUP_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-control border border-border px-2.5 py-1 text-xs font-medium whitespace-nowrap text-text hover:bg-ink-50"
+              >
+                <ExternalLink className="size-3.5" />
+                Solicitar cadastro
+              </a>
+            )}
+            {removable && (
+              <Button variant="ghost" size="sm" aria-label={`Remover fornecedor ${s.tradeName || s.legalName}`} icon={<Trash2 className="size-4" />} onClick={onRemove} />
+            )}
+          </span>
         }
       />
       <CardBody className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
@@ -255,5 +285,65 @@ function SupplierCard({
         )}
       </CardBody>
     </Card>
+  )
+}
+
+/** Convite a fornecedor fora do UAU: CNPJ e e-mail; o link de cotação sai para esse e-mail. */
+function ExternalInvite({ onAdd }: { onAdd: (b: { taxId: string; email: string }) => Promise<unknown> }) {
+  const [open, setOpen] = useState(false)
+  const [taxId, setTaxId] = useState('')
+  const [email, setEmail] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+
+  if (!open) {
+    return (
+      <div className="border-t border-border px-4 py-2.5">
+        <Button variant="ghost" size="sm" icon={<UserPlus className="size-4" />} onClick={() => setOpen(true)}>
+          Fornecedor fora do UAU? Convidar por CNPJ e e-mail
+        </Button>
+      </div>
+    )
+  }
+  const submit = async () => {
+    if (!isValidCnpj(taxId.replace(/\D/g, ''))) return setError('CNPJ inválido: confira os 14 números.')
+    setSaving(true)
+    setError(null)
+    try {
+      await onAdd({ taxId, email })
+      setTaxId('')
+      setEmail('')
+      setOpen(false)
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível convidar o fornecedor.')
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <form
+      className="flex flex-wrap items-end gap-3 border-t border-border px-4 py-3"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void submit()
+      }}
+    >
+      <Field label="CNPJ" required className="w-52">
+        <Input value={taxId} onChange={(e) => setTaxId(e.target.value)} inputMode="numeric" placeholder="00.000.000/0000-00" autoFocus />
+      </Field>
+      <Field label="E-mail" required className="min-w-64 flex-1">
+        <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="contato@fornecedor.com.br" />
+      </Field>
+      <Button type="submit" variant="primary" icon={<Plus className="size-4" />} loading={saving} disabled={!taxId.trim() || !email.trim()}>
+        Convidar
+      </Button>
+      <Button variant="ghost" onClick={() => setOpen(false)}>
+        Cancelar
+      </Button>
+      <p className={cn('basis-full text-xs', error ? 'text-error' : 'text-text-muted')} role={error ? 'alert' : undefined}>
+        {error ??
+          'O fornecedor entra no QC pelo CNPJ e recebe o link de cotação no e-mail. Ele cota normalmente; o contrato só vai ao UAU depois que a obra pedir o cadastro dele.'}
+      </p>
+    </form>
   )
 }

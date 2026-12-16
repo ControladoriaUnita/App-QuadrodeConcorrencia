@@ -277,6 +277,7 @@ export function CompetitionPage() {
           today={today()}
           adding={m.addSupplier.isPending}
           onAdd={(sid) => m.addSupplier.mutateAsync(sid)}
+          onAddExternal={(b) => m.addExternalSupplier.mutateAsync(b)}
           onUpdate={(sid, patch) => m.updateSupplier.mutate({ id: sid, ...patch })}
           onRemove={(sid) => m.removeSupplier.mutateAsync(sid)}
         />

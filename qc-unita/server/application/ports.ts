@@ -172,6 +172,8 @@ export interface CatalogRepository {
   purgeWork(id: string, actorId: string, opts: { keepWork: boolean }): Promise<{ competitions: number; contracts: number }>
   listSuppliers(search?: string): Promise<SupplierDTO[]>
   getSupplier(id: string): Promise<SupplierDTO | null>
+  /** Fornecedor pelo CNPJ; sem cadastro, cria um manual (fora do UAU) com o CNPJ como nome e o e-mail dado */
+  ensureSupplierByTaxId(taxId: string, email: string, actorId: string): Promise<SupplierDTO>
   listContractTypes(): Promise<ContractTypeDTO[]>
   listPackages(budgetId: string): Promise<BudgetPackageDTO[]>
   /** Linhas do orçamento (opcionalmente filtradas por IPs) */

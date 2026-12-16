@@ -20,10 +20,16 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v50 |
-| dev | v50 |
+| produção | v51 |
+| dev | v51 |
 
-## v50 — produção (2026-12-15)
+## v51 — produção (2026-12-16)
+
+- **Fornecedor fora do UAU no QC:** na aba Fornecedores e condições, além de buscar no cadastro do UAU, dá para convidar só com **CNPJ e e-mail**. O fornecedor entra pelo CNPJ (validado pelos dígitos), com a etiqueta **Fora do UAU**, e o link de cotação já sai para o e-mail informado. CNPJ já cadastrado é reaproveitado. Quem edita o QC pode convidar, mesmo sem permissão de cadastrar fornecedores.
+- **Solicitar cadastro:** o cartão do fornecedor fora do UAU tem o botão que abre o app de Cadastro de Fornecedores, para a obra pedir o cadastro. O endereço vem da variável `VITE_SUPPLIER_SIGNUP_URL` na Vercel (vazia, o botão não aparece).
+- O contrato desse fornecedor só vai ao UAU depois do cadastro (regra que já existia); quando ele entra no UAU, a sincronização reconhece o CNPJ e a etiqueta some.
+
+## v50 (2026-12-15)
 
 Medições refeitas: a tela ficou mais simples e a medição passou a ser gravada no UAU (teste real na CTEST, contrato 28: medição nº 1 com dois pavimentos).
 - **Corrigido: a medição era recusada pelo UAU.** O campo `Item` da medição levava a ordem da linha (1, 2…). Agora leva o número do item no contrato, que se repete quando o mesmo serviço é medido em vários pavimentos.

@@ -4,6 +4,7 @@
  */
 import { z, ZodError, type ZodTypeAny } from 'zod'
 import {
+  addExternalSupplierSchema,
   addSupplierSchema,
   createCompetitionSchema,
   createWorkSchema,
@@ -246,6 +247,8 @@ route('DELETE', '/revisions/:rid/items/:itemId', async ({ repos, ctx, params }) 
 })
 route('POST', '/revisions/:rid/suppliers', async ({ repos, ctx, params, body }) =>
   qc.addSupplier(repos, ctx, parse(uuidParam, params.rid), parse(addSupplierSchema, await body()).supplierId), 201)
+route('POST', '/revisions/:rid/suppliers/external', async ({ repos, ctx, params, body }) =>
+  qc.addExternalSupplier(repos, ctx, parse(uuidParam, params.rid), parse(addExternalSupplierSchema, await body())), 201)
 route('PATCH', '/revisions/:rid/suppliers/:csId', async ({ repos, ctx, params, body }) => {
   await qc.updateSupplier(repos, ctx, parse(uuidParam, params.rid), parse(uuidParam, params.csId), parse(updateSupplierTermsSchema, await body()))
   return { ok: true }

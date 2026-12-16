@@ -28,6 +28,7 @@ import { Decimal } from '../../../shared/domain/decimal'
 import type { Actor } from '../../application/context'
 import type { AggregatedInput, CompetitionData, NewLink, Repositories } from '../../application/ports'
 import { assignLineKeys } from '../../../shared/domain/budget/excel-import'
+import { formatTaxId } from '../../../shared/format'
 import { createSupabaseAttachments, createSupabaseStorage } from './supabase-attachments'
 import { createSupabaseBudgetMappings, createSupabaseIndirect } from './supabase-budget-mappings'
 import { createSupabaseApprovalFlows } from './supabase-approval-flows'
@@ -73,7 +74,7 @@ const REF_COLS = 'id, sortOrder:sort_order, materialId:material_id, code, descri
 const CS_COLS = `id, supplierId:supplier_id, sortOrder:sort_order, status, legalName:legal_name, tradeName:trade_name, taxId:tax_id,
   contactName:contact_name, phone, email, cndValidUntil:cnd_valid_until, deliveryTerms:delivery_terms,
   paymentTerms:payment_terms, readjustmentTerms:readjustment_terms, notes, strengths, weaknesses,
-  supplier_proposals(id, proposalRef:proposal_ref, receivedOn:received_on, validUntil:valid_until), suppliers!supplier_id(is_placeholder)`
+  supplier_proposals(id, proposalRef:proposal_ref, receivedOn:received_on, validUntil:valid_until), suppliers!supplier_id(is_placeholder, erp_id)`
 
 const LINK_COLS = `id, referenceId:reference_id, activityItemId:activity_item_id, lineKey:line_key, materialId:material_id, packageCode:package_code, packageDescription:package_description,
   quantity:quantity::text, share:budget_share::text, budgetValue:budget_value::text, budgetUnitCost:budget_unit_cost::text, awardedUnitPrice:awarded_unit_price::text, awardedTotal:awarded_total::text`
@@ -357,6 +358,18 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
       async getSupplier(id) {
         return must(await db.from('suppliers').select(SUPPLIER_COLS).eq('id', id).maybeSingle()) as unknown as SupplierDTO | null
       },
+      async ensureSupplierByTaxId(taxId, email, actorId) {
+        // Pelo serviço: quem convida tem competition.edit, não supplier.manage (o caso de uso já conferiu a permissão)
+        const found = must(await service.from('suppliers').select(SUPPLIER_COLS).eq('tax_id', taxId).maybeSingle()) as unknown as SupplierDTO | null
+        if (found) return found
+        return must(
+          await service
+            .from('suppliers')
+            .insert({ legal_name: formatTaxId(taxId), tax_id: taxId, tax_id_kind: 'cnpj', email, source: 'manual', created_by: actorId, updated_by: actorId })
+            .select(SUPPLIER_COLS)
+            .single(),
+        ) as unknown as SupplierDTO
+      },
       async listContractTypes() {
         return must(await db.from('contract_types').select('id, code, name, directBilling:direct_billing').eq('active', true).order('code')) as { id: string; code: string; name: string; directBilling: boolean }[]
       },
@@ -547,7 +560,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         const revision = must(rev) as unknown as (RevisionDTO & { competitionId: string }) | null
         if (!revision) return null
 
-        const supRows = must(sups) as unknown as (Json & { supplier_proposals: Json[] | Json | null; suppliers: { is_placeholder: boolean } | null })[]
+        const supRows = must(sups) as unknown as (Json & { supplier_proposals: Json[] | Json | null; suppliers: { is_placeholder: boolean; erp_id: string | null } | null })[]
         const proposalIds: string[] = []
         const suppliers: QcSupplierDTO[] = supRows.map(({ supplier_proposals, suppliers: catalog, ...s }) => {
           const p = (Array.isArray(supplier_proposals) ? supplier_proposals[0] : supplier_proposals) ?? null
@@ -558,6 +571,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
             proposalReceivedOn: (p?.receivedOn as string) ?? null,
             proposalValidUntil: (p?.validUntil as string) ?? null,
             isPlaceholder: catalog?.is_placeholder === true,
+            outsideErp: catalog?.is_placeholder !== true && !catalog?.erp_id,
           }
         })
         type PriceRow = { itemId: string; unitPrice: string | null; notes: string | null; unavailable: boolean | null; supplier_proposals: { competition_supplier_id: string } }
