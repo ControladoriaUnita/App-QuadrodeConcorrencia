@@ -48,3 +48,18 @@ test('fornecedores e dados do QC mostram condições e opções de vencedora', a
     'Mineira Obras — R$ 53.203,26 (proposta incompleta)',
   ])
 })
+
+test('a revisão é do mapa: seletor e envio ficam só na aba Mapa de cotação', async ({ page }) => {
+  await abrirQc(page, 'Terraplenagem e bota-fora')
+  const revisao = page.getByRole('combobox', { name: 'Revisão' })
+  await page.getByRole('tab', { name: /Solicitação de contrato/ }).click()
+  await expect(page.getByRole('tab', { name: /Solicitação de contrato/ })).toHaveAttribute('aria-selected', 'true')
+  await expect(revisao).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Enviar QC para aprovação' })).toHaveCount(0)
+
+  await page.getByRole('tab', { name: /Mapa de cotação/ }).click()
+  await expect(revisao).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Enviar revisão para aprovação' })).toBeVisible()
+  await revisao.selectOption({ index: 0 })
+  await expect(page.getByRole('tab', { name: /Mapa de cotação/ })).toHaveAttribute('aria-selected', 'true')
+})

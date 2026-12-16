@@ -57,6 +57,13 @@ import type { Actor } from './context'
 
 export type CompetitionData = Omit<CompetitionDetailDTO, 'can' | 'budgetLines' | 'otherCommitments'>
 
+/** IP efetivo de uma linha do orçamento */
+export interface LinePlanning {
+  lineKey: string
+  code: string | null
+  description: string | null
+}
+
 export interface NewLink {
   /** Linha do orçamento vinculada */
   activityItemId: string
@@ -196,11 +203,11 @@ export interface CatalogRepository {
   /** Cadastro de insumos: IPs (código "IP…") ou os demais, com busca por código ou descrição */
   listMaterials(query: MaterialQuery): Promise<MaterialPageDTO>
   /**
-   * IP escolhido à mão para uma linha do orçamento (pela chave da linha); null volta ao IP da planilha.
+   * IP escolhido à mão para linhas do orçamento (pela chave da linha); null volta ao IP da planilha.
    * A leitura das linhas já devolve o IP manual (vale também para as próximas versões importadas).
-   * Retorna o IP efetivo da linha, ou null se a linha não existe no orçamento vigente.
+   * Retorna o IP efetivo de cada linha, ou null (sem gravar nada) se alguma não existe no orçamento vigente.
    */
-  setLinePlanning(workId: string, lineKey: string, planning: { code: string; description: string | null } | null): Promise<{ code: string | null; description: string | null } | null>
+  setLinePlanning(workId: string, lineKeys: string[], planning: { code: string; description: string | null } | null): Promise<LinePlanning[] | null>
   /**
    * Nome de um Item da EAP dado no app (pelo código do item); null volta ao nome da planilha.
    * Vale para todas as versões do orçamento da obra. Retorna false se o item não existe no orçamento vigente.
@@ -238,7 +245,7 @@ export interface CompetitionRepository {
   /** Remove um insumo do mapa (preços e ligações juntos) */
   removeItem(itemId: string): Promise<void>
   /** IP das linhas puxadas pelos QCs em rascunho da obra (revisões congeladas guardam o IP da aprovação) */
-  setDraftLinksPlanning(workId: string, lineKey: string, planning: { code: string | null; description: string | null }): Promise<void>
+  setDraftLinksPlanning(workId: string, lines: LinePlanning[]): Promise<void>
   /** Revisões efetivas e compromissos por vínculo de todas as concorrências da obra */
   workCommitments(workId: string): Promise<WorkCommitments>
   setRevisionStatus(revisionId: string, change: RevisionStatusChange): Promise<void>

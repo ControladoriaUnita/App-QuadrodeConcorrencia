@@ -277,10 +277,10 @@ export function listWorkMaterials(repos: Repositories, erp: ERPProvider, ctx: Re
 /** IP escolhido à mão para uma linha do orçamento (pela chave da linha); vale também nos QCs em rascunho. */
 export async function setLinePlanning(repos: Repositories, ctx: RequestContext, workId: string, input: SetLinePlanningInput) {
   await loadWork(repos, ctx, workId, 'budget.import')
-  const effective = await repos.catalog.setLinePlanning(workId, input.lineKey, input.code ? { code: input.code, description: input.description ?? null } : null)
+  const effective = await repos.catalog.setLinePlanning(workId, [...new Set(input.lineKeys)], input.code ? { code: input.code, description: input.description ?? null } : null)
   if (!effective) throw new AppError('LINE_NOT_FOUND', 'Linha do orçamento não encontrada.', 404)
-  await repos.competitions.setDraftLinksPlanning(workId, input.lineKey, effective)
-  return effective
+  await repos.competitions.setDraftLinksPlanning(workId, effective)
+  return { changed: effective.length }
 }
 
 /** Nome de um Item da EAP do orçamento na obra (vale sobre o nome do de-para). */

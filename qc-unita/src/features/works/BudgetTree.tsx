@@ -9,13 +9,16 @@
  * Cada insumo marcado recebe o "% a consumir" (verba puxada = custo total × %). Em Item e composição,
  * a caixa marca todos os insumos abaixo e o % digitado vale para todos eles (limitado ao livre de cada um).
  *
+ * "Selecionar" abre as caixas de marcação (Item e composição marcam os insumos abaixo que estão em tela):
+ * no orçamento, as linhas marcadas recebem o IP de uma vez; no seletor, entram no QC com o % livre.
+ *
  * Filtros por coluna como no Excel (▾ no cabeçalho, regras em `budgetFilters.ts`): valem para todas
  * as linhas (Item, composição, auxiliar e insumo) e a árvore mantém os ancestrais das que passam. Com `planning`, a coluna Vínculo PL vira
  * um seletor do IP (lista de IPs da obra), gravado na hora. Com `onRenameGroup`, o nome dos Itens
  * da EAP fica editável (a planilha não traz esses nomes).
  */
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ChevronDown, ChevronRight, ChevronsDownUp, FilterX, Pencil, Percent, Search } from 'lucide-react'
+import { ChevronDown, ChevronRight, ChevronsDownUp, FilterX, Link2, ListChecks, Pencil, Percent, Search } from 'lucide-react'
 import type { BudgetLineUsageDTO, BudgetStructureDTO, PlanningCodeDTO } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
 import { buildBudgetTree } from '@shared/domain/budget/structure'
@@ -46,6 +49,8 @@ const SELECT_COL_SIZES = ['8.75rem', '5.75rem', 'minmax(14rem,1fr)', '4rem', '6.
 /** Recuo de cada nível da EAP na coluna Item */
 const indentOf = (level: number) => ({ paddingLeft: `${0.5 + level * 0.6}rem` })
 const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary' } as const
+/** Coluna das caixas de marcação, antes das demais (só com "Selecionar" ligado) */
+const MARK_COL = '2.25rem'
 /** Colunas do seletor fixas à direita (como "congelar painéis"): sempre visíveis ao rolar para o lado */
 const PIN_SHARE = 'sticky right-[8.5rem] z-[1] grid h-full items-center bg-primary-soft shadow-[-1px_0_0_var(--color-border)]'
 const PIN_VALUE = 'sticky right-0 z-[1] flex h-full items-center justify-end bg-primary-soft'
@@ -58,12 +63,12 @@ export interface BudgetTreeSelection {
   disabledIds?: Set<string>
 }
 
-/** Escolha manual do IP de cada linha (tela do orçamento) */
+/** Escolha manual do IP de uma ou várias linhas (tela do orçamento) */
 export interface BudgetTreePlanning {
   options: PlanningCodeDTO[]
   loading?: boolean
   warning?: string | null
-  onSet: (line: BudgetLineUsageDTO, planning: { code: string; description: string | null } | null) => Promise<unknown>
+  onSet: (lines: BudgetLineUsageDTO[], planning: { code: string; description: string | null } | null) => Promise<unknown>
 }
 
 interface Props {
@@ -88,7 +93,10 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
   const [onlySelected, setOnlySelected] = useState(false)
   const [bulk, setBulk] = useState<string | null>(null)
   const [filters, setFilters] = useState<BudgetFilters>({})
-  const [editingLine, setEditingLine] = useState<BudgetLineUsageDTO | null>(null)
+  const [editingLines, setEditingLines] = useState<BudgetLineUsageDTO[] | null>(null)
+  const [marking, setMarking] = useState(false)
+  /** Linhas marcadas no orçamento (no seletor, as marcadas são as de `selection`) */
+  const [picked, setPicked] = useState<Set<string>>(new Set())
   const setFilter = (k: BudgetColumn) => (f: ColumnFilterValue | undefined) =>
     setFilters((s) => {
       const n = { ...s }
@@ -216,6 +224,27 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
     const pulled = Decimal.sum(chosen.map((r) => pulledValue(r.line, selection!.value.get(r.line.id)!)))
     return { ls, pickable, chosen, pulled }
   }
+  const isMarked = (l: BudgetLineUsageDTO) => (selection ? selection.value.has(l.id) : picked.has(l.id))
+  /** Caixa de marcação de um conjunto de linhas (com filtro, só as que estão em tela) */
+  const markOf = (rows: LineRow[]): Mark => {
+    const able = rows.filter((r) => (!matched || matched.has(r.key)) && (!selection || isMarked(r.line) || canPick(r.line)))
+    const on = able.filter((r) => isMarked(r.line)).length
+    return {
+      checked: on > 0 && on === able.length,
+      partial: on > 0 && on < able.length,
+      disabled: !able.length,
+      onCheck: (check) => {
+        if (selection) return setLines(able, check)
+        setPicked((s) => {
+          const n = new Set(s)
+          for (const { line } of able) if (check) n.add(line.id)
+          else n.delete(line.id)
+          return n
+        })
+      },
+    }
+  }
+  const pickedLines = allLines.filter((r) => picked.has(r.line.id)).map((r) => r.line)
   const pulledTotal = selection ? Decimal.sum(allLines.filter((r) => selection.value.has(r.line.id)).map((r) => pulledValue(r.line, selection.value.get(r.line.id)!))) : Decimal.ZERO
 
   /** Filho aparece se o pai está aberto: pelo nível escolhido ou por expansão manual (auxiliar: aberta por padrão) */
@@ -254,7 +283,8 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
   const start = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
   const end = Math.min(visible.length, Math.ceil((scrollTop + viewport) / ROW_H) + OVERSCAN)
   const cols = selectable ? SELECT_COLS : COLS
-  const grid = widths.template(selectable ? SELECT_COL_SIZES : COL_SIZES)
+  const sizes = selectable ? SELECT_COL_SIZES : COL_SIZES
+  const grid = marking ? `${MARK_COL} ${widths.template(sizes) ?? sizes.join(' ')}` : widths.template(sizes)
 
   const hd = 'px-2 py-2 text-xs font-semibold text-text-muted whitespace-nowrap'
   return (
@@ -300,6 +330,20 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
             Limpar filtros ({columnFilters})
           </Button>
         )}
+        {(selectable || planning) && (
+          <Button
+            size="sm"
+            variant={marking ? 'primary' : 'secondary'}
+            icon={<ListChecks className="size-4" />}
+            aria-pressed={marking}
+            onClick={() => {
+              setMarking(!marking)
+              setPicked(new Set())
+            }}
+          >
+            {marking ? 'Encerrar seleção' : 'Selecionar'}
+          </Button>
+        )}
         {selectable && (
           <div className="inline-flex items-center gap-1.5 rounded-control border border-border bg-surface pl-2">
             <Percent className="size-3.5 text-ink-400" aria-hidden />
@@ -316,6 +360,20 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
         )}
       </div>
 
+      {marking && planning && (
+        <div className="flex flex-wrap items-center gap-3 border-b border-border bg-primary-soft/50 px-5 py-2 text-sm" role="status">
+          <span className="font-medium text-primary">
+            {pickedLines.length
+              ? `${pickedLines.length.toLocaleString('pt-BR')} insumo(s) selecionado(s) · ${formatBRL(Decimal.sum(pickedLines.map((l) => Decimal.from(l.total))))}`
+              : 'Marque os insumos. A caixa de um Item ou composição marca todos os insumos abaixo que estão em tela.'}
+          </span>
+          <Button size="sm" variant="ghost" className="ml-auto" disabled={!pickedLines.length} onClick={() => setPicked(new Set())}>Limpar</Button>
+          <Button size="sm" variant="primary" icon={<Link2 className="size-4" />} disabled={!pickedLines.length} onClick={() => setEditingLines(pickedLines)}>
+            Vincular ao IP
+          </Button>
+        </div>
+      )}
+
       <div
         ref={(el) => {
           scroller.current = el
@@ -327,6 +385,7 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
       >
         <div className="tabular min-w-max text-sm" role="table" aria-label="Orçamento da obra" aria-rowcount={visible.length}>
           <div role="row" className={cn('sticky top-0 z-10 grid border-b border-border bg-ink-50', cols)} style={{ gridTemplateColumns: grid }}>
+            {marking && <span role="columnheader" className="grid place-items-center"><MarkBox mark={markOf(allLines)} label="todas as linhas" /></span>}
             {BUDGET_COLUMNS.map(({ key: k, label, numeric }, n) => (
               <span key={k} role="columnheader" className={cn(hd, 'relative flex items-center', numeric && 'justify-end')}>
                 <span className="truncate">{label}</span>
@@ -352,7 +411,8 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
                 top={(start + i) * ROW_H}
                 open={filtering || isOpen(r)}
                 onToggle={() => toggle(r)}
-                onEditPlanning={planning ? setEditingLine : undefined}
+                mark={marking ? markOf(r.kind === 'line' ? [r] : (linesUnder.get(r.key) ?? [])) : undefined}
+                onEditPlanning={planning ? (l) => setEditingLines([l]) : undefined}
                 onRenameGroup={onRenameGroup}
                 select={
                   selection &&
@@ -372,7 +432,9 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
           {visible.length === 0 && <p className="px-5 py-8 text-center text-sm text-text-muted">Nenhuma linha encontrada.</p>}
         </div>
       </div>
-      {planning && editingLine && <LinePlanningDialog line={editingLine} planning={planning} onClose={() => setEditingLine(null)} />}
+      {planning && editingLines && (
+        <LinePlanningDialog lines={editingLines} planning={planning} onClose={() => setEditingLines(null)} onSaved={() => setPicked(new Set())} />
+      )}
       <div className="tabular flex flex-wrap items-center justify-end gap-x-6 gap-y-1 border-t border-border bg-ink-50 px-5 py-2 text-sm">
         <span className="text-text-muted">{footer.count.toLocaleString('pt-BR')} insumo(s){filtering && ' filtrados'}</span>
         <span>Custo total <strong>{formatBRL(footer.total)}</strong></span>
@@ -392,7 +454,30 @@ type RowSelect =
   | { kind: 'line'; share: string | undefined; disabled: boolean; onCheck: (on: boolean) => void; onShare: (v: string) => void }
   | { kind: 'block'; ls: LineRow[]; pickable: LineRow[]; chosen: LineRow[]; pulled: Decimal; onCheck: (on: boolean) => void; onShare: (v: string) => void }
 
-function TreeRow({ r, cols, grid, top, open, onToggle, select, onEditPlanning, onRenameGroup }: {
+interface Mark {
+  checked: boolean
+  partial: boolean
+  disabled: boolean
+  onCheck: (on: boolean) => void
+}
+
+function MarkBox({ mark, label }: { mark: Mark; label: string }) {
+  return (
+    <input
+      type="checkbox"
+      className="size-4 accent-primary disabled:opacity-40"
+      aria-label={`Selecionar ${label}`}
+      checked={mark.checked}
+      disabled={mark.disabled}
+      ref={(el) => {
+        if (el) el.indeterminate = mark.partial
+      }}
+      onChange={(e) => mark.onCheck(e.target.checked)}
+    />
+  )
+}
+
+function TreeRow({ r, cols, grid, top, open, onToggle, select, mark, onEditPlanning, onRenameGroup }: {
   r: Row
   cols: string
   grid?: string
@@ -400,6 +485,7 @@ function TreeRow({ r, cols, grid, top, open, onToggle, select, onEditPlanning, o
   open: boolean
   onToggle: () => void
   select?: RowSelect
+  mark?: Mark
   onEditPlanning?: (l: BudgetLineUsageDTO) => void
   onRenameGroup?: (wbs: string, description: string | null) => Promise<unknown>
 }) {
@@ -413,10 +499,9 @@ function TreeRow({ r, cols, grid, top, open, onToggle, select, onEditPlanning, o
   const label = r.kind === 'line' ? `${r.line.code} ${r.line.activityWbs}` : r.kind === 'aux' ? `${r.code} ${r.activityWbs}` : r.wbs
   const base = cn('absolute inset-x-0 grid items-center border-b border-border', cols)
   const style = { top, height: ROW_H, gridTemplateColumns: grid }
-  const checked = select?.kind === 'line' ? select.share !== undefined : !!select && select.chosen.length > 0
+  const checked = mark?.checked || (select?.kind === 'line' ? select.share !== undefined : !!select && select.chosen.length > 0)
 
-  // Sem coluna de marcação: a linha entra no QC ao digitar o % a consumir (vazio ou 0 tira)
-  const lead = null
+  const lead = mark && <span className="grid place-items-center"><MarkBox mark={mark} label={label} /></span>
   const tail = select && <SelectCells r={r} select={select} label={label} />
 
   if (r.kind === 'group') {
@@ -623,17 +708,21 @@ function Free({ total, committed }: { total: Decimal; committed: Decimal }) {
   return <span className={cn('truncate px-2 text-right text-xs font-normal', free.isNegative() ? 'text-error' : 'text-text-muted')}>{formatBRL(free)}</span>
 }
 
-/** Escolha do IP de uma linha do orçamento (lista de IPs da obra) */
-function LinePlanningDialog({ line, planning, onClose }: { line: BudgetLineUsageDTO; planning: BudgetTreePlanning; onClose: () => void }) {
-  const [code, setCode] = useState<string | null>(line.packageCode)
+/** Escolha do IP de uma ou várias linhas do orçamento (lista de IPs da obra) */
+function LinePlanningDialog({ lines, planning, onClose, onSaved }: { lines: BudgetLineUsageDTO[]; planning: BudgetTreePlanning; onClose: () => void; onSaved: () => void }) {
+  const line = lines[0]!
+  const many = lines.length > 1
+  const manual = lines.some((l) => l.packageManual)
+  const [code, setCode] = useState<string | null>(many ? null : line.packageCode)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const options = useMemo(() => planningOptions(planning.options, { code: line.packageCode, description: line.packageDescription }), [planning.options, line])
+  const options = useMemo(() => planningOptions(planning.options, many ? null : { code: line.packageCode, description: line.packageDescription }), [planning.options, line, many])
   const save = async (value: { code: string; description: string | null } | null) => {
     setSaving(true)
     setError(null)
     try {
-      await planning.onSet(line, value)
+      await planning.onSet(lines, value)
+      onSaved()
       onClose()
     } catch (e) {
       setError((e as Error).message)
@@ -646,18 +735,18 @@ function LinePlanningDialog({ line, planning, onClose }: { line: BudgetLineUsage
       open
       onClose={onClose}
       width="min(94vw, 34rem)"
-      title="Vínculo de planejamento da linha"
-      description={`${line.activityWbs} · ${line.code} — ${line.description}`}
+      title={many ? 'Vínculo de planejamento em massa' : 'Vínculo de planejamento da linha'}
+      description={many ? `${lines.length.toLocaleString('pt-BR')} insumos selecionados recebem o mesmo IP.` : `${line.activityWbs} · ${line.code} — ${line.description}`}
       footer={
         <>
-          {line.packageManual && (
+          {manual && (
             <Button variant="ghost" className="mr-auto" disabled={saving} onClick={() => save(null)}>Voltar ao IP do orçamento</Button>
           )}
-          <Button variant="ghost" className={line.packageManual ? undefined : 'mr-auto'} onClick={onClose}>Cancelar</Button>
+          <Button variant="ghost" className={manual ? undefined : 'mr-auto'} onClick={onClose}>Cancelar</Button>
           <Button
             variant="primary"
             loading={saving}
-            disabled={!code || code === line.packageCode}
+            disabled={!code || (!many && code === line.packageCode)}
             onClick={() => save({ code: code!, description: planning.options.find((o) => o.code === code)?.description ?? null })}
           >
             Salvar

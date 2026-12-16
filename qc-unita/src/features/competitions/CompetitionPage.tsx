@@ -65,6 +65,8 @@ export function CompetitionPage() {
 
   const { competition: c, revision: r } = detail
   const rs = revisionStatus[r.status]
+  /** R01 em diante: a revisão é do mapa (criar, trocar e enviar ficam na aba dele) */
+  const isRevision = r.number > 0
   const winner = map.winner
   const lowest = map.lowestComplete
   const lowestSupplier = lowest && detail.suppliers.find((s) => s.id === lowest.competitionSupplierId)
@@ -95,19 +97,6 @@ export function CompetitionPage() {
         }
         actions={
           <>
-            <label className="flex items-center gap-2 text-sm text-text-muted">
-              <GitBranch className="size-4" aria-hidden />
-              <Select
-                aria-label="Revisão"
-                className="h-8 w-auto"
-                value={r.id}
-                onChange={(e) => setParams((p) => (p.set('rev', e.target.value), p))}
-              >
-                {detail.revisions.map((x) => (
-                  <option key={x.id} value={x.id}>{formatRevision(x.number)} — {revisionStatus[x.status].label}</option>
-                ))}
-              </Select>
-            </label>
             {activeContracts.map((ac) => (
               <Button
                 key={ac.id}
@@ -131,18 +120,13 @@ export function CompetitionPage() {
                 Gerar solicitação de contrato
               </Button>
             )}
-            {detail.can.createRevision && (
-              <Button icon={<FilePlus2 className="size-4" />} onClick={() => setRevisionDialog(true)}>
-                Nova revisão
-              </Button>
-            )}
-            {/* O envio para aprovação fica na aba "Solicitação de contrato" */}
-            {detail.can.submit && tab !== 'contrato' && can('contract.read') && (
+            {/* O 1º envio fica na aba "Solicitação de contrato"; o das revisões, no mapa */}
+            {detail.can.submit && !isRevision && tab !== 'contrato' && can('contract.read') && (
               <Button icon={<Send className="size-4" />} onClick={() => setTab('contrato')}>
                 Solicitação e envio
               </Button>
             )}
-            {detail.can.submit && !can('contract.read') && (
+            {detail.can.submit && !isRevision && !can('contract.read') && (
               <Button variant="primary" icon={<Send className="size-4" />} onClick={() => setConfirmSubmit(true)}>
                 Enviar para aprovação
               </Button>
@@ -222,6 +206,33 @@ export function CompetitionPage() {
       </div>
 
       {tab === 'mapa' && (
+        <div className="mb-3 flex flex-wrap items-center gap-2" role="group" aria-label="Revisão do mapa">
+          <label className="flex items-center gap-2 text-sm text-text-muted">
+            <GitBranch className="size-4" aria-hidden />
+            <Select
+              aria-label="Revisão"
+              className="h-8 w-auto"
+              value={r.id}
+              onChange={(e) => setParams((p) => (p.set('rev', e.target.value), p))}
+            >
+              {detail.revisions.map((x) => (
+                <option key={x.id} value={x.id}>{formatRevision(x.number)} — {revisionStatus[x.status].label}</option>
+              ))}
+            </Select>
+          </label>
+          {detail.can.createRevision && (
+            <Button icon={<FilePlus2 className="size-4" />} onClick={() => setRevisionDialog(true)}>
+              Nova revisão
+            </Button>
+          )}
+          {detail.can.submit && isRevision && (
+            <Button variant="primary" icon={<Send className="size-4" />} onClick={() => setConfirmSubmit(true)}>
+              Enviar revisão para aprovação
+            </Button>
+          )}
+        </div>
+      )}
+      {tab === 'mapa' && (
         <QcGrid
           detail={detail}
           map={map}
@@ -243,7 +254,7 @@ export function CompetitionPage() {
           competitionId={c.id}
           workId={c.workId}
           canCreate={detail.can.createContract}
-          qcSubmit={{ can: detail.can.submit, pending: m.submit.isPending, issues: map.issues.length, onSubmit: () => setConfirmSubmit(true) }}
+          qcSubmit={{ can: detail.can.submit && !isRevision, pending: m.submit.isPending, issues: map.issues.length, onSubmit: () => setConfirmSubmit(true) }}
           autoCreate={r.status === 'draft'}
           dataForm={detail.can.edit ? <RevisionForm detail={detail} map={map} saving={m.updateRevision.isPending} onSave={(v) => m.updateRevision.mutate(v)} /> : undefined}
         />
@@ -324,7 +335,7 @@ export function CompetitionPage() {
                 const { revisionId } = await newRevision.mutateAsync(reason.trim())
                 setRevisionDialog(false)
                 setReason('')
-                setParams((p) => (p.set('rev', revisionId), p.set('aba', 'vinculos'), p))
+                setParams((p) => (p.set('rev', revisionId), p.set('aba', 'mapa'), p))
               }}
             >
               Criar revisão

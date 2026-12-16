@@ -592,7 +592,7 @@ export type SetBudgetGroupNameInput = z.infer<typeof setBudgetGroupNameSchema>
 
 /** IP escolhido à mão para uma linha do orçamento (null volta ao IP da planilha) */
 export const setLinePlanningSchema = z.object({
-  lineKey: z.string().trim().min(1).max(300),
+  lineKeys: z.array(z.string().trim().min(1).max(300)).min(1).max(20000),
   code: z.string().trim().min(1).max(30).nullable(),
   description: z.string().trim().max(300).nullable().optional(),
 })

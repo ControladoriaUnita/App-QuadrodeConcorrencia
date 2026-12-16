@@ -50,3 +50,32 @@ test('nível de detalhe "Itens" esconde composições e insumos', async ({ page 
   await expect(tabela(page).getByRole('row', { name: /02 Item INFRAESTRUTURA/ })).toBeVisible()
   await expect(insumos(page)).toHaveCount(0)
 })
+
+test('"Selecionar" abre as caixas e vincula várias linhas ao mesmo IP de uma vez', async ({ page }) => {
+  await abrirAlpha(page)
+  await expect(tabela(page).getByRole('checkbox')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Selecionar', exact: true }).click()
+  await page.getByRole('textbox', { name: 'Buscar no orçamento' }).fill('Cimento CP II')
+  const linhas = await insumos(page).count()
+  expect(linhas).toBeGreaterThan(1)
+
+  // Com filtro, marca só o que está em tela
+  await tabela(page).getByRole('checkbox', { name: 'Selecionar todas as linhas' }).check()
+  await expect(page.getByText(new RegExp(`^${linhas} insumo\\(s\\) selecionado`))).toBeVisible()
+  await page.getByRole('button', { name: 'Vincular ao IP' }).click()
+  const dialog = page.getByRole('dialog').filter({ hasText: 'Vínculo de planejamento em massa' })
+  await dialog.getByRole('combobox', { name: 'IP da linha' }).click()
+  await dialog.getByRole('combobox', { name: 'IP da linha' }).fill('IP00104')
+  await dialog.getByRole('option', { name: /IP00104/ }).click()
+  await dialog.getByRole('button', { name: 'Salvar' }).click()
+  await expect(dialog).toBeHidden()
+  // "M" = IP escolhido à mão
+  await expect(tabela(page).getByRole('button', { name: /^IP00104 ?M$/ })).toHaveCount(linhas)
+
+  // Volta todas ao IP do orçamento, também de uma vez
+  await tabela(page).getByRole('checkbox', { name: 'Selecionar todas as linhas' }).check()
+  await page.getByRole('button', { name: 'Vincular ao IP' }).click()
+  await dialog.getByRole('button', { name: 'Voltar ao IP do orçamento' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(insumos(page)).toHaveCount(linhas)
+})

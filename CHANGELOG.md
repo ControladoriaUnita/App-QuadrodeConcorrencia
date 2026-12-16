@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v58 |
-| dev | v58 |
+| produção | v59 |
+| dev | v59 |
+
+## v59 — produção (2026-12-16)
+
+- **Seleção em massa no orçamento.** O botão "Selecionar" abre caixas nas linhas; a de um Item ou composição marca os insumos abaixo que estão em tela. "Vincular ao IP" grava o mesmo IP em todos (ou volta todos ao IP do orçamento). As caixas também valem ao escolher insumos para uma concorrência.
+- **A revisão é só do mapa.** Trocar de revisão, criar uma nova e enviar a revisão (rev01 em diante) para aprovação ficam na aba Mapa de cotação. O primeiro envio do QC continua na Solicitação de contrato.
 
 ## v58 — produção (2026-12-16)
 

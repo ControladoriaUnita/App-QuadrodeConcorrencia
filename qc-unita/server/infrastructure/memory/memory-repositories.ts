@@ -433,14 +433,18 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         else db.t('budget_group_names').delete(key)
         return true
       },
-      async setLinePlanning(workId, lineKey, planning) {
+      async setLinePlanning(workId, lineKeys, planning) {
         const budget = db.find('budgets', (b) => b.workId === workId && b.isCurrent === true)[0]
-        const line = budget && db.find('activity_items', (a) => a.budgetId === budget.id && a.lineKey === lineKey)[0]
-        if (!line) return null
-        const key = `${workId}|${lineKey}`
-        if (planning) db.put('budget_line_planning', { id: key, workId, lineKey, packageCode: planning.code, packageDescription: planning.description })
-        else db.t('budget_line_planning').delete(key)
-        return planning ?? { code: (line.packageCode as string) ?? null, description: (line.packageDescription as string) ?? null }
+        const wanted = new Set(lineKeys)
+        const lines = budget ? db.find('activity_items', (a) => a.budgetId === budget.id && wanted.has(a.lineKey as string)) : []
+        if (lines.length < wanted.size) return null
+        return lines.map((line) => {
+          const lineKey = line.lineKey as string
+          const key = `${workId}|${lineKey}`
+          if (planning) db.put('budget_line_planning', { id: key, workId, lineKey, packageCode: planning.code, packageDescription: planning.description })
+          else db.t('budget_line_planning').delete(key)
+          return { lineKey, ...(planning ?? { code: (line.packageCode as string) ?? null, description: (line.packageDescription as string) ?? null }) }
+        })
       },
     },
 
@@ -742,9 +746,11 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         insertItemReferences(revisionId, itemId, referenceIds, { workId })
       },
 
-      async setDraftLinksPlanning(workId, lineKey, planning) {
+      async setDraftLinksPlanning(workId, lines) {
+        const byKey = new Map(lines.map((l) => [l.lineKey, l]))
         const drafts = new Set(db.find('competition_revisions', (r) => r.status === 'draft' && !r.frozenAt && workOfRevision(r.id) === workId).map((r) => r.id))
-        for (const l of db.find('competition_item_links', (x) => drafts.has(x.revisionId as string) && x.lineKey === lineKey)) {
+        for (const l of db.find('competition_item_links', (x) => drafts.has(x.revisionId as string) && byKey.has(x.lineKey as string))) {
+          const planning = byKey.get(l.lineKey as string)!
           db.update('competition_item_links', l.id, { packageCode: planning.code, packageDescription: planning.description }, audit, { workId })
         }
       },

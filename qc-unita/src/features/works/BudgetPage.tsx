@@ -151,7 +151,7 @@ export function BudgetPage() {
                       options: planningCodes.data?.items ?? [],
                       loading: planningCodes.isLoading,
                       warning: planningCodes.data?.warning ?? null,
-                      onSet: (line, value) => setPlanning.mutateAsync({ lineKey: line.lineKey, code: value?.code ?? null, description: value?.description ?? null }),
+                      onSet: (picked, value) => setPlanning.mutateAsync({ lineKeys: picked.map((l) => l.lineKey), code: value?.code ?? null, description: value?.description ?? null }),
                     }
                   : undefined
               }

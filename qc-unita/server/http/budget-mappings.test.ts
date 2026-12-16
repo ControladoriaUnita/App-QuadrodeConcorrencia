@@ -64,7 +64,7 @@ describe('de-para dos Itens', () => {
     await call('PUT', '/budget-mappings/items', { wbs: '02.02', description: 'TERRAPLENAGEM', planningCode: 'IP00302', planningDescription: 'Servente' })
     const before = await lines(beta.id)
     const manual = before.find((l) => l.activityWbs === '02.01.01')!
-    await call('PUT', `/works/${beta.id}/budget-lines/planning`, { lineKey: manual.lineKey, code: 'IP00104', description: 'Terraplenagem' })
+    await call('PUT', `/works/${beta.id}/budget-lines/planning`, { lineKeys: [manual.lineKey], code: 'IP00104', description: 'Terraplenagem' })
 
     const r = await call<SheetBudgetImportResult>('POST', `/works/${beta.id}/budget-sheet/refresh`, {})
     expect(r.data.warnings).toContain('9 linha(s) sem IP no de-para dos Itens: ficam sem IP até o planejamento escolher.')

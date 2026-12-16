@@ -6,7 +6,8 @@
  *    aprovação ela também é gerada, se ainda faltar.
  *  - Em rascunho: dados, itens e "Atualizar pelo mapa". "Enviar e concluir" só depois do QC aprovado.
  *  - Vínculos de planejamento (IP · Qtd) editáveis pelo Planejamento, também depois do envio.
- *  - O QC é enviado para aprovação daqui (botão "Enviar QC para aprovação"), não do cabeçalho do QC.
+ *  - O 1º envio do QC para aprovação é daqui (botão "Enviar QC para aprovação"). As revisões (R01 em
+ *    diante) são do mapa: criadas e enviadas na aba "Mapa de cotação".
  *  - Itens do contrato em destaque, antes dos dados; os blocos de dados podem ser ocultados
  *    ("Ocultar campos" ou por bloco), e a escolha fica lembrada neste navegador.
  *  - Aditivos e distratos continuam na tela de Contratos.
@@ -123,8 +124,8 @@ export function ContractRequestPanel({ competitionId, workId, canCreate, qcSubmi
               title={canCreate ? 'Dados completos para a solicitação de contrato' : 'Preencha os dados da solicitação de contrato'}
               description={
                 canCreate
-                  ? 'Gere a solicitação para preencher os demais campos e enviar o QC para aprovação por esta tela.'
-                  : 'A solicitação é liberada antes da aprovação do QC. Preencha abaixo a empresa vencedora (ou marque a cotação escolhida no mapa), o tipo de contrato e as datas do serviço e salve: a solicitação é gerada na hora. Depois, envie o QC para aprovação por esta mesma tela.'
+                  ? 'Gere a solicitação para preencher os demais campos antes de enviar o QC para aprovação.'
+                  : 'A solicitação é liberada antes da aprovação do QC. Preencha abaixo a empresa vencedora (ou marque a cotação escolhida no mapa), o tipo de contrato e as datas do serviço e salve: a solicitação é gerada na hora. Depois, envie o QC para aprovação.'
               }
               action={
                 canCreate ? (

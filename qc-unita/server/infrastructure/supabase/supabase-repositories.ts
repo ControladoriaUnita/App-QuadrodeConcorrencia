@@ -511,22 +511,27 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         }
         return true
       },
-      async setLinePlanning(workId, lineKey, planning) {
+      async setLinePlanning(workId, lineKeys, planning) {
         const work = must(await db.from('works').select('budgets(id, is_current)').eq('id', workId).maybeSingle()) as { budgets: { id: string; is_current: boolean }[] } | null
         const current = work?.budgets.find((b) => b.is_current)
         if (!current) return null
-        const lines = must(await db.from('activity_items').select('package_code, package_description').eq('budget_id', current.id).eq('line_key', lineKey).limit(1)) as
-          { package_code: string | null; package_description: string | null }[]
-        if (!lines.length) return null
+        // Em blocos: as chaves vão na URL da consulta
+        const blocks = chunk(lineKeys, 100)
+        const lines: { line_key: string; package_code: string | null; package_description: string | null }[] = []
+        for (const keys of blocks) {
+          lines.push(...(must(await db.from('activity_items').select('line_key, package_code, package_description').eq('budget_id', current.id).in('line_key', keys)) as typeof lines))
+        }
+        if (new Set(lines.map((l) => l.line_key)).size < lineKeys.length) return null
         if (planning) {
+          const updated_at = new Date().toISOString()
           must(await service.from('budget_line_planning').upsert(
-            { work_id: workId, line_key: lineKey, package_code: planning.code, package_description: planning.description, updated_at: new Date().toISOString() },
+            lineKeys.map((line_key) => ({ work_id: workId, line_key, package_code: planning.code, package_description: planning.description, updated_at })),
             { onConflict: 'work_id,line_key' },
           ))
         } else {
-          must(await service.from('budget_line_planning').delete().eq('work_id', workId).eq('line_key', lineKey))
+          for (const keys of blocks) must(await service.from('budget_line_planning').delete().eq('work_id', workId).in('line_key', keys))
         }
-        return planning ?? { code: lines[0]!.package_code, description: lines[0]!.package_description }
+        return lines.map((l) => ({ lineKey: l.line_key, ...(planning ?? { code: l.package_code, description: l.package_description }) }))
       },
     },
 
@@ -874,12 +879,19 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         must(await db.from('competition_items').delete().eq('id', itemId))
       },
 
-      async setDraftLinksPlanning(workId, lineKey, planning) {
+      async setDraftLinksPlanning(workId, lines) {
         const drafts = must(await db.from('competition_revisions').select('id, competitions!competition_id!inner(work_id)')
           .eq('competitions.work_id', workId).eq('status', 'draft').is('frozen_at', null)) as { id: string }[]
         if (!drafts.length) return
-        must(await db.from('competition_item_links').update({ package_code: planning.code, package_description: planning.description })
-          .in('revision_id', drafts.map((r) => r.id)).eq('line_key', lineKey))
+        // Um IP por vez (na escolha em massa é um só); as chaves vão na URL, em blocos
+        const byPlanning = new Map<string, typeof lines>()
+        for (const l of lines) byPlanning.set(`${l.code}|${l.description}`, [...(byPlanning.get(`${l.code}|${l.description}`) ?? []), l])
+        for (const group of byPlanning.values()) {
+          for (const part of chunk(group, 100)) {
+            must(await db.from('competition_item_links').update({ package_code: part[0]!.code, package_description: part[0]!.description })
+              .in('revision_id', drafts.map((r) => r.id)).in('line_key', part.map((l) => l.lineKey)))
+          }
+        }
       },
 
       async workCommitments(workId) {

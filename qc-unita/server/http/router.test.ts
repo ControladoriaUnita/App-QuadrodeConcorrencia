@@ -384,7 +384,7 @@ describe('obra e vínculos de planejamento', () => {
     const { data: d } = await call<CompetitionDetailDTO>('GET', `/competitions/${pav.id}`)
     const link = d.links[0]!
     const target = ips.data.items.find((i) => i.code !== link.packageCode)!
-    const r = await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKey: link.lineKey, code: target.code, description: target.description })
+    const r = await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKeys: [link.lineKey], code: target.code, description: target.description })
     expect(r.status).toBe(200)
     const line = (await call<BudgetLineUsageDTO[]>('GET', `/works/${alpha.id}/budget-lines`)).data.find((l) => l.lineKey === link.lineKey)!
     expect(line.packageCode).toBe(target.code)
@@ -392,11 +392,22 @@ describe('obra e vínculos de planejamento', () => {
     const { data: after } = await call<CompetitionDetailDTO>('GET', `/competitions/${pav.id}`)
     expect(after.links.find((l) => l.id === link.id)!.packageCode).toBe(target.code)
     // Voltar ao IP da planilha
-    await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKey: link.lineKey, code: null })
+    await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKeys: [link.lineKey], code: null })
     const back = (await call<BudgetLineUsageDTO[]>('GET', `/works/${alpha.id}/budget-lines`)).data.find((l) => l.lineKey === link.lineKey)!
     expect(back.packageCode).toBe(link.packageCode)
     expect(back.packageManual).toBe(false)
-    expect((await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKey: 'nao-existe', code: 'IP1' })).status).toBe(404)
+    // Em massa: todas as linhas de uma vez; com uma chave inexistente, nenhuma muda
+    const all0 = (await call<BudgetLineUsageDTO[]>('GET', `/works/${alpha.id}/budget-lines`)).data
+    const keys = [link.lineKey!, ...all0.filter((l) => l.lineKey !== link.lineKey).slice(0, 4).map((l) => l.lineKey)]
+    const ipsOf = async () => (await call<BudgetLineUsageDTO[]>('GET', `/works/${alpha.id}/budget-lines`)).data.filter((l) => keys.includes(l.lineKey)).map((l) => l.packageCode)
+    const original = await ipsOf()
+    expect((await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKeys: [...keys, 'nao-existe'], code: 'IP1' })).status).toBe(404)
+    expect(await ipsOf()).toEqual(original)
+    expect((await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKeys: keys, code: target.code, description: target.description })).data).toEqual({ changed: 5 })
+    expect(await ipsOf()).toEqual(keys.map(() => target.code))
+    expect((await call<CompetitionDetailDTO>('GET', `/competitions/${pav.id}`)).data.links.find((l) => l.id === link.id)!.packageCode).toBe(target.code)
+    await call('PUT', `/works/${alpha.id}/budget-lines/planning`, { lineKeys: keys, code: null })
+    expect(await ipsOf()).toEqual(original)
   })
 
   it('nome dos Itens da EAP editável, salvo por obra e removível', async () => {
