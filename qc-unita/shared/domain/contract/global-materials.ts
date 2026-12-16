@@ -11,6 +11,9 @@ import { Decimal } from '../decimal'
 
 const SCALE = 4
 
+/** Insumo do UAU que recebe a parte de material dos contratos globais ("Materiais para contratos globais", VB) */
+export const GLOBAL_MATERIAL = { code: 'IM07922', description: 'Materiais para contratos globais', unit: 'VB' } as const
+
 export interface GlobalMaterialItem {
   id: string
   totalPrice: Decimal | string
@@ -61,4 +64,62 @@ export function globalMaterials(items: GlobalMaterialItem[]): GlobalMaterials {
     service: contract.minus(total),
     byPackage: [...pkg.entries()].map(([packageCode, amount]) => ({ packageCode, amount })).sort((a, b) => b.amount.compare(a.amount)),
   }
+}
+
+export interface ContractLineForErp {
+  code: string
+  description?: string
+  kind: 'service' | 'material'
+  unit?: string
+  quantity: string
+  unitPrice: string
+  totalPrice: string
+  pctMaterial: string
+  links: { planningCode: string; amount: string }[]
+}
+
+/**
+ * Itens do contrato para o UAU com a linha de material dos contratos globais: em cada item com %
+ * de material, a parte de material (total × %) sai do item (preço unitário e vínculos menores) e vai
+ * para uma linha IM07922 (1 VB). Os vínculos da linha de material são o que saiu de cada IP, então o
+ * total do contrato e o total vinculado a cada IP não mudam. Sem % de material, os itens vão como estão.
+ */
+export function withGlobalMaterialLine(items: ContractLineForErp[]): Omit<ContractLineForErp, 'totalPrice' | 'pctMaterial'>[] {
+  const strip = ({ totalPrice: _t, pctMaterial: _p, ...rest }: ContractLineForErp) => rest
+  let material = Decimal.ZERO
+  const materialLinks = new Map<string, Decimal>()
+  const out = items.map((i) => {
+    const pct = Decimal.from(i.pctMaterial)
+    const qty = Decimal.from(i.quantity)
+    const total = Decimal.from(i.totalPrice)
+    if (!pct.isPositive() || qty.isZero() || total.isZero()) return strip(i)
+    const unitPrice = total.minus(total.times(pct)).div(qty, 4)
+    const service = qty.times(unitPrice).round(2)
+    const part = total.minus(service)
+    if (!part.isPositive()) return strip(i)
+    material = material.plus(part)
+    // Vínculos do serviço na mesma proporção; item todo vinculado fecha exatamente no novo total
+    const linked = Decimal.sum(i.links.map((l) => l.amount))
+    const scaled = i.links.map((l) => Decimal.from(l.amount).times(service).div(total, 2))
+    const target = linked.gte(total) ? service : Decimal.min(Decimal.sum(scaled), service)
+    if (scaled.length) scaled[scaled.length - 1] = scaled[scaled.length - 1]!.plus(target.minus(Decimal.sum(scaled)))
+    i.links.forEach((l, k) => {
+      const ip = l.planningCode
+      materialLinks.set(ip, (materialLinks.get(ip) ?? Decimal.ZERO).plus(Decimal.from(l.amount).minus(scaled[k]!)))
+    })
+    return { ...strip(i), unitPrice: unitPrice.toFixed(4), links: i.links.map((l, k) => ({ ...l, amount: scaled[k]!.toFixed(2) })).filter((l) => Decimal.from(l.amount).isPositive()) }
+  })
+  if (!material.isPositive()) return out
+  return [
+    ...out,
+    {
+      code: GLOBAL_MATERIAL.code,
+      description: GLOBAL_MATERIAL.description,
+      kind: 'material',
+      unit: GLOBAL_MATERIAL.unit,
+      quantity: '1',
+      unitPrice: material.toFixed(2),
+      links: [...materialLinks].filter(([, a]) => a.isPositive()).map(([planningCode, a]) => ({ planningCode, amount: a.toFixed(2) })),
+    },
+  ]
 }

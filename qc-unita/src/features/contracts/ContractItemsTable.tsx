@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react'
 import { Package, Pencil } from 'lucide-react'
 import type { ContractItemDTO, ContractRequestDTO, UpdateContractItemInput } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
-import { globalMaterials } from '@shared/domain/contract/global-materials'
+import { GLOBAL_MATERIAL, globalMaterials } from '@shared/domain/contract/global-materials'
 import { Alert, Badge, Button, Card, CardHeader, DecimalInput, Dialog, InlineTextInput } from '@/components/ui'
 import { usePackages } from '@/features/competitions/api'
 import { AllocationsEditor, allocationsTotal, type AllocationRow } from './AllocationsEditor'
@@ -144,10 +144,10 @@ export function ContractItemsTable({ c, onUpdate, onAllocations }: {
                 <td className={cn(td, 'font-semibold')} colSpan={5}>
                   <p className="flex items-center gap-1.5 text-info">
                     <Package className="size-4" aria-hidden />
-                    Materiais globais
+                    {GLOBAL_MATERIAL.code} · {GLOBAL_MATERIAL.description}
                   </p>
                   <p className="text-[11px] leading-4 font-normal text-text-muted">
-                    Soma do material de {materials.byItem.size} linha(s): total da linha × % material. Valor já incluso nos itens acima.
+                    Soma do material de {materials.byItem.size} linha(s): total da linha × % material. No UAU vai como esta linha (1 {GLOBAL_MATERIAL.unit}) e o valor sai das linhas acima; o total do contrato não muda.
                   </p>
                 </td>
                 <td className={cn(td, 'text-right font-semibold whitespace-nowrap text-info')}>{formatBRL(materials.total)}</td>

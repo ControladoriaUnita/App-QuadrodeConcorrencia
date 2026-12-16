@@ -415,6 +415,29 @@ describe('aditivos', () => {
     db.put('contract_requests', original)
   })
 
+  it('contrato global: % de material vira a linha IM07922 no UAU; o total do contrato e o vínculo de cada IP não mudam', async () => {
+    const id = await seeded()
+    const db = getMemoryDb()
+    const original = db.get('contract_requests', id)!
+    const rows = db.find('contract_request_items', (i) => i.contractRequestId === id)
+    const first = rows[0]!
+    db.put('contract_request_items', { ...first, pctMaterial: '0.400000' })
+    db.put('contract_requests', { ...original, erpContractId: null, erpAdvanceOrders: null })
+    const push = vi.spyOn(getErpProvider(), 'pushContract')
+    const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
+    const items = push.mock.calls[0]![0].items
+    push.mockRestore()
+    const sum = (xs: { quantity: string; unitPrice: string }[]) => xs.reduce((t, i) => t + Number(i.quantity) * Number(i.unitPrice), 0)
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(items.at(-1)).toMatchObject({ code: 'IM07922', kind: 'material', quantity: '1' })
+    expect(Number(items.at(-1)!.unitPrice)).toBeCloseTo(Number(c.items.find((i) => i.id === first.id)!.totalPrice) * 0.4, 2)
+    expect(items).toHaveLength(c.items.length + 1)
+    expect(sum(items)).toBeCloseTo(Number(c.totalAmount), 1)
+    db.put('contract_request_items', first)
+    db.put('contract_requests', original)
+  })
+
   it('anexos: todo contrato leva a imagem do fluxo de aprovação; anexo novo depois do envio volta a poder ser enviado', async () => {
     const id = await seeded()
     const db = getMemoryDb()

@@ -21,6 +21,7 @@ import { lineTotal } from '@shared/domain/competition/best-condition'
 import { computeScope } from '@shared/domain/competition/scope'
 import type { QcMap } from '@shared/domain/competition/qc-map'
 import { computeDistribution } from '@shared/domain/contract/distribution'
+import { GLOBAL_MATERIAL } from '@shared/domain/contract/global-materials'
 import { Badge, Button, ConfirmDialog, DecimalInput, InlineTextInput } from '@/components/ui'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatDecimal, formatPercent, formatQuantity, formatVariation } from '@/utils/format'
@@ -85,6 +86,21 @@ export function QcGrid({ detail, map, today, saving, onPrice, onUpdateItem, onAd
   const chosen = map.chosen
   const scope = useMemo(() => computeScope(detail, map), [detail, map])
   const hasOutOfScope = scope.outOfScopeItems > 0
+  // Linha de material dos contratos globais (IM07922): Σ (total da linha × % material) de cada coluna
+  const material = (() => {
+    const withPct = items.filter((i) => domainItemById.get(i.id)?.pctMaterial.isPositive())
+    if (!withPct.length) return null
+    const part = (i: QcItemDTO, csId: string | null | undefined) => {
+      const unit = csId ? priceOf(i.id, csId) : null
+      const d = domainItemById.get(i.id)!
+      return unit !== null && Decimal.from(unit).isPositive() ? lineTotal(Decimal.from(unit), d.quantity).times(d.pctMaterial) : Decimal.ZERO
+    }
+    return {
+      bySupplier: new Map(suppliers.map((s) => [s.id, Decimal.sum(withPct.map((i) => part(i, s.id)))])),
+      best: Decimal.sum(withPct.map((i) => (map.bestByItem.get(i.id)?.totalPrice ?? Decimal.ZERO).times(domainItemById.get(i.id)!.pctMaterial))),
+      chosen: Decimal.sum(withPct.map((i) => part(i, chosenOf(i)))),
+    }
+  })()
   /** Colunas antes do orçado: insumo, unidade, quantidade, fora de escopo (2) e distribuição (se aberta) */
   const lead = 5 + (showDist ? 5 : 0)
 
@@ -448,6 +464,22 @@ export function QcGrid({ detail, map, today, saving, onPrice, onUpdateItem, onAd
                 </>
               }
             />
+            {material && (
+              <FooterRow
+                label={`Material · ${GLOBAL_MATERIAL.code}`}
+                hint={`${GLOBAL_MATERIAL.description} · Σ total × % material, sai do serviço no contrato`}
+                before={lead}
+                budget={EMPTY}
+                cells={suppliers.map((s) => (
+                  <Fragment key={s.id}>
+                    <td className={cn(td, 'border-l bg-ink-50')} />
+                    <td className={cn(td, 'bg-ink-50 text-ink-700')}>{formatBRL(material.bySupplier.get(s.id) ?? Decimal.ZERO)}</td>
+                  </Fragment>
+                ))}
+                best={<td colSpan={4} className={cn(td, 'border-l bg-success-soft text-ink-700')}>{formatBRL(material.best)}</td>}
+                chosen={<td colSpan={4} className={cn(td, 'border-l bg-info-soft text-ink-700')}>{formatBRL(material.chosen)}</td>}
+              />
+            )}
             {hasOutOfScope && (
               <>
                 <FooterRow

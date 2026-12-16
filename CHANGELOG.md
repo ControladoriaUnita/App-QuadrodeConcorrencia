@@ -21,7 +21,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v50 |
-| dev | v51 |
+| dev | v52 |
+
+## v52 — dev (2026-12-16)
+
+- **Linha de material dos contratos globais com o insumo IM07922 ("Materiais para contratos globais", VB no UAU).**
+  - No mapa do QC, quando algum insumo tem % de material, o rodapé ganha a linha "Material · IM07922". Ela mostra, em cada fornecedor, na melhor condição e na escolha, a soma de total da linha × % material.
+  - Na solicitação, a linha de materiais globais passa a mostrar o insumo IM07922 e explica como vai ao UAU.
+  - No "Enviar ao UAU", a parte de material de cada item (total × %) sai do item (preço unitário e vínculos menores) e vai numa linha IM07922 com quantidade 1. Os vínculos dessa linha são o que saiu de cada IP: o total do contrato e o total vinculado a cada IP não mudam, e a parte de item sem IP continua sem vínculo.
+  - Sem % de material, o contrato vai ao UAU exatamente como antes.
 
 ## v51 — dev (2026-12-16)
 

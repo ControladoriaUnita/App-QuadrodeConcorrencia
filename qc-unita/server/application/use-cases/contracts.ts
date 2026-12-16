@@ -24,6 +24,7 @@ import type {
   UpdateContractRequestInput,
 } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
+import { withGlobalMaterialLine } from '../../../shared/domain/contract/global-materials'
 import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { buildQcMap } from '../../../shared/domain/competition/qc-map'
 import { DomainError } from '../../../shared/domain/competition/revision'
@@ -509,15 +510,18 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
   ].filter((m): m is string => !!m)
   if (problems.length) throw new AppError('CONTRACT_ERP_INVALID', `Não dá para enviar ao UAU: ${problems.join(' ')}`, 422)
 
-  const items = c.items.map((i) => ({
+  // Com % de material, a parte de material sai dos itens e vai numa linha IM07922 (contratos globais)
+  const items = withGlobalMaterialLine(c.items.map((i) => ({
     code: i.code,
     description: i.description,
     kind: kindOf(i.code)!,
     unit: i.unit,
     quantity: i.quantity,
     unitPrice: i.unitPrice,
+    totalPrice: i.totalPrice,
+    pctMaterial: i.pctMaterial,
     links: i.allocations.filter((a) => a.packageCode && Decimal.from(a.amount).gt(0)).map((a) => ({ planningCode: a.packageCode!, amount: a.amount })),
-  }))
+  })))
   let erpContractId = c.erpContractId
   if (!erpContractId) {
     erpContractId = (
