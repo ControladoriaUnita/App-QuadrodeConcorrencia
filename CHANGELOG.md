@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v50 |
+| produção | v53 |
 | dev | v53 |
 
-## v53 — dev (2026-12-16)
+## v53 — produção (2026-12-16)
 
 - **Medição pelo mapa da estrutura.** Com estrutura, a nova medição abre no "Mapa da torre":
   - Cada torre é um prédio com os pavimentos empilhados, o mais alto em cima.
@@ -33,19 +33,20 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
   - A visão "Tabela" (a grade da v50) continua disponível, e o saldo, o total e os botões de salvar e enviar não mudaram.
 - **Vincular estrutura a contratos pela tela de Estruturas.** Cada estrutura gravada no UAU mostra os contratos vinculados e ganha o botão "Vincular a contratos", com os contratos da obra no UAU. A regra continua: o vínculo de um contrato só muda enquanto ele não tiver medição.
 
-## v52 — dev (2026-12-16)
+## v52 (2026-12-16)
 
 - **Linha de material dos contratos globais com o insumo IM07922 ("Materiais para contratos globais", VB no UAU).**
   - No mapa do QC, quando algum insumo tem % de material, o rodapé ganha a linha "Material · IM07922". Ela mostra, em cada fornecedor, na melhor condição e na escolha, a soma de total da linha × % material.
   - Na solicitação, a linha de materiais globais passa a mostrar o insumo IM07922 e explica como vai ao UAU.
   - No "Enviar ao UAU", a parte de material de cada item (total × %) sai do item (preço unitário e vínculos menores) e vai numa linha IM07922 com quantidade 1. Os vínculos dessa linha são o que saiu de cada IP: o total do contrato e o total vinculado a cada IP não mudam, e a parte de item sem IP continua sem vínculo.
   - Sem % de material, o contrato vai ao UAU exatamente como antes.
+  - Testado na CTEST: contrato nº 30 com IS01434 R$ 60 + IM07922 R$ 40, os dois vinculados ao IP00102 (conferido pelo usuário no UAU).
 
-## v51 — dev (2026-12-16)
+## v51 (2026-12-16)
 
 - **Orçamento: colunas com largura ajustável, como no Excel.** Arraste a borda direita do cabeçalho para alargar ou estreitar a coluna. A largura fica salva no navegador de cada usuário; duplo clique na borda volta ao padrão. Vale também para o orçamento da nova concorrência, com larguras salvas à parte.
 
-## v50 — produção (2026-12-15)
+## v50 (2026-12-15)
 
 Medições refeitas: a tela ficou mais simples e a medição passou a ser gravada no UAU (teste real na CTEST, contrato 28: medição nº 1 com dois pavimentos).
 - **Corrigido: a medição era recusada pelo UAU.** O campo `Item` da medição levava a ordem da linha (1, 2…). Agora leva o número do item no contrato, que se repete quando o mesmo serviço é medido em vários pavimentos.
