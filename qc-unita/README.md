@@ -218,7 +218,7 @@ supabase/
 
 - **Melhor condição**: menor R$ unitário > 0 entre fornecedores participantes; empate → coluna mais à esquerda; total = unitário × quantidade equalizada (4 casas).
 - **Ranking**: só propostas completas (todos os itens com quantidade). Resultado = verba disponível − total; % sobre o total orçado.
-- **Revisões**: só rascunho é editável; uma revisão aberta por vez; nova revisão copia a última aprovada/reprovada.
+- **Revisões**: só rascunho é editável; uma revisão aberta por vez; nova revisão copia o rascunho corrente (que passa a "Substituída", só leitura, para comparar as negociações) ou a última aprovada/reprovada. Em aprovação, não se cria revisão.
 - **Aprovação**: sequencial; quem decide precisa do papel da etapa (global ou na obra); reprovação exige comentário; Diretoria só acima de R$ 500 mil (configurável em `approval_steps`).
 - **Congelamento**: aprovada ⇒ snapshot JSON canônico + SHA-256; triggers `guard_frozen_revision*` bloqueiam qualquer UPDATE/DELETE na revisão e nos filhos, inclusive vindos do ERP ou do service role. Única transição permitida: `approved → superseded`.
 - **Validação de envio**: datas, responsáveis, tipo de contrato, vencedora + justificativa, ≥ 3 fornecedores participantes, todos os itens cotados, CND da vencedora vigente.

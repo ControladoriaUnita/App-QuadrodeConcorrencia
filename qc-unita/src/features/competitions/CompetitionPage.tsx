@@ -323,7 +323,7 @@ export function CompetitionPage() {
         open={revisionDialog}
         onClose={() => setRevisionDialog(false)}
         title="Nova revisão"
-        description={`A ${formatRevision(detail.revisions.length)} será criada a partir da última revisão aprovada/reprovada, com itens, fornecedores e preços copiados. A revisão anterior permanece congelada.`}
+        description={`A ${formatRevision(detail.revisions.length)} será criada a partir da ${r.status === 'draft' ? 'revisão atual' : 'última revisão aprovada/reprovada'}, com itens, fornecedores e preços copiados. A revisão anterior fica guardada, só para consulta.`}
         footer={
           <>
             <Button variant="ghost" className="mr-auto" onClick={() => setRevisionDialog(false)}>Cancelar</Button>

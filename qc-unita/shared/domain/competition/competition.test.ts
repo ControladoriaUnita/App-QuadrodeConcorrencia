@@ -82,7 +82,8 @@ describe('consolidação por fornecedor e orçamento', () => {
 describe('revisões', () => {
   it('numeração e abertura', () => {
     expect(nextRevisionNumber([{ number: 0 }, { number: 1 }])).toBe(2)
-    expect(canCreateRevision([{ status: 'draft' }]).ok).toBe(false)
+    expect(canCreateRevision([{ status: 'draft' }]).ok).toBe(true)
+    expect(canCreateRevision([{ status: 'in_approval' }]).ok).toBe(false)
     expect(canCreateRevision([{ status: 'approved' }]).ok).toBe(true)
     expect(canCreateRevision([{ status: 'approved' }, { status: 'in_approval' }]).ok).toBe(false)
   })

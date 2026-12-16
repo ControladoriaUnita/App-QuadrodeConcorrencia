@@ -647,7 +647,21 @@ export async function createRevision(repos: Repositories, ctx: RequestContext, c
   const check = canCreateRevision(data.revisions)
   if (!check.ok) throw new DomainError('REVISION_NOT_ALLOWED', check.reason!)
   const base = baseRevisionFor(data.revisions)!
-  const revisionId = await repos.competitions.cloneRevision(base.id, reason)
+  // Rascunho que dá lugar à nova revisão: deixa de ser o aberto antes da cópia (só há um por QC no banco)
+  const fromDraft = base.status === 'draft'
+  if (fromDraft) await repos.competitions.setRevisionStatus(base.id, { status: 'superseded' })
+  let revisionId: string
+  try {
+    revisionId = await repos.competitions.cloneRevision(base.id, reason)
+  } catch (e) {
+    if (fromDraft) await repos.competitions.setRevisionStatus(base.id, { status: 'draft' })
+    throw e
+  }
+  // A cópia do banco não traz a vencedora; sem ela, a solicitação em rascunho seria cancelada na próxima edição
+  if (fromDraft) {
+    const { winnerSupplierId, winnerJustification } = data.revision
+    await repos.competitions.updateRevision(revisionId, { winnerSupplierId, winnerJustification })
+  }
   if (data.competition.status === 'contracted') await repos.competitions.updateCompetition(competitionId, { status: 'contracted' })
   await recompute(repos, competitionId, revisionId)
   return { revisionId }

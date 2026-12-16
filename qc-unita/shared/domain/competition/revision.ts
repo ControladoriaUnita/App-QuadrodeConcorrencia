@@ -9,7 +9,8 @@
  *
  * - Só a revisão em rascunho é editável.
  * - Apenas uma revisão aberta (draft/in_approval) por concorrência.
- * - Nova revisão parte da última aprovada ou rejeitada (cópia integral).
+ * - Nova revisão parte do rascunho corrente (rodada de negociação: ele vira "superseded", sem congelar,
+ *   e fica só para comparação) ou da última aprovada ou rejeitada (cópia integral).
  */
 import { Decimal } from '../decimal'
 import type { ChosenQuotation } from './chosen-quotation'
@@ -55,11 +56,11 @@ export function assertEditable(rev: Pick<RevisionHeader, 'status' | 'frozenAt' |
 }
 
 export function canCreateRevision(revisions: Pick<RevisionHeader, 'status'>[]): { ok: boolean; reason?: string } {
-  if (revisions.some((r) => r.status === 'draft' || r.status === 'in_approval')) {
-    return { ok: false, reason: 'Já existe uma revisão aberta (rascunho ou em aprovação).' }
+  if (revisions.some((r) => r.status === 'in_approval')) {
+    return { ok: false, reason: 'A revisão corrente está em aprovação. Aguarde a decisão para criar outra.' }
   }
-  if (!revisions.some((r) => r.status === 'approved' || r.status === 'rejected')) {
-    return { ok: false, reason: 'Não há revisão aprovada ou reprovada para servir de base.' }
+  if (!revisions.some((r) => r.status === 'draft' || r.status === 'approved' || r.status === 'rejected')) {
+    return { ok: false, reason: 'Não há revisão para servir de base.' }
   }
   return { ok: true }
 }
@@ -68,12 +69,14 @@ export function nextRevisionNumber(revisions: Pick<RevisionHeader, 'number'>[]):
   return revisions.reduce((max, r) => Math.max(max, r.number), -1) + 1
 }
 
-/** Revisão base para a próxima: a de maior número entre aprovadas/rejeitadas. */
+/** Revisão base para a próxima: o rascunho corrente; sem ele, a de maior número entre aprovadas/rejeitadas. */
 export function baseRevisionFor<T extends Pick<RevisionHeader, 'number' | 'status'>>(revisions: T[]): T | null {
   return (
+    revisions.find((r) => r.status === 'draft') ??
     [...revisions]
       .filter((r) => r.status === 'approved' || r.status === 'rejected')
-      .sort((a, b) => b.number - a.number)[0] ?? null
+      .sort((a, b) => b.number - a.number)[0] ??
+    null
   )
 }
 

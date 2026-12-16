@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v60 |
-| dev | v60 |
+| produção | v61 |
+| dev | v61 |
+
+## v61 — produção (2026-12-16)
+
+- **Revisão do mapa antes da aprovação.** Com o QC em rascunho já dá para criar novas revisões, uma por rodada de negociação. A nova copia tudo, inclusive a vencedora indicada; a anterior passa a "Substituída", só para consulta, e não conta no orçamento. Com o QC em aprovação, continua bloqueado criar revisão.
 
 ## v60 — produção (2026-12-16)
 
