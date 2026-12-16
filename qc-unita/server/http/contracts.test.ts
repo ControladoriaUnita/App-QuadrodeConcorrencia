@@ -494,6 +494,9 @@ describe('aditivos', () => {
     expect((await call('PUT', `/contracts/${id}/structure`, { structureId: s.id }, PLAN)).status).toBe(403)
     expect((await call('PUT', `/contracts/${id}/structure`, { structureId: s.id })).status).toBe(200)
     expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.structureId).toBe(s.id)
+    // A lista de contratos da obra diz a estrutura de cada um (tela de Estruturas › Vincular a contratos)
+    const { data: workContracts } = await call<{ id: string; structureId?: string | null }[]>('GET', `/contracts?workId=${c.work.id}`)
+    expect(workContracts.find((x) => x.id === id)!.structureId).toBe(s.id)
 
     const service = c.items.find((i) => /^IS/.test(i.code))!
     const line = (sequence: string | null, quantity = '0.1') => ({ contractItemId: service.id, quantity, percent: null, sequence })

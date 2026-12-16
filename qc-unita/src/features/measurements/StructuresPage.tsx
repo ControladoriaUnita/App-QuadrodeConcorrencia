@@ -1,16 +1,18 @@
 /**
  * Estruturas da obra (torres e pavimentos): montadas no app e gravadas no UAU (Estrutura), para a
  * medição apontar onde o serviço foi feito. Depois de gravada no UAU, a estrutura não muda pelo app.
+ * Estrutura gravada pode ser vinculada aos contratos da obra no UAU (até a primeira medição de cada um).
  */
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { Pencil, Plus, Send, Server, Trash2 } from 'lucide-react'
+import { Link2, Pencil, Plus, Send, Server, Trash2 } from 'lucide-react'
 import type { SaveStructureInput, WorkStructureDTO } from '@shared/contracts'
 import { Alert, Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, EmptyState, Field, Input, Select, Skeleton } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
+import { useContracts } from '@/features/contracts/api'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
-import { useStructureMutations, useStructures } from './api'
+import { useLinkStructure, useStructureMutations, useStructures } from './api'
 
 type Entry = SaveStructureInput['entries'][number]
 const blank = (): Entry => ({ sequence: '', kind: 'item', itemCode: '', itemDescription: '' })
@@ -23,6 +25,11 @@ export function StructuresPage() {
   const canManage = useAuth().can('contract.manage')
   const [editing, setEditing] = useState<{ id: string | null; description: string; entries: Entry[] } | null>(null)
   const [confirm, setConfirm] = useState<{ kind: 'send' | 'remove'; s: WorkStructureDTO } | null>(null)
+  const contracts = useContracts({ workId })
+  const inErp = (contracts.data ?? []).filter((c) => c.erpContractId && c.status !== 'cancelled')
+  const link = useLinkStructure(workId)
+  // Vínculo de uma estrutura gravada com os contratos: ids marcados
+  const [linking, setLinking] = useState<{ s: WorkStructureDTO; ids: Set<string> } | null>(null)
 
   if (q.error) return <Alert tone="error" title="Não foi possível carregar a obra">{(q.error as Error).message}</Alert>
   if (!data || !ov) return <WorkPageSkeleton />
@@ -108,7 +115,21 @@ export function StructuresPage() {
                     <p className="truncate text-sm text-text-muted">
                       {s.entries.map((e) => `${e.sequence} ${e.itemDescription}`).join(' · ')}
                     </p>
+                    {s.sentAt && (
+                      <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-text-muted">
+                        <Link2 className="size-3.5" aria-hidden />
+                        {inErp.filter((c) => c.structureId === s.id).map((c) => (
+                          <Badge key={c.id}>UAU nº {c.erpContractId} · {c.supplierName}</Badge>
+                        ))}
+                        {!inErp.some((c) => c.structureId === s.id) && <span>Nenhum contrato vinculado</span>}
+                      </div>
+                    )}
                   </div>
+                  {canManage && s.sentAt && inErp.length > 0 && (
+                    <Button size="sm" icon={<Link2 className="size-4" />} onClick={() => { link.reset(); setLinking({ s, ids: new Set(inErp.filter((c) => c.structureId === s.id).map((c) => c.id)) }) }}>
+                      Vincular a contratos
+                    </Button>
+                  )}
                   {canManage && !s.sentAt && (
                     <div className="flex gap-1">
                       {s.erpCode === null && (
@@ -136,6 +157,49 @@ export function StructuresPage() {
         onCancel={() => setConfirm(null)}
         onConfirm={() => void m.send.mutateAsync(confirm!.s.id).finally(() => setConfirm(null)).catch(() => {})}
       />
+      <ConfirmDialog
+        open={!!linking}
+        title={`Vincular “${linking?.s.description ?? ''}” a contratos`}
+        description="A medição do contrato passa a ser feita pelos pavimentos ou apartamentos desta estrutura. O vínculo só muda enquanto o contrato não tiver medição."
+        confirmLabel="Salvar vínculos"
+        loading={link.isPending}
+        onCancel={() => setLinking(null)}
+        onConfirm={() => {
+          if (!linking) return
+          const changes = inErp
+            .filter((c) => linking.ids.has(c.id) !== (c.structureId === linking.s.id))
+            .map((c) => ({ contractId: c.id, structureId: linking.ids.has(c.id) ? linking.s.id : null }))
+          void link.mutateAsync(changes).then(() => setLinking(null), () => {})
+        }}
+      >
+        {linking && (
+          <div className="grid gap-2">
+            {inErp.map((c) => {
+              const other = c.structureId && c.structureId !== linking.s.id ? list.data?.find((x) => x.id === c.structureId) : null
+              return (
+                <label key={c.id} className="flex items-start gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 size-4 accent-primary"
+                    checked={linking.ids.has(c.id)}
+                    onChange={(e) => {
+                      const ids = new Set(linking.ids)
+                      if (e.target.checked) ids.add(c.id)
+                      else ids.delete(c.id)
+                      setLinking({ ...linking, ids })
+                    }}
+                  />
+                  <span>
+                    UAU nº {c.erpContractId} · {c.supplierName} · {c.code}
+                    {other && <span className="block text-xs text-warning">Hoje vinculado a “{other.description}”: marcar troca a estrutura.</span>}
+                  </span>
+                </label>
+              )
+            })}
+            {link.error && <Alert tone="error" className="whitespace-pre-line">{(link.error as ApiError).message}</Alert>}
+          </div>
+        )}
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirm?.kind === 'remove'}
         title="Excluir a estrutura?"

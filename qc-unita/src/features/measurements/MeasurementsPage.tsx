@@ -58,7 +58,9 @@ export function MeasurementsPage() {
 }
 
 type Item = ContractRequestDTO['items'][number]
-type Floor = { sequence: string; tower: string; name: string }
+/** Unidade medida: pavimento (estrutura de 2 níveis) ou apartamento (3 níveis, com o pavimento em floor) */
+type Floor = { sequence: string; tower: string; towerSeq: string; floor: string | null; floorSeq: string | null; name: string }
+const unitLabel = (f: Floor) => [f.tower, f.floor, f.name].filter(Boolean).join(' · ')
 
 const ZERO = Decimal.from(0)
 const qty = (d: Decimal) => formatQuantity(d.toFixed(4))
@@ -69,15 +71,22 @@ const nextDay = (iso: string) => {
   return d.toISOString().slice(0, 10)
 }
 
-/** Pavimentos (itens da estrutura) com a torre (nível pai) de cada um */
+/**
+ * Unidades medidas (itens da estrutura) com a torre e o pavimento de cada uma.
+ * 2 níveis (torre › pavimento): o item é o pavimento. 3 níveis (torre › pavimento › apartamento): o
+ * item é o apartamento e o pavimento é o nível pai.
+ */
 function floorsOf(s: WorkStructureDTO | undefined): Floor[] {
   if (!s) return []
+  const levels = new Map(s.entries.filter((e) => e.kind === 'level').map((e) => [e.sequence, e.itemDescription]))
   return s.entries
     .filter((e) => e.kind === 'item')
     .map((e) => {
-      const parent = e.sequence.split('.').slice(0, -1).join('.')
-      const tower = s.entries.find((t) => t.kind === 'level' && t.sequence === parent)
-      return { sequence: e.sequence, tower: tower?.itemDescription ?? '', name: e.itemDescription }
+      const parts = e.sequence.split('.')
+      const ancestors = parts.slice(1).map((_, k) => parts.slice(0, k + 1).join('.')).filter((q) => levels.has(q))
+      const tower = ancestors[0]
+      const floor = ancestors.length > 1 ? ancestors.at(-1)! : null
+      return { sequence: e.sequence, tower: tower ? levels.get(tower)! : '', towerSeq: tower ?? '', floor: floor ? levels.get(floor)! : null, floorSeq: floor, name: e.itemDescription }
     })
 }
 
@@ -110,7 +119,7 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
   const floors = floorsOf(structure)
   const floorLabel = (seq: string | null) => {
     const f = floors.find((x) => x.sequence === seq)
-    return f ? `${f.tower ? `${f.tower} · ` : ''}${f.name}` : (seq ?? '')
+    return f ? unitLabel(f) : (seq ?? '')
   }
   const itemOf = (id: string) => c.items.find((i) => i.id === id)
   const valueOf = (x: MeasurementDTO) => Decimal.sum(x.lines.map((l) => { const it = itemOf(l.contractItemId); return it ? Decimal.from(l.quantity).times(it.unitPrice) : ZERO }))
@@ -140,7 +149,7 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
       <Card>
         <CardHeader
           title="Como medir"
-          description={structure ? `Por pavimento, na estrutura “${structure.description}” (${floors.length} pavimento(s)).` : 'No total: cada serviço é medido no período, sem pavimento.'}
+          description={structure ? `Por ${floors.some((f) => f.floor) ? 'apartamento' : 'pavimento'}, na estrutura “${structure.description}” (${floors.length} ${floors.some((f) => f.floor) ? 'apartamento(s)' : 'pavimento(s)'}).` : 'No total: cada serviço é medido no período, sem pavimento.'}
         />
         <CardBody className="flex flex-wrap items-end gap-3 py-3">
           {measurements.length ? (
@@ -282,8 +291,17 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
     Object.fromEntries((editing?.lines ?? []).map((l) => [keyOf(l.contractItemId, l.sequence), formatQuantity(l.quantity)])),
   )
   const [confirmSend, setConfirmSend] = useState(false)
+  // Com estrutura: mapa da torre (padrão) ou tabela; o mapa mede um serviço por vez
+  const [view, setView] = useState<'map' | 'table'>('map')
+  const [serviceId, setServiceId] = useState(services[0]?.id ?? '')
+  const [active, setActive] = useState<string | null>(null)
+  const apartments = floors.some((f) => f.floor)
+  const unitWord = apartments ? 'apartamento' : 'pavimento'
 
   const before = measuredByItem(others)
+  // Já medido por serviço e unidade (pavimento/apartamento), nas outras medições
+  const beforeAt = new Map<string, Decimal>()
+  for (const x of others) for (const l of x.lines) if (l.sequence) beforeAt.set(keyOf(l.contractItemId, l.sequence), (beforeAt.get(keyOf(l.contractItemId, l.sequence)) ?? ZERO).plus(l.quantity))
   /** Quantidade da célula (digitada, ou % do contratado); null = vazia; 'bad' = inválida */
   const qtyOf = (item: Item, raw: string | undefined): Decimal | null | 'bad' => {
     if (!raw?.trim()) return null
@@ -351,7 +369,7 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
     <Card>
       <CardHeader
         title={editing ? `Editar medição ${editing.number}` : 'Nova medição'}
-        description={`Contrato UAU nº ${c.erpContractId} · ${c.supplier.tradeName || c.supplier.legalName}${structure ? ` · por pavimento (${structure.description})` : ''}`}
+        description={`Contrato UAU nº ${c.erpContractId} · ${c.supplier.tradeName || c.supplier.legalName}${structure ? ` · por ${unitWord} (${structure.description})` : ''}`}
       />
       <CardBody className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-[11rem_11rem_1fr]">
@@ -374,11 +392,36 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
             onChange={(k) => { setMode(k); setCells({}) }}
             items={[{ key: 'qty', label: 'Quantidade' }, { key: 'pct', label: '% do contratado' }]}
           />
+          {structure && (
+            <SegmentedControl label="Visão" value={view} onChange={setView} items={[{ key: 'map', label: 'Mapa da torre' }, { key: 'table', label: 'Tabela' }]} />
+          )}
           <span className="text-xs text-text-muted">
-            {structure ? 'Preencha só os pavimentos executados no período; o resto fica em branco.' : 'Preencha só os serviços executados no período.'}
+            {structure
+              ? view === 'map'
+                ? `Escolha o serviço e clique no ${unitWord} executado para lançar.`
+                : `Preencha só os ${unitWord}s executados no período; o resto fica em branco.`
+              : 'Preencha só os serviços executados no período.'}
           </span>
         </div>
 
+        {structure && view === 'map' ? (
+          <StructureMap
+            services={services}
+            floors={floors}
+            serviceId={serviceId}
+            onService={(id) => { setServiceId(id); setActive(null) }}
+            active={active}
+            onActive={setActive}
+            mode={mode}
+            valueOf={(itemId, seq) => cells[keyOf(itemId, seq)] ?? ''}
+            onValue={(itemId, seq, v) => setCells((s) => ({ ...s, [keyOf(itemId, seq)]: v }))}
+            qtyOf={qtyOf}
+            beforeAt={(itemId, seq) => beforeAt.get(keyOf(itemId, seq)) ?? ZERO}
+            periodTotal={periodTotal}
+            balanceBefore={balanceBefore}
+            balanceAfter={balanceAfter}
+          />
+        ) : (
         <div className="overflow-auto rounded-card border border-border">
           {structure ? (
             <table className="tabular w-full text-sm">
@@ -408,7 +451,7 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
                     )}
                     <tr className="border-t border-border">
                       <td className="sticky left-0 z-10 bg-surface px-3 py-1.5 whitespace-nowrap">
-                        {f.name} <span className="text-xs text-text-muted">{f.sequence}</span>
+                        {f.floor ? `${f.floor} · ` : ''}{f.name} <span className="text-xs text-text-muted">{f.sequence}</span>
                       </td>
                       {services.map((i) => <td key={i.id} className="px-3 py-1.5">{cell(i, f.sequence)}</td>)}
                     </tr>
@@ -464,6 +507,7 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
             </table>
           )}
         </div>
+        )}
 
         {problems.length > 0 && (
           <Alert tone="warning" title="Corrija antes de salvar">
@@ -504,5 +548,154 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
         }
       />
     </Card>
+  )
+}
+
+/**
+ * Mapa da estrutura para lançar a medição: cada torre é um prédio com os pavimentos empilhados (o mais
+ * alto em cima). Estrutura de 3 níveis mostra os apartamentos lado a lado em cada pavimento. Mede um
+ * serviço por vez: clica na unidade e digita a quantidade (ou o %). A cor mostra o já medido mais o
+ * lançado agora contra a parte de cada unidade (contratado ÷ nº de unidades).
+ */
+function StructureMap({ services, floors, serviceId, onService, active, onActive, mode, valueOf, onValue, qtyOf, beforeAt, periodTotal, balanceBefore, balanceAfter }: {
+  services: Item[]
+  floors: Floor[]
+  serviceId: string
+  onService: (id: string) => void
+  active: string | null
+  onActive: (seq: string | null) => void
+  mode: 'qty' | 'pct'
+  valueOf: (itemId: string, seq: string) => string
+  onValue: (itemId: string, seq: string, v: string) => void
+  qtyOf: (item: Item, raw: string | undefined) => Decimal | null | 'bad'
+  beforeAt: (itemId: string, seq: string) => Decimal
+  periodTotal: (i: Item) => Decimal
+  balanceBefore: (i: Item) => Decimal
+  balanceAfter: (i: Item) => Decimal
+}) {
+  const svc = services.find((s) => s.id === serviceId) ?? services[0]
+  if (!svc) return null
+  const apartments = floors.some((f) => f.floor)
+  const unitWord = apartments ? 'apartamento' : 'pavimento'
+  const share = floors.length ? Decimal.from(svc.quantity).div(floors.length, 6) : ZERO
+
+  // Torres na ordem da estrutura; em cada uma, os pavimentos de cima para baixo
+  const towers: { name: string; floors: { name: string; units: Floor[] }[] }[] = []
+  for (const f of floors) {
+    let t = towers.find((x) => x.name === (f.towerSeq || '-'))
+    if (!t) towers.push((t = { name: f.towerSeq || '-', floors: [] }))
+    const floorKey = f.floorSeq ?? f.sequence
+    let fl = t.floors.find((x) => x.name === floorKey)
+    if (!fl) t.floors.push((fl = { name: floorKey, units: [] }))
+    fl.units.push(f)
+  }
+
+  const block = (f: Floor) => {
+    const raw = valueOf(svc.id, f.sequence)
+    const q = qtyOf(svc, raw)
+    const now = q && q !== 'bad' ? q : ZERO
+    const prev = beforeAt(svc.id, f.sequence)
+    const ratio = share.isPositive() ? prev.plus(now).div(share, 4) : ZERO
+    const tone = q === 'bad' ? 'border-error bg-error-soft' : ratio.gte(1) ? 'border-success/50 bg-success-soft' : ratio.isPositive() ? 'border-warning/50 bg-warning-soft' : 'border-border bg-surface'
+    const title = `${unitLabel(f)} · já medido ${qty(prev)} ${svc.unit}${now.isPositive() ? ` · agora ${qty(now)} ${svc.unit}` : ''}`
+    if (active === f.sequence) {
+      return (
+        <div key={f.sequence} className={cn('flex min-w-24 flex-1 flex-col gap-0.5 rounded-control border-2 border-primary p-1', tone)}>
+          {apartments && <span className="truncate text-[11px] font-medium">{f.name}</span>}
+          <Input
+            autoFocus
+            className="h-7 text-right"
+            inputMode="decimal"
+            aria-label={`${svc.code} em ${unitLabel(f)}`}
+            placeholder={mode === 'pct' ? '%' : svc.unit}
+            value={raw}
+            onChange={(e) => onValue(svc.id, f.sequence, e.target.value)}
+            onBlur={() => onActive(null)}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === 'Escape') onActive(null) }}
+          />
+          {mode === 'pct' && now.isPositive() && <span className="text-right text-[11px] text-text-muted">= {qty(now)} {svc.unit}</span>}
+        </div>
+      )
+    }
+    return (
+      <button
+        key={f.sequence}
+        type="button"
+        title={title}
+        aria-label={`Lançar ${svc.code} em ${unitLabel(f)}`}
+        onClick={() => onActive(f.sequence)}
+        className={cn('flex min-h-11 min-w-24 flex-1 flex-col justify-center rounded-control border px-2 py-1 text-left transition-colors hover:border-primary', tone)}
+      >
+        {apartments && <span className="truncate text-[11px] font-medium text-text">{f.name}</span>}
+        <span className="tabular truncate text-xs">
+          {now.isPositive() ? (
+            <span className="font-semibold text-primary">+{qty(now)} {svc.unit}</span>
+          ) : prev.isPositive() ? (
+            <span className="text-text-muted">{qty(prev)} {svc.unit} medido</span>
+          ) : (
+            <span className="text-ink-400">—</span>
+          )}
+        </span>
+      </button>
+    )
+  }
+
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Serviço">
+        {services.map((i) => {
+          const sel = i.id === svc.id
+          const p = periodTotal(i)
+          return (
+            <button
+              key={i.id}
+              type="button"
+              role="radio"
+              aria-checked={sel}
+              onClick={() => onService(i.id)}
+              className={cn('max-w-72 rounded-control border px-3 py-1.5 text-left text-xs transition-colors', sel ? 'border-primary bg-primary-soft' : 'border-border bg-surface hover:border-ink-400')}
+            >
+              <span className="block font-semibold text-text">{i.code}{p.isPositive() && <span className="ml-1 font-normal text-primary">+{qty(p)} {i.unit}</span>}</span>
+              <span className="block truncate text-text-muted" title={i.description}>{i.description}</span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
+        <span className="font-medium text-text">{svc.code}: saldo {qty(balanceBefore(svc))} de {formatQuantity(svc.quantity)} {svc.unit} · neste período {qty(periodTotal(svc))} {svc.unit} · depois <span className={cn('font-semibold', balanceAfter(svc).isNegative() ? 'text-error' : 'text-text')}>{qty(balanceAfter(svc))} {svc.unit}</span></span>
+        <span className="inline-flex items-center gap-1"><span className="size-3 rounded-sm border border-border bg-surface" /> nada medido</span>
+        <span className="inline-flex items-center gap-1"><span className="size-3 rounded-sm border border-warning/50 bg-warning-soft" /> parcial</span>
+        <span className="inline-flex items-center gap-1"><span className="size-3 rounded-sm border border-success/50 bg-success-soft" /> 100%</span>
+        <span>(100% = contratado ÷ {floors.length} {unitWord}s)</span>
+      </div>
+
+      <div className="flex flex-wrap items-end gap-6 overflow-auto rounded-card border border-border bg-ink-50/50 p-4">
+        {towers.map((t) => {
+          const towerName = t.floors[0]?.units[0]?.tower || 'Estrutura'
+          return (
+            <div key={t.name} className="min-w-64 flex-1" role="group" aria-label={towerName}>
+              <div className="rounded-t-lg bg-ink-700 px-3 py-1.5 text-center text-xs font-semibold text-white">
+                <Building2 className="mr-1 inline size-3.5" aria-hidden />{towerName}
+              </div>
+              <div className="grid gap-1 border-x-4 border-ink-700 bg-surface p-1.5">
+                {[...t.floors].reverse().map((fl) => {
+                  const first = fl.units[0]!
+                  return (
+                    <div key={fl.name} className="flex items-stretch gap-1">
+                      <div className="flex w-28 shrink-0 items-center text-xs font-medium text-ink-700" title={first.floor ?? first.name}>
+                        <span className="truncate">{apartments ? first.floor : first.name}</span>
+                      </div>
+                      <div className="flex flex-1 flex-wrap gap-1">{fl.units.map(block)}</div>
+                    </div>
+                  )
+                })}
+              </div>
+              <div className="h-1.5 rounded-b bg-ink-700" />
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }

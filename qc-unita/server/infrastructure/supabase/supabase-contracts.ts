@@ -96,7 +96,7 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
     async list(filter) {
       let q = db
         .from('contract_requests')
-        .select(`id, code, status, supplier_id, start_on, end_on, total_amount::text, erp_contract_id, updated_at,
+        .select(`id, code, status, supplier_id, start_on, end_on, total_amount::text, erp_contract_id, structure_id, updated_at,
           competitions!inner(id, code, title, work_id), competition_revisions(number),
           supplier:suppliers!supplier_id(legal_name, trade_name), contract_addenda(status, total_delta::text)`)
         .order('updated_at', { ascending: false })
@@ -123,6 +123,7 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
           startOn: r.start_on as string,
           endOn: r.end_on as string,
           erpContractId: (r.erp_contract_id as string) ?? null,
+          structureId: (r.structure_id as string) ?? null,
           updatedAt: r.updated_at as string,
         }
       })

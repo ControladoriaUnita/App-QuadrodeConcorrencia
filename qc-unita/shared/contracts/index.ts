@@ -1194,6 +1194,8 @@ export interface ContractListItemDTO {
   startOn: string
   endOn: string
   erpContractId: string | null
+  /** Estrutura (torres e pavimentos) usada nas medições do contrato */
+  structureId?: string | null
   updatedAt: string
 }
 

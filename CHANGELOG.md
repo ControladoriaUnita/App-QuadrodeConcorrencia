@@ -21,7 +21,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v50 |
-| dev | v52 |
+| dev | v53 |
+
+## v53 — dev (2026-12-16)
+
+- **Medição pelo mapa da estrutura.** Com estrutura, a nova medição abre no "Mapa da torre":
+  - Cada torre é um prédio com os pavimentos empilhados, o mais alto em cima.
+  - Estrutura de 2 níveis (torre › pavimento): mede por pavimento. Estrutura de 3 níveis (torre › pavimento › apartamento): cada pavimento mostra os apartamentos lado a lado e a medição é por apartamento.
+  - Escolhe-se o serviço no alto; clicando no pavimento ou apartamento, digita-se a quantidade (ou o %).
+  - A cor mostra o já medido mais o lançado agora: nada, parcial ou 100%, contra a parte de cada unidade (contratado ÷ nº de unidades).
+  - A visão "Tabela" (a grade da v50) continua disponível, e o saldo, o total e os botões de salvar e enviar não mudaram.
+- **Vincular estrutura a contratos pela tela de Estruturas.** Cada estrutura gravada no UAU mostra os contratos vinculados e ganha o botão "Vincular a contratos", com os contratos da obra no UAU. A regra continua: o vínculo de um contrato só muda enquanto ele não tiver medição.
 
 ## v52 — dev (2026-12-16)
 

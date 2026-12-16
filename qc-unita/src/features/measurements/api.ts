@@ -35,3 +35,20 @@ export function useMeasurementMutations(contractId: string) {
     send: useMutation({ mutationFn: (id: string) => api<{ erpNumber: number }>(`/measurements/${id}/erp`, { method: 'POST' }), onSettled: onSuccess }),
   }
 }
+
+/**
+ * Vincula (ou desvincula) uma estrutura a vários contratos, um por vez. Para no primeiro recusado
+ * (ex.: contrato já medido) e diz qual; os anteriores ficam gravados.
+ */
+export function useLinkStructure(workId: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (changes: { contractId: string; structureId: string | null }[]) => {
+      for (const ch of changes) await api(`/contracts/${ch.contractId}/structure`, { method: 'PUT', body: { structureId: ch.structureId } })
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['contracts', workId] })
+      void qc.invalidateQueries({ queryKey: ['contract'] })
+    },
+  })
+}
