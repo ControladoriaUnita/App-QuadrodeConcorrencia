@@ -109,10 +109,17 @@ export function withCapabilities(
 }
 
 // ----------------------------------------------------------------------------- criação
+/** Fornecedores do contrato: só empresas do cadastro ("Sem Fornecedor" não entra) */
+async function assertContractSuppliers(repos: Repositories, ids: string[] | undefined) {
+  const found = await Promise.all((ids ?? []).map((id) => repos.catalog.getSupplier(id)))
+  if (found.some((s) => !s || s.isPlaceholder)) throw new AppError('CONTRACT_SUPPLIER_INVALID', 'Fornecedor do contrato inexistente no cadastro.', 422)
+}
+
 export async function createCompetition(repos: Repositories, ctx: RequestContext, input: CreateCompetitionInput) {
   requirePermission(ctx, 'competition.create', input.workId)
   const work = await repos.catalog.getWork(input.workId)
   if (!work) throw notFound('Obra')
+  await assertContractSuppliers(repos, input.contractSupplierIds)
   if (!work.currentBudgetId) {
     throw new AppError('BUDGET_MISSING', 'A obra não possui orçamento vigente. Sincronize com o ERP.', 409)
   }
@@ -166,6 +173,7 @@ export async function createCompetition(repos: Repositories, ctx: RequestContext
       requestKind: input.requestKind ?? null,
       origin: input.origin ?? null,
       directorId: input.directorId ?? null,
+      contractSupplierIds: input.contractSupplierIds ?? [],
       references,
     },
     ctx.actor.id,
@@ -274,7 +282,7 @@ async function recomputeWithData(repos: Repositories, competitionId: string, rev
 
 export async function updateRevision(repos: Repositories, ctx: RequestContext, revisionId: string, input: UpdateRevisionInput) {
   const ref = await loadEditable(repos, ctx, revisionId, 'competition.edit')
-  const { engineeringOwnerId, procurementOwnerId, engineeringOwnerName, procurementOwnerName, requestKind, origin, directorId, ...revisionPatch } = input
+  const { engineeringOwnerId, procurementOwnerId, engineeringOwnerName, procurementOwnerName, requestKind, origin, directorId, contractSupplierIds, ...revisionPatch } = input
   // Responsáveis digitados por extenso; apagar o nome também desfaz o usuário indicado antes (senão o nome dele voltaria)
   const text = (v: string | null | undefined) => (v === undefined ? undefined : v?.trim() || null)
   const owners = {
@@ -288,7 +296,8 @@ export async function updateRevision(repos: Repositories, ctx: RequestContext, r
   if (directorId && !(await repos.approvalFlows.listDirectors()).some((d) => d.id === directorId)) {
     throw new AppError('DIRECTOR_INVALID', 'Diretor inexistente.', 422)
   }
-  const request = { requestKind, origin, directorId }
+  await assertContractSuppliers(repos, contractSupplierIds)
+  const request = { requestKind, origin, directorId, contractSupplierIds }
   if ([...Object.values(owners), ...Object.values(request)].some((v) => v !== undefined)) {
     await repos.competitions.updateCompetition(ref.competitionId, { ...owners, ...request })
   }

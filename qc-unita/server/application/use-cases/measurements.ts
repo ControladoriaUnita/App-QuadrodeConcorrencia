@@ -118,6 +118,7 @@ async function checkLines(repos: Repositories, ctx: RequestContext, contractId: 
       else if (!seqs.has(l.sequence)) problems.push(`Pavimento ${l.sequence} fora da estrutura do contrato.`)
     }
   }
+  if (input.supplierId && ![c.supplier, ...c.otherSuppliers].some((s) => s.id === input.supplierId)) problems.push('O fornecedor da medição não é deste contrato.')
   // O UAU recusa acompanhamento com data antes do início do contrato
   if (input.periodStart < c.startOn) problems.push(`O período começa antes do início do contrato (${c.startOn.split('-').reverse().join('/')}).`)
   // Não mede além do contratado: medições anteriores (menos a que está sendo editada) + esta
@@ -146,6 +147,7 @@ async function checkLines(repos: Repositories, ctx: RequestContext, contractId: 
 /** A medição usa a estrutura do contrato; sem ela, as linhas vão sem pavimento */
 const clean = (input: SaveMeasurementInput, structureId: string | null) => ({
   ...input,
+  supplierId: input.supplierId ?? null,
   structureId,
   lines: input.lines.map((l) => ({ ...l, sequence: structureId ? l.sequence : null, trackingCode: null })),
 })
@@ -188,6 +190,9 @@ export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider
   if (!c.erpContractId) throw new DomainError('CONTRACT_NOT_IN_ERP', 'Envie o contrato ao UAU antes de medir.')
   const [company, work] = (c.work.erpId ?? '').split(':')
   if (!(company && work)) throw new AppError('MEASUREMENT_INVALID', `A obra ${c.work.code} não tem a chave do UAU (empresa e obra).`, 422)
+  const supplier = m.supplierId ? [c.supplier, ...c.otherSuppliers].find((s) => s.id === m.supplierId) : c.supplier
+  if (!supplier) throw new AppError('MEASUREMENT_INVALID', 'O fornecedor da medição não é mais deste contrato. Edite a medição e escolha outro.', 422)
+  if (!/^\d+$/.test(supplier.erpId ?? '')) throw new AppError('MEASUREMENT_INVALID', `O fornecedor ${supplier.legalName} não tem o código de pessoa do UAU.`, 422)
   const structure = m.structureId ? await repos.structures.get(m.structureId) : null
   const index = new Map(c.items.map((i, n) => [i.id, n]))
   const lines = m.lines.map((l) => ({ ...l }))
@@ -196,7 +201,7 @@ export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider
       company,
       work,
       erpContractId: c.erpContractId,
-      supplierCode: c.supplier.erpId ?? '',
+      supplierCode: supplier.erpId!,
       periodStart: m.periodStart,
       periodEnd: m.periodEnd,
       notes: m.notes,

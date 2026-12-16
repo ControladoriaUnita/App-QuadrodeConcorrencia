@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Quadro de Concorrência · Unità Engenharia — schema completo
--- GERADO por scripts/build-db-setup.mjs a partir de 31 migrations
--- (001_initial_schema.sql … 031_advance_structures_measurements.sql). Não edite à mão: altere a migration e rode npm run db:bundle.
+-- GERADO por scripts/build-db-setup.mjs a partir de 34 migrations
+-- (001_initial_schema.sql … 034_access_admin.sql). Não edite à mão: altere a migration e rode npm run db:bundle.
 --
 -- Como usar: Supabase → SQL Editor → New query → cole tudo → Run.
 -- Roda numa única transação: se algo falhar, nada fica pela metade.
@@ -4194,6 +4194,104 @@ create policy contract_measurements_write on public.contract_measurements for al
   with check (public.auth_has_permission('contract.manage', public.contract_request_work_id(contract_request_id)));
 grant select, insert, update, delete on public.contract_measurements to authenticated;
 
+-- >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 032_contract_structure.sql
+-- =============================================================================
+-- 032_contract_structure.sql
+-- Estrutura (torres e pavimentos) amarrada ao contrato: as medições do contrato usam essa estrutura,
+-- e cada serviço é medido por pavimento. A estrutura é escolhida depois de concluída a solicitação
+-- (na tela de medições), então structure_id também pode mudar fora do rascunho.
+-- Idempotente.
+-- =============================================================================
+
+alter table public.contract_requests add column if not exists structure_id uuid references public.work_structures (id) on delete set null;
+
+create or replace function public.guard_contract_request()
+returns trigger language plpgsql
+as $$
+begin
+  if tg_op = 'DELETE' then
+    if old.status <> 'draft' then
+      raise exception 'CONTRACT_LOCKED: solicitação % não está em rascunho', old.code using errcode = 'P0001';
+    end if;
+    return old;
+  end if;
+  if old.status <> 'draft' and
+     (to_jsonb(new) - 'status' - 'erp_contract_id' - 'erp_advance_orders' - 'structure_id' - 'submitted_at' - 'submitted_by' - 'sent_to_erp_at'
+                    - 'signed_on' - 'cancel_reason' - 'updated_at' - 'updated_by')
+     is distinct from
+     (to_jsonb(old) - 'status' - 'erp_contract_id' - 'erp_advance_orders' - 'structure_id' - 'submitted_at' - 'submitted_by' - 'sent_to_erp_at'
+                    - 'signed_on' - 'cancel_reason' - 'updated_at' - 'updated_by') then
+    raise exception 'CONTRACT_LOCKED: solicitação % não está em rascunho', old.code using errcode = 'P0001';
+  end if;
+  if old.status in ('cancelled', 'signed') and new.status is distinct from old.status then
+    raise exception 'CONTRACT_LOCKED: solicitação % encerrada', old.code using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$$;
+
+-- >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 033_contract_suppliers.sql
+-- =============================================================================
+-- 033_contract_suppliers.sql
+-- Contrato com múltiplos fornecedores: definido no QC e levado para a solicitação e para o UAU.
+--
+--   * competitions.contract_supplier_ids: fornecedores do contrato. Vazio = um só (a vencedora).
+--     A vencedora é sempre o contratado principal; os demais entram na medição.
+--   * contract_measurements.supplier_id: fornecedor da medição (null = o contratado principal).
+-- Idempotente.
+-- =============================================================================
+
+alter table public.competitions add column if not exists contract_supplier_ids uuid[] not null default '{}';
+alter table public.contract_measurements add column if not exists supplier_id uuid references public.suppliers (id);
+
+-- >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 034_access_admin.sql
+-- =============================================================================
+-- 034_access_admin.sql
+-- Tela de administração de usuários e cargos. Inativar alguém pela tela precisa valer
+-- também para quem fala direto com o banco (token ainda válido):
+--   * administrador e cargo só contam com o perfil ativo;
+--   * só o administrador altera perfis (antes a própria pessoa podia se reativar);
+--   * mudanças no perfil (nome, situação) entram na auditoria, como as de cargo e permissão.
+-- =============================================================================
+
+create or replace function public.auth_is_admin()
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1
+      from public.user_roles ur
+      join public.roles r on r.id = ur.role_id
+      join public.profiles pr on pr.id = ur.user_id and pr.active
+     where ur.user_id = auth.uid()
+       and r.key = 'admin'
+       and ur.work_id is null
+  );
+$$;
+
+create or replace function public.auth_has_role(p_role_id uuid, p_work_id uuid)
+returns boolean
+language sql stable security definer set search_path = public
+as $$
+  select exists (
+    select 1
+      from public.user_roles ur
+      join public.profiles pr on pr.id = ur.user_id and pr.active
+     where ur.user_id = auth.uid()
+       and ur.role_id = p_role_id
+       and (ur.work_id is null or ur.work_id = p_work_id)
+  );
+$$;
+
+drop policy if exists profiles_update_self on public.profiles;
+drop policy if exists profiles_update_admin on public.profiles;
+create policy profiles_update_admin on public.profiles
+  for update to authenticated using (public.auth_is_admin()) with check (public.auth_is_admin());
+
+drop trigger if exists profiles_audit on public.profiles;
+create trigger profiles_audit after update on public.profiles
+  for each row execute function public.audit_row_changes();
+
 -- Registro das migrations aplicadas (para o Supabase CLI não reaplicar com db push)
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
@@ -4228,7 +4326,10 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('028', 'approval_flows'),
   ('029', 'contract_planning'),
   ('030', 'quote_portal'),
-  ('031', 'advance_structures_measurements')
+  ('031', 'advance_structures_measurements'),
+  ('032', 'contract_structure'),
+  ('033', 'contract_suppliers'),
+  ('034', 'access_admin')
 on conflict (version) do nothing;
 
 commit;

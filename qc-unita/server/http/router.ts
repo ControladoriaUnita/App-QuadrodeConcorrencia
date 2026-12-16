@@ -49,11 +49,14 @@ import {
   saveStructureSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
+  saveUserAccessSchema,
+  saveRolePermissionsSchema,
   createQuoteInviteSchema,
   quoteDeadlineSchema,
 } from '../../shared/contracts'
 import { AppError, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
 import type { Repositories } from '../application/ports'
+import * as access from '../application/use-cases/access'
 import * as addenda from '../application/use-cases/addenda'
 import * as attachments from '../application/use-cases/attachments'
 import * as budgetMappings from '../application/use-cases/budget-mappings'
@@ -165,6 +168,16 @@ route('DELETE', '/approval-flows/:id', async ({ repos, ctx, params }) => {
 route('POST', '/approval-directors', async ({ repos, ctx, body }) => approvalFlows.saveDirector(repos, ctx, null, parse(saveDirectorSchema, await body())), 201)
 route('PUT', '/approval-directors/:id', async ({ repos, ctx, params, body }) =>
   approvalFlows.saveDirector(repos, ctx, parse(uuidParam, params.id), parse(saveDirectorSchema, await body())))
+
+route('GET', '/access', async ({ repos, ctx }) => access.getAccessConfig(repos, ctx))
+route('PUT', '/access/users/:id', async ({ repos, ctx, params, body }) => {
+  await access.saveUserAccess(repos, ctx, parse(uuidParam, params.id), parse(saveUserAccessSchema, await body()))
+  return { ok: true }
+})
+route('PUT', '/access/roles/:id', async ({ repos, ctx, params, body }) => {
+  await access.saveRolePermissions(repos, ctx, parse(uuidParam, params.id), parse(saveRolePermissionsSchema, await body()))
+  return { ok: true }
+})
 
 route('GET', '/works/:id/out-of-scope', async ({ repos, ctx, params }) => outOfScope.listOutOfScope(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/works/:id/out-of-scope', async ({ repos, ctx, params, body }) =>

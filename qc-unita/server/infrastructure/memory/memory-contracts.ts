@@ -6,7 +6,7 @@
 import type { AddendumDTO, AddendumItemDTO, ContractItemDTO, ContractListItemDTO, ContractPartyDTO, ContractProjectDTO } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import { lineTotal } from '../../../shared/domain/competition/best-condition'
-import { nextContractCode } from '../../../shared/domain/contract/contract-request'
+import { nextContractCode, otherContractors } from '../../../shared/domain/contract/contract-request'
 import type { AddendumContent, ContractData, ContractRepository, NewContractItem } from '../../application/ports'
 import type { AuditCtx, MemoryDb, Row } from './memory-db'
 
@@ -168,6 +168,7 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
         revision: { id: rev.id, number: rev.number as number, frozenAt: (rev.frozenAt as string) ?? null, snapshotHash: (rev.snapshotHash as string) ?? null },
         supplier: party(cr.supplierId)!,
         secondSupplier: party(cr.secondSupplierId),
+        otherSuppliers: otherContractors(cr.supplierId as string, ((comp.contractSupplierIds as string[]) ?? []).flatMap((id) => party(id) ?? []), party(cr.secondSupplierId)),
         contractType: { id: type.id, code: type.code as string, name: type.name as string, directBilling: type.directBilling === true },
         startOn: cr.startOn as string,
         endOn: cr.endOn as string,

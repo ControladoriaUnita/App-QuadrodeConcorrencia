@@ -121,6 +121,10 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
     const f = floors.find((x) => x.sequence === seq)
     return f ? unitLabel(f) : (seq ?? '')
   }
+  const supplierName = (id: string | null) => {
+    const s = [c.supplier, ...c.otherSuppliers].find((x) => x.id === (id ?? c.supplier.id))
+    return s ? s.tradeName || s.legalName : 'fora do contrato'
+  }
   const itemOf = (id: string) => c.items.find((i) => i.id === id)
   const valueOf = (x: MeasurementDTO) => Decimal.sum(x.lines.map((l) => { const it = itemOf(l.contractItemId); return it ? Decimal.from(l.quantity).times(it.unitPrice) : ZERO }))
   const contracted = Decimal.sum(services.map((i) => Decimal.from(i.quantity).times(i.unitPrice)))
@@ -210,6 +214,7 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
                             </div>
                           )
                         })}
+                        {c.otherSuppliers.length > 0 && <div className="mt-1">Fornecedor: {supplierName(x.supplierId)}</div>}
                         {x.notes && <div className="mt-1 italic">{x.notes}</div>}
                       </td>
                       <td className="px-4 py-2 text-right font-semibold whitespace-nowrap">{formatBRL(valueOf(x))}</td>
@@ -286,6 +291,7 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
   const [periodStart, setPeriodStart] = useState(editing?.periodStart ?? suggestedStart)
   const [periodEnd, setPeriodEnd] = useState(editing?.periodEnd ?? (today() > suggestedStart ? today() : suggestedStart))
   const [notes, setNotes] = useState(editing?.notes ?? '')
+  const [supplierId, setSupplierId] = useState(editing?.supplierId ?? c.supplier.id)
   const [mode, setMode] = useState<'qty' | 'pct'>('qty')
   const [cells, setCells] = useState<Record<string, string>>(() =>
     Object.fromEntries((editing?.lines ?? []).map((l) => [keyOf(l.contractItemId, l.sequence), formatQuantity(l.quantity)])),
@@ -332,6 +338,7 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
       periodStart,
       periodEnd,
       notes: notes.trim() || null,
+      supplierId,
       lines: lines.map((l) => ({
         contractItemId: l.item.id,
         quantity: l.quantity.toFixed(4),
@@ -382,6 +389,13 @@ function MeasurementEditor({ c, services, structure, floors, measurements, editi
           <Field label="Observação (vai para a medição no UAU)">
             <Input value={notes} onChange={(e) => setNotes(e.target.value)} />
           </Field>
+          {c.otherSuppliers.length > 0 && (
+            <Field label="Fornecedor desta medição" required className="sm:col-span-3 sm:max-w-xl" hint="Contrato com múltiplos fornecedores: a medição vai para o UAU em nome do escolhido.">
+              <Select value={supplierId} onChange={(e) => setSupplierId(e.target.value)}>
+                {[c.supplier, ...c.otherSuppliers].map((s) => <option key={s.id} value={s.id}>{s.tradeName || s.legalName}{s.erpId ? '' : ' (fora do UAU)'}</option>)}
+              </Select>
+            </Field>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-3">

@@ -25,6 +25,8 @@ import { extractRows, uauError, UauClient, type UauConfig } from './uau-client'
 import { selectUauSuppliers } from './uau-suppliers'
 
 export interface UauProviderOptions {
+  /** Código do desconto de retenção técnica no cadastro do UAU (a API não lista os descontos); padrão 012 */
+  retentionDiscountCode?: string
   /**
    * Códigos de pessoa por chamada (cod_pes). 500 ≈ 0,7 s na UAU; faixas de 1.000–2.000
    * (respostas de 2–4 MB) às vezes levam 15–45 s, então faixas menores saem bem mais rápidas.
@@ -67,6 +69,7 @@ export class UauERPProvider implements ERPProvider {
   readonly supports: ReadonlySet<ErpOperation> = new Set<ErpOperation>(['suppliers', 'materials', 'pushContract'])
   private readonly client: UauClient
   private readonly login: string
+  private readonly retentionDiscountCode: string
   private readonly rangeSize: number
   private readonly maxCode: number
   private readonly stopAfterEmptyCodes: number
@@ -76,6 +79,7 @@ export class UauERPProvider implements ERPProvider {
   constructor(config: UauConfig, opts: UauProviderOptions = {}) {
     this.client = new UauClient(config)
     this.login = config.login
+    this.retentionDiscountCode = opts.retentionDiscountCode ?? '012'
     this.rangeSize = opts.rangeSize ?? 500
     this.maxCode = opts.maxCode ?? 200_000
     this.stopAfterEmptyCodes = opts.stopAfterEmptyCodes ?? 4000
@@ -222,7 +226,9 @@ export class UauERPProvider implements ERPProvider {
       Tipo: p.contractTypeCode,
       DtInicio: p.startOn,
       DtFim: p.endOn,
+      // A API só recebe o contratado principal; os demais aparecem nas medições (CodigoFornecedor)
       Contratado: Number(p.supplierCode),
+      ...(p.multipleSuppliers && { MultiplosContratados: true }),
       // 0 = serviço, 1 = material, 2 = misto. Insumo de serviço (IS) entra como item de insumo, então
       // contrato com IS é misto, como os lançados à mão no UAU (ex.: P077C nº 2)
       Controle: kinds.has('service') ? 2 : 1,
@@ -238,6 +244,7 @@ export class UauERPProvider implements ERPProvider {
           // 0 = "serviço" no UAU é composição do cadastro de serviços; IS e IM são insumos (1). Com 0 o
           // UAU responde "O serviço com código ISxxxxx não existe ou encontra-se inativo".
           TipoItem: 1,
+          ...(Number(i.pctRetention ?? 0) > 0 && { Descontos: [{ CodigoDesconto: this.retentionDiscountCode, Taxa: Number(i.pctRetention) }] }),
           ...(byIp.size && {
             VinculoPL: [...byIp].map(([ip, amount]) => {
               const k = planning.get(ip)![0]!

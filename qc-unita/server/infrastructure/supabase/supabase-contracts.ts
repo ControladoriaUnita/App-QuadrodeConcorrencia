@@ -6,7 +6,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { AddendumDTO, ContractItemDTO, ContractListItemDTO, ContractPartyDTO, ContractProjectDTO } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import { lineTotal } from '../../../shared/domain/competition/best-condition'
-import { nextContractCode } from '../../../shared/domain/contract/contract-request'
+import { nextContractCode, otherContractors } from '../../../shared/domain/contract/contract-request'
 import type { AddendumContent, ContractData, ContractRepository, NewContractItem } from '../../application/ports'
 
 type Json = Record<string, unknown>
@@ -24,7 +24,7 @@ const PARTY = 'id, legal_name, trade_name, tax_id, contact_name, phone, email, c
 const HEADER = `id, code, status, start_on, end_on, total_amount::text, pct_material::text, pct_equipment::text, pct_service::text,
   budget_amount::text, available_amount::text, erp_contract_id, projects, scope_definitions, direct_billing_materials,
   measurement_criteria, notes, advance_amount::text, advance_on, advance_cap, erp_advance_orders, structure_id, submitted_at, submitted_by, sent_to_erp_at, signed_on, cancel_reason, created_at, created_by,
-  competitions(id, code, title, requested_on, procurement_owner_id, procurement_owner_name, works(id, code, name, erp_id)),
+  competitions(id, code, title, requested_on, procurement_owner_id, procurement_owner_name, contract_supplier_ids, works(id, code, name, erp_id)),
   competition_revisions(id, number, frozen_at, snapshot_hash),
   contract_types(id, code, name, direct_billing),
   supplier:suppliers!supplier_id(${PARTY}),
@@ -137,6 +137,8 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
         db.from('contract_addenda').select(ADDENDUM).eq('contract_request_id', id).order('created_at'),
       ])
       const comp = cr.competitions as Json
+      const listedIds = (comp.contract_supplier_ids as string[] | null) ?? []
+      const listed = listedIds.length ? (must(await db.from('suppliers').select(PARTY).in('id', listedIds)) as Json[]).map((s) => party(s)!) : []
       const work = comp.works as Json
       const rev = cr.competition_revisions as Json
       const type = cr.contract_types as Json
@@ -213,6 +215,7 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
         revision: { id: rev.id as string, number: rev.number as number, frozenAt: (rev.frozen_at as string) ?? null, snapshotHash: (rev.snapshot_hash as string) ?? null },
         supplier: party(cr.supplier as Json)!,
         secondSupplier: party(cr.second as Json | null),
+        otherSuppliers: otherContractors((cr.supplier as Json).id as string, listed, party(cr.second as Json | null)),
         contractType: { id: type.id as string, code: type.code as string, name: type.name as string, directBilling: type.direct_billing === true },
         startOn: cr.start_on as string,
         endOn: cr.end_on as string,

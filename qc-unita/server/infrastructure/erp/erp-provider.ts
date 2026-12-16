@@ -72,6 +72,8 @@ export interface ErpContractPayload {
   work: string
   /** Código do fornecedor no ERP (UAU: código de pessoa) */
   supplierCode: string
+  /** Contrato com mais de um contratado: o fornecedor é escolhido em cada medição */
+  multipleSuppliers?: boolean
   /** Código do tipo de contrato (o UAU usa os mesmos: CTD08…) */
   contractTypeCode: string
   /** Descrição do objeto do contrato */
@@ -88,6 +90,8 @@ export interface ErpContractPayload {
     kind: 'service' | 'material'
     quantity: string
     unitPrice: string
+    /** Retenção técnica (0 a 1) do item: desconto do contrato no ERP */
+    pctRetention?: string
     /** Vínculos com o planejamento: IP e valor (R$) */
     links: { planningCode: string; amount: string }[]
   }[]

@@ -197,6 +197,27 @@ describe('UauERPProvider.pushContract', () => {
     expect(sent.find((s) => s.route === 'ContratoMaterialServico/CriarContrato')!.body.Controle).toBe(1)
   })
 
+  it('múltiplos contratados: só o indicador vai, com o principal em Contratado', async () => {
+    const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
+    await new UauERPProvider(config).pushContract({ ...payload, multipleSuppliers: true })
+    await new UauERPProvider(config).pushContract(payload)
+    const [multi, single] = sent.filter((s) => s.route === 'ContratoMaterialServico/CriarContrato').map((s) => s.body)
+    expect(multi).toMatchObject({ Contratado: 6528, MultiplosContratados: true })
+    expect(single).not.toHaveProperty('MultiplosContratados')
+  })
+
+  it('retenção técnica vai como desconto só dos itens com % (código 012, ou o configurado)', async () => {
+    const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
+    const im = { code: 'IM07922', kind: 'material' as const, quantity: '1', unitPrice: '100', links: [] }
+    const p = { ...payload, items: [{ ...payload.items[0]!, pctRetention: '0.050000' }, { ...im, pctRetention: '0.000000' }] }
+    await new UauERPProvider(config).pushContract(p)
+    await new UauERPProvider(config, { retentionDiscountCode: '099' }).pushContract(p)
+    const [itens, other] = sent.filter((s) => s.route === 'ContratoMaterialServico/CriarContrato').map((s) => s.body.Itens as Record<string, unknown>[])
+    expect(itens![0]!.Descontos).toEqual([{ CodigoDesconto: '012', Taxa: 0.05 }])
+    expect(other![0]!.Descontos).toEqual([{ CodigoDesconto: '099', Taxa: 0.05 }])
+    expect(itens![1]).not.toHaveProperty('Descontos')
+  })
+
   it('adiantamento vai no campo de adiantamento do próprio contrato (permite parcial + limite em R$), sem pedido de compra', async () => {
     const sent = fakePlanning({ IP00101: [{ Item: '01.01', Servico: 'CPL00101' }], IP00102: [{ Item: '01.02', Servico: 'CPL00102' }] })
     await new UauERPProvider(config).pushContract({ ...payload, advanceAmount: '4000.50' })

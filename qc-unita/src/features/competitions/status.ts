@@ -59,6 +59,7 @@ export const fieldLabel: Record<string, string> = {
   pctRetention: '% Retenção', pct_retention: '% Retenção', scopeDescription: 'Escopo', scope_description: 'Escopo',
   engineeringOwnerId: 'Eng. responsável', engineering_owner_id: 'Eng. responsável', procurementOwnerId: 'Suprimentos', procurement_owner_id: 'Suprimentos',
   engineeringOwnerName: 'Eng. responsável', engineering_owner_name: 'Eng. responsável', procurementOwnerName: 'Suprimentos', procurement_owner_name: 'Suprimentos',
+  contractSupplierIds: 'Fornecedores do contrato', contract_supplier_ids: 'Fornecedores do contrato',
   chosenSupplierId: 'Cotação escolhida', chosen_supplier_id: 'Cotação escolhida',
   currentRevisionId: 'Revisão corrente', current_revision_id: 'Revisão corrente',
   proposalReceivedOn: 'Proposta recebida em', received_on: 'Proposta recebida em', proposalValidUntil: 'Validade da proposta',

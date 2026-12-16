@@ -380,6 +380,8 @@ export interface CompetitionDetailDTO {
     /** Diretor aprovador escolhido (RT, SR…) */
     directorId: string | null
     directorName: string | null
+    /** Fornecedores do contrato, quando são múltiplos (vazio = só a vencedora) */
+    contractSuppliers: ContractSupplierRefDTO[]
   }
   revision: RevisionDTO
   revisions: Pick<RevisionDTO, 'id' | 'number' | 'status' | 'decidedAt' | 'createdAt' | 'reason'>[]
@@ -442,7 +444,18 @@ export interface IntegrationLogDTO {
   message: string | null
 }
 
+export interface ContractSupplierRefDTO {
+  id: string
+  name: string
+}
+
 // ----------------------------------------------------------------------------- escrita
+/** Contrato com múltiplos fornecedores: vazio = um só */
+const contractSupplierIds = z
+  .array(uuid)
+  .max(20)
+  .refine((v) => v.length !== 1 && new Set(v).size === v.length, 'Informe ao menos dois fornecedores diferentes para o contrato')
+
 export const createCompetitionSchema = z
   .object({
     workId: uuid,
@@ -460,6 +473,7 @@ export const createCompetitionSchema = z
     requestKind: z.enum(['material', 'labor']).nullable().optional(),
     origin: z.enum(['work', 'procurement']).nullable().optional(),
     directorId: uuid.nullable().optional(),
+    contractSupplierIds: contractSupplierIds.optional(),
   })
   .refine((v) => v.packageCodes?.length || v.lineIds?.length || v.materialCodes?.length, {
     message: 'Selecione ao menos um IP de planejamento ou linhas do orçamento',
@@ -486,6 +500,7 @@ export const updateRevisionSchema = z
     requestKind: z.enum(['material', 'labor']).nullable(),
     origin: z.enum(['work', 'procurement']).nullable(),
     directorId: uuid.nullable(),
+    contractSupplierIds,
   })
   .partial()
 export type UpdateRevisionInput = z.infer<typeof updateRevisionSchema>
@@ -703,6 +718,40 @@ export const saveDirectorSchema = z.object({
   active: z.boolean(),
 })
 export type SaveDirectorInput = z.infer<typeof saveDirectorSchema>
+
+// ----------------------------------------------------------------------------- usuários, cargos e permissões
+export interface AccessUserDTO {
+  id: string
+  fullName: string
+  email: string | null
+  active: boolean
+  /** Cargos do usuário; workId null = todas as obras */
+  grants: { roleId: string; workId: string | null }[]
+}
+export interface AccessRoleDTO {
+  id: string
+  key: string
+  name: string
+  permissionIds: string[]
+}
+export interface AccessConfigDTO {
+  users: AccessUserDTO[]
+  roles: AccessRoleDTO[]
+  permissions: { id: string; key: string; description: string }[]
+}
+
+export const saveUserAccessSchema = z.object({
+  fullName: z.string().trim().min(1, 'Informe o nome').max(120),
+  active: z.boolean(),
+  grants: z
+    .array(z.object({ roleId: uuid, workId: uuid.nullable() }))
+    .max(200)
+    .refine((g) => new Set(g.map((x) => `${x.roleId}|${x.workId}`)).size === g.length, 'Há um cargo repetido na mesma obra'),
+})
+export type SaveUserAccessInput = z.infer<typeof saveUserAccessSchema>
+
+export const saveRolePermissionsSchema = z.object({ permissionIds: z.array(uuid).max(200) })
+export type SaveRolePermissionsInput = z.infer<typeof saveRolePermissionsSchema>
 
 // ----------------------------------------------------------------------------- custos fora de escopo
 export type OutOfScopeCategoryKey = 'client_request' | 'budget_omission' | 'design_change' | 'technical_requirement' | 'regulatory' | 'other'
@@ -1239,6 +1288,8 @@ export interface ContractRequestDTO {
   revision: { id: string; number: number; frozenAt: string | null; snapshotHash: string | null }
   supplier: ContractPartyDTO
   secondSupplier: ContractPartyDTO | null
+  /** Contratados além do principal: os múltiplos fornecedores do QC e o 2º contratado */
+  otherSuppliers: ContractPartyDTO[]
   contractType: ContractTypeDTO & { directBilling: boolean }
   startOn: string
   endOn: string
@@ -1639,6 +1690,8 @@ export interface MeasurementDTO {
   number: number
   periodStart: string
   periodEnd: string
+  /** Fornecedor da medição em contrato com múltiplos (null = o contratado principal) */
+  supplierId: string | null
   structureId: string | null
   notes: string | null
   lines: MeasurementLineDTO[]
@@ -1653,6 +1706,7 @@ export const saveMeasurementSchema = z
   .object({
     periodStart: isoDate,
     periodEnd: isoDate,
+    supplierId: uuid.nullable().optional(),
     /** Ignorado: a medição usa a estrutura do contrato (mantido para clientes antigos) */
     structureId: uuid.nullable().optional(),
     notes: z.string().trim().max(2000).nullable(),

@@ -61,7 +61,7 @@ interface NavItem {
  * Contratos → Aprovações → Consulta (fornecedores, IPs e insumos da UAU) → Cadastros e configurações. O botão no topo da barra a recolhe.
  */
 export function AppShell() {
-  const { user, demo, signOut, can } = useAuth()
+  const { user, demo, signOut, can, isAdmin } = useAuth()
   const roleLabel = user?.roles.map((r) => r.roleName).join(' · ')
   const workId = useCurrentWorkId()
   const works = useWorks()
@@ -133,6 +133,7 @@ export function AppShell() {
       items: [
         { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
         { label: 'Fluxos de aprovação', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
+        ...(isAdmin ? [{ label: 'Usuários e permissões', to: '/usuarios', match: /^\/usuarios/ }] : []),
         { label: 'Integração ERP', to: '/integracao', match: /^\/integracao/, permission: 'integration.read' },
       ],
     },

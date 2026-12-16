@@ -36,12 +36,31 @@ const ROLES = [
   ['planning', 'Planejamento'],
 ] as const
 
-const ALL_PERMS = [
-  'work.read', 'work.manage', 'budget.read', 'catalog.manage', 'supplier.read', 'supplier.manage', 'competition.read',
-  'competition.create', 'competition.edit', 'proposal.edit', 'competition.submit', 'approval.decide', 'contract.read',
-  'contract.manage', 'attachment.upload', 'audit.read', 'integration.read', 'integration.run', 'budget.import', 'out_of_scope.manage',
-  'contract.planning',
-]
+/** Permissão → descrição (espelho das migrations) */
+const PERMISSIONS: Record<string, string> = {
+  'work.read': 'Ver obras',
+  'work.manage': 'Cadastrar e editar obras',
+  'budget.read': 'Ver orçamentos',
+  'catalog.manage': 'Manter catálogo de insumos',
+  'supplier.read': 'Ver fornecedores',
+  'supplier.manage': 'Cadastrar e editar fornecedores',
+  'competition.read': 'Ver quadros de concorrência',
+  'competition.create': 'Criar quadros de concorrência',
+  'competition.edit': 'Editar itens, fornecedores e revisões',
+  'proposal.edit': 'Lançar e editar propostas',
+  'competition.submit': 'Enviar revisão para aprovação',
+  'approval.decide': 'Aprovar ou reprovar etapas',
+  'contract.read': 'Ver solicitações de contrato e aditivos',
+  'contract.manage': 'Gerar solicitações de contrato e aditivos',
+  'attachment.upload': 'Enviar anexos',
+  'audit.read': 'Consultar trilha de auditoria',
+  'integration.read': 'Ver logs de integração',
+  'integration.run': 'Disparar sincronização com ERP',
+  'budget.import': 'Importar orçamento (Excel) da obra',
+  'out_of_scope.manage': 'Lançar custos fora de escopo da obra',
+  'contract.planning': 'Editar os vínculos de planejamento (IP) dos itens do contrato',
+}
+const ALL_PERMS = Object.keys(PERMISSIONS)
 
 const MATRIX: Record<string, string[]> = {
   admin: ALL_PERMS,
@@ -83,7 +102,7 @@ async function seed(db: MemoryDb) {
   const permIds: Record<string, string> = {}
   for (const key of ALL_PERMS) {
     permIds[key] = uid()
-    db.put('permissions', { id: permIds[key]!, key })
+    db.put('permissions', { id: permIds[key]!, key, description: PERMISSIONS[key] })
   }
   for (const [role, perms] of Object.entries(MATRIX)) {
     for (const p of perms) db.put('role_permissions', { id: uid(), roleId: roleIds[role], permissionId: permIds[p] })

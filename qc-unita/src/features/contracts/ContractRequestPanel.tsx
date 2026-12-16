@@ -16,6 +16,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { AlertTriangle, Ban, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, Server, ShieldCheck } from 'lucide-react'
 import { Decimal } from '@shared/domain/decimal'
+import { globalMaterials } from '@shared/domain/contract/global-materials'
 import { Alert, Badge, Button, Card, CardBody, ConfirmDialog, Dialog, EmptyState, Field, KpiStrip, SegmentedControl, Skeleton, Textarea, toneClasses } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { cn } from '@/utils/cn'
@@ -166,6 +167,8 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
 
   const st = contractStatus[c.status]
   const result = Decimal.from(c.availableAmount).minus(c.totalAmount)
+  const material = globalMaterials(c.items).total
+  const advance = material.isPositive() ? material : c.advanceAmount
   const close = () => setDialog(null)
   const run = async (fn: () => Promise<unknown>) => {
     try {
@@ -296,8 +299,10 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
           (c.erpContractId
             ? `O contrato nº ${c.erpContractId} já está no UAU. Agora vão só os anexos ainda não enviados.`
             : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.' +
-              (c.advanceAmount ? ` O adiantamento vai no campo de adiantamento do contrato (parcial, até ${formatBRL(c.advanceAmount)}).` : '')) +
-          ' Os anexos da solicitação, os da concorrência (gerais e do contratado) e o PDF do fluxo de aprovação vão para a pasta de contratos da obra. Proposta de outro fornecedor, ou sem fornecedor informado, não vai.'
+              (advance ? ` O adiantamento vai no campo de adiantamento do contrato (parcial, até ${formatBRL(advance)}${material.isPositive() ? ', o valor da linha de material' : ''}).` : '') +
+              (c.items.some((i) => Number(i.pctRetention) > 0) ? ' A retenção técnica vai como desconto de cada serviço, sobre o valor sem a parte de material.' : '') +
+              (c.otherSuppliers.length ? ` O contrato vai com múltiplos contratados: ${c.supplier.tradeName || c.supplier.legalName} como principal; os demais são escolhidos em cada medição.` : '')) +
+          ' Os anexos da solicitação, os da concorrência (gerais e dos contratados) e o PDF do fluxo de aprovação vão para a pasta de contratos da obra. Proposta de outro fornecedor, ou sem fornecedor informado, não vai.'
         }
         confirmLabel="Enviar ao UAU"
         loading={m.sendToErp.isPending}

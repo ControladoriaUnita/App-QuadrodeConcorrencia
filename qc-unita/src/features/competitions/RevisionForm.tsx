@@ -4,7 +4,7 @@
  * React Hook Form + Zod (o mesmo schema validado no servidor).
  */
 import { useEffect } from 'react'
-import { useForm } from 'react-hook-form'
+import { Controller, useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { z } from 'zod'
 import { Save } from 'lucide-react'
@@ -15,6 +15,7 @@ import { REQUEST_KIND_LABEL, REQUEST_ORIGIN_LABEL, type RequestKind, type Reques
 import { Alert, Button, Card, CardBody, CardHeader, Field, Input, Select, Textarea } from '@/components/ui'
 import { useApprovalConfig } from '@/features/approvals/api'
 import { formatBRL, formatDate, formatDecimal } from '@/utils/format'
+import { CONTRACT_SUPPLIERS_MESSAGE, contractSuppliersComplete, ContractSuppliersFields } from './ContractSuppliersFields'
 
 const moneyBR = z
   .string()
@@ -38,6 +39,7 @@ const formSchema = z
     requestKind: z.string(),
     origin: z.string(),
     directorId: z.string(),
+    contractSuppliers: z.array(z.object({ id: z.string(), name: z.string() })).nullable().refine(contractSuppliersComplete, CONTRACT_SUPPLIERS_MESSAGE),
     budgetUsedAmount: moneyBR,
     budgetAdjustmentAmount: moneyBR,
     contractTypeId: z.string(),
@@ -70,6 +72,7 @@ export function RevisionForm({ detail, map, saving, onSave }: { detail: Competit
     requestKind: c.requestKind ?? '',
     origin: c.origin ?? '',
     directorId: c.directorId ?? '',
+    contractSuppliers: c.contractSuppliers.length ? c.contractSuppliers : null,
     budgetUsedAmount: toBR(r.budgetUsedAmount),
     budgetAdjustmentAmount: toBR(r.budgetAdjustmentAmount),
     contractTypeId: r.contractTypeId ?? '',
@@ -78,7 +81,7 @@ export function RevisionForm({ detail, map, saving, onSave }: { detail: Competit
     engineeringNotes: r.engineeringNotes ?? '',
     procurementNotes: r.procurementNotes ?? '',
   }
-  const { register, handleSubmit, reset, formState } = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: defaults })
+  const { register, handleSubmit, reset, formState, control } = useForm<FormValues>({ resolver: zodResolver(formSchema), defaultValues: defaults })
   const defaultsKey = JSON.stringify(defaults)
   useEffect(() => reset(defaults), [defaultsKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -91,6 +94,7 @@ export function RevisionForm({ detail, map, saving, onSave }: { detail: Competit
       requestKind: nul(v.requestKind),
       origin: nul(v.origin),
       directorId: nul(v.directorId),
+      contractSupplierIds: (v.contractSuppliers ?? []).map((s) => s.id),
       budgetUsedAmount: fromBR(v.budgetUsedAmount),
       budgetAdjustmentAmount: fromBR(v.budgetAdjustmentAmount),
       contractTypeId: nul(v.contractTypeId),
@@ -176,6 +180,13 @@ export function RevisionForm({ detail, map, saving, onSave }: { detail: Competit
               })}
             </Select>
           </Field>
+          <div className="sm:col-span-2 lg:col-span-4">
+            <Controller
+              control={control}
+              name="contractSuppliers"
+              render={({ field, fieldState }) => <ContractSuppliersFields value={field.value} onChange={field.onChange} disabled={disabled} error={fieldState.error?.message} />}
+            />
+          </div>
           <Field label="Justificativa da escolha" className="sm:col-span-2 lg:col-span-4">
             <Textarea disabled={disabled} rows={2} {...register('winnerJustification')} />
           </Field>

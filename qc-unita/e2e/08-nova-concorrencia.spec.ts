@@ -44,6 +44,15 @@ test('criar concorrência a partir do orçamento leva ao novo QC e ele aparece n
   await page.getByLabel('Origem do pedido').selectOption({ label: 'Suprimentos' })
   await page.getByLabel('Diretor aprovador').selectOption({ label: 'RT — Diretor RT' })
   await expect(page.getByText('Fluxo de aprovação: Contratação de serviço (RT)')).toBeVisible()
+  // Contrato com múltiplos fornecedores: pede ao menos dois
+  await page.getByLabel('Contrato com múltiplos fornecedores?').selectOption({ label: 'Sim, mais de um' })
+  await expect(page.getByText('Informe ao menos dois fornecedores do contrato')).toBeVisible()
+  const incluidos = page.getByRole('list', { name: 'Fornecedores incluídos no contrato' }).getByRole('listitem')
+  for (const n of [1, 2]) {
+    await page.getByRole('combobox', { name: 'Fornecedores do contrato' }).click()
+    await page.getByRole('listbox').getByRole('option', { disabled: false }).first().click()
+    await expect(incluidos).toHaveCount(n)
+  }
   await page.getByRole('combobox', { name: 'Vínculo PL' }).selectOption({ label: 'IP00153 — Esquadrias de Alumínio' })
   // Sem caixa de marcação: o % digitado no Item puxa a verba de todos os insumos abaixo
   await expect(page.getByRole('checkbox', { name: /^Marcar/ })).toHaveCount(0)
@@ -55,6 +64,10 @@ test('criar concorrência a partir do orçamento leva ao novo QC e ele aparece n
   await expect(page).toHaveURL(/\/qc\/[^/?]+\?aba=vinculos/)
   await expect(page.getByRole('heading', { level: 1, name: /QC-0005 — Esquadrias de alumínio — teste E2E/ })).toBeVisible()
   await expect(page.getByText('Diretor: Diretor RT')).toBeVisible()
+
+  await page.getByRole('tab', { name: /Dados/ }).click()
+  await expect(page.getByLabel('Contrato com múltiplos fornecedores?')).toHaveValue('yes')
+  await expect(incluidos).toHaveCount(2)
 
   await nav(page).getByRole('link', { name: 'Quadro de concorrências' }).click()
   await expect(page.getByRole('region', { name: 'Em cotação' })).toContainText('Esquadrias de alumínio — teste E2E')

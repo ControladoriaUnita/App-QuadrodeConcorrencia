@@ -421,13 +421,18 @@ describe('aditivos', () => {
     const original = db.get('contract_requests', id)!
     const rows = db.find('contract_request_items', (i) => i.contractRequestId === id)
     const first = rows[0]!
-    db.put('contract_request_items', { ...first, pctMaterial: '0.400000' })
-    db.put('contract_requests', { ...original, erpContractId: null, erpAdvanceOrders: null })
+    db.put('contract_request_items', { ...first, pctMaterial: '0.400000', pctRetention: '0.050000' })
+    // Adiantamento digitado antes não vale quando há linha de material
+    db.put('contract_requests', { ...original, advanceAmount: '1.00', erpContractId: null, erpAdvanceOrders: null })
     const push = vi.spyOn(getErpProvider(), 'pushContract')
     const sent = await call<{ erpContractId: string }>('POST', `/contracts/${id}/erp`)
     expect(sent.status, JSON.stringify(sent.data)).toBe(200)
-    const items = push.mock.calls[0]![0].items
+    const { items, advanceAmount } = push.mock.calls[0]![0]
     push.mockRestore()
+    // O adiantamento do contrato é o valor da linha de material; a retenção fica só no serviço
+    expect(advanceAmount).toBe(items.at(-1)!.unitPrice)
+    expect(items[0]!.pctRetention).toBe('0.050000')
+    expect(items.at(-1)!.pctRetention).toBeUndefined()
     const sum = (xs: { quantity: string; unitPrice: string }[]) => xs.reduce((t, i) => t + Number(i.quantity) * Number(i.unitPrice), 0)
     const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
     expect(items.at(-1)).toMatchObject({ code: 'IM07922', kind: 'material', quantity: '1' })
@@ -540,6 +545,57 @@ describe('aditivos', () => {
     expect(ms).toMatchObject({ number: 1, structureId: s.id, erpNumber: sentM.data.erpNumber, lines: [{ sequence: '01.01' }, { sequence: '01.02', quantity: '0.5' }] })
     expect(ms!.lines.every((l) => l.trackingCode)).toBe(true)
     expect((await call<{ error: { code: string } }>('DELETE', `/measurements/${m.id}`)).data.error.code).toBe('MEASUREMENT_IN_ERP')
+  })
+})
+
+describe('contrato com múltiplos fornecedores', () => {
+  it('definido no QC: vai ao UAU com o indicador e a medição sai em nome do fornecedor escolhido', async () => {
+    const id = await seeded()
+    const db = getMemoryDb()
+    const original = db.get('contract_requests', id)!
+    const comp = db.get('competitions', original.competitionId as string)!
+    const main = original.supplierId as string
+    const [other, stranger] = db.find('suppliers', (s) => s.id !== main && !s.isPlaceholder)
+    db.put('suppliers', { ...other!, erpId: '7670' })
+    db.put('suppliers', { ...db.get('suppliers', main)!, erpId: '6923' })
+    db.put('competitions', { ...comp, contractSupplierIds: [main, other!.id] })
+    db.put('contract_requests', { ...original, structureId: null, erpContractId: null, erpAdvanceOrders: null })
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
+    expect(c.otherSuppliers.map((s) => s.id)).toEqual([other!.id])
+
+    const push = vi.spyOn(getErpProvider(), 'pushContract')
+    const sent = await call('POST', `/contracts/${id}/erp`)
+    expect(sent.status, JSON.stringify(sent.data)).toBe(200)
+    expect(push.mock.calls[0]![0]).toMatchObject({ supplierCode: '6923', multipleSuppliers: true })
+    push.mockRestore()
+
+    const service = c.items.find((i) => /^IS/.test(i.code))!
+    const body = { periodStart: c.startOn, periodEnd: c.endOn, notes: null, lines: [{ contractItemId: service.id, quantity: '0.1', percent: null, sequence: null }] }
+    const wrong = await call<{ error: { message: string } }>('POST', `/contracts/${id}/measurements`, { ...body, supplierId: stranger!.id })
+    expect(wrong.data.error.message).toContain('não é deste contrato')
+    const measure = vi.spyOn(getErpProvider(), 'pushMeasurement')
+    for (const supplierId of [other!.id, undefined]) {
+      const m = await call<{ id: string }>('POST', `/contracts/${id}/measurements`, { ...body, supplierId })
+      expect(m.status, JSON.stringify(m.data)).toBe(201)
+      expect((await call('POST', `/measurements/${m.data.id}/erp`)).status).toBe(200)
+    }
+    expect(measure.mock.calls.map((x) => x[0].supplierCode)).toEqual(['7670', '6923'])
+    measure.mockRestore()
+    db.put('competitions', comp)
+    db.put('contract_requests', original)
+  })
+
+  it('o QC em rascunho guarda a lista; um só, repetido ou "Sem Fornecedor" é recusado', async () => {
+    const draft = (await comps()).find((c) => c.title.startsWith('Pavimentação'))!
+    const { data: qc } = await call<CompetitionDetailDTO>('GET', `/competitions/${draft.id}`)
+    const db = getMemoryDb()
+    const [a, b] = db.find('suppliers', (s) => !s.isPlaceholder).map((s) => s.id)
+    const none = db.find('suppliers', (s) => s.isPlaceholder === true)[0]!.id
+    const patch = (contractSupplierIds: unknown[]) => call('PATCH', `/revisions/${qc.revision.id}`, { contractSupplierIds })
+    for (const bad of [[a], [a, a], [a, none]]) expect((await patch(bad)).status).toBe(422)
+    expect((await patch([a, b])).status).toBe(200)
+    expect((await call<CompetitionDetailDTO>('GET', `/competitions/${draft.id}`)).data.competition.contractSuppliers.map((s) => s.id)).toEqual([a, b])
+    expect((await patch([])).status).toBe(200)
   })
 })
 

@@ -34,6 +34,8 @@ import type {
   ContractTypeDTO,
   IntegrationLogDTO,
   ProfileRefDTO,
+  AccessConfigDTO,
+  SaveUserAccessInput,
   QcItemOrigin,
   RevisionStatus,
   SupplierDTO,
@@ -100,6 +102,7 @@ export interface NewCompetition {
   requestKind: 'material' | 'labor' | null
   origin: 'work' | 'procurement' | null
   directorId: string | null
+  contractSupplierIds: string[]
   /** Insumos referência (do orçamento) da revisão inicial */
   references: AggregatedInput[]
 }
@@ -156,6 +159,12 @@ export interface IdentityRepository {
   /** Resolve o ator a partir do id autenticado (perfil + papéis + permissões). */
   loadActor(userId: string): Promise<Actor | null>
   listPeople(): Promise<ProfileRefDTO[]>
+  /** Usuários com cargos, cargos com permissões e o cadastro de permissões */
+  loadAccess(): Promise<AccessConfigDTO>
+  /** Grava nome e situação e troca os cargos do usuário pelos informados */
+  saveUserAccess(userId: string, input: SaveUserAccessInput, actorId: string): Promise<void>
+  /** Troca as permissões do cargo pelas informadas */
+  saveRolePermissions(roleId: string, permissionIds: string[]): Promise<void>
 }
 
 export interface CatalogRepository {
@@ -205,7 +214,7 @@ export interface CompetitionRepository {
   create(data: NewCompetition, actorId: string): Promise<{ competitionId: string; revisionId: string; referenceIds: string[] }>
   getData(competitionId: string, revisionId?: string): Promise<CompetitionData | null>
   getRevisionRef(revisionId: string): Promise<{ competitionId: string; workId: string; status: RevisionStatus; number: number; frozenAt: string | null } | null>
-  updateCompetition(id: string, patch: { engineeringOwnerId?: string | null; procurementOwnerId?: string | null; engineeringOwnerName?: string | null; procurementOwnerName?: string | null; status?: CompetitionStatus; currentRevisionId?: string; requestKind?: 'material' | 'labor' | null; origin?: 'work' | 'procurement' | null; directorId?: string | null }): Promise<void>
+  updateCompetition(id: string, patch: { engineeringOwnerId?: string | null; procurementOwnerId?: string | null; engineeringOwnerName?: string | null; procurementOwnerName?: string | null; status?: CompetitionStatus; currentRevisionId?: string; requestKind?: 'material' | 'labor' | null; origin?: 'work' | 'procurement' | null; directorId?: string | null; contractSupplierIds?: string[] }): Promise<void>
   updateRevision(revisionId: string, patch: Record<string, unknown>): Promise<void>
   updateItem(itemId: string, patch: UpdateItemInput): Promise<void>
   addSupplier(revisionId: string, supplier: SupplierDTO, sortOrder: number): Promise<string>
@@ -568,7 +577,7 @@ export interface MeasurementRepository {
   list(contractRequestId: string): Promise<MeasurementDTO[]>
   get(id: string): Promise<MeasurementDTO | null>
   create(contractRequestId: string, data: SaveMeasurementInput, actorId: string): Promise<string>
-  update(id: string, patch: Partial<Pick<MeasurementDTO, 'periodStart' | 'periodEnd' | 'structureId' | 'notes' | 'lines' | 'erpNumber' | 'sentAt'>>, actorId: string): Promise<void>
+  update(id: string, patch: Partial<Pick<MeasurementDTO, 'periodStart' | 'periodEnd' | 'supplierId' | 'structureId' | 'notes' | 'lines' | 'erpNumber' | 'sentAt'>>, actorId: string): Promise<void>
   delete(id: string): Promise<void>
 }
 

@@ -21,6 +21,7 @@ import { workPath } from '@/features/works/currentWork'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
 import { emptyRequest, RequestFields, requestComplete, type RequestValue } from '@/features/approvals/RequestFields'
 import { useCreateCompetition } from './api'
+import { CONTRACT_SUPPLIERS_MESSAGE, contractSuppliersComplete, ContractSuppliersFields, type ContractSuppliersValue } from './ContractSuppliersFields'
 
 export function NewCompetitionPage() {
   const { workId = '' } = useParams()
@@ -36,6 +37,7 @@ export function NewCompetitionPage() {
   const [selection, setSelection] = useState<Map<string, string>>(new Map())
   const [touched, setTouched] = useState(false)
   const [request, setRequest] = useState<RequestValue>(emptyRequest)
+  const [contractSuppliers, setContractSuppliers] = useState<ContractSuppliersValue>(null)
   /** Objeto, tipo e origem do pedido ocultos (mais espaço para o % a consumir) */
   const [compact, setCompact] = useState(false)
 
@@ -64,8 +66,8 @@ export function NewCompetitionPage() {
   const submit = async () => {
     setTouched(true)
     // Campo oculto com pendência: volta a mostrar para o aviso aparecer
-    if (title.trim().length < 3 || !request.requestKind || !request.origin) setCompact(false)
-    if (blocked || title.trim().length < 3 || !requestComplete(request) || !selection.size || over.length || zero.length) return
+    if (title.trim().length < 3 || !request.requestKind || !request.origin || !contractSuppliersComplete(contractSuppliers)) setCompact(false)
+    if (blocked || title.trim().length < 3 || !requestComplete(request) || !contractSuppliersComplete(contractSuppliers) || !selection.size || over.length || zero.length) return
     const r = await create.mutateAsync({
       workId,
       title: title.trim(),
@@ -76,6 +78,7 @@ export function NewCompetitionPage() {
       requestKind: request.requestKind || null,
       origin: request.origin || null,
       directorId: request.directorId || null,
+      contractSupplierIds: contractSuppliers?.map((s) => s.id),
     })
     navigate(`${workPath.competition(workId, r.competitionId)}?aba=vinculos`)
   }
@@ -126,6 +129,11 @@ export function NewCompetitionPage() {
         <div className="border-t border-border px-4 py-3">
           <RequestFields value={request} onChange={setRequest} touched={touched} hideKindAndOrigin={compact} />
         </div>
+        {!compact && (
+          <div className="border-t border-border px-4 py-3">
+            <ContractSuppliersFields value={contractSuppliers} onChange={setContractSuppliers} error={touched && !contractSuppliersComplete(contractSuppliers) ? CONTRACT_SUPPLIERS_MESSAGE : null} />
+          </div>
+        )}
       </Card>
 
       <Card>

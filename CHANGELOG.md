@@ -21,7 +21,24 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v54 |
-| dev | v55 |
+| dev | v56 |
+
+## v56 (2026-12-16)
+
+**Antes de publicar:** rodar no Supabase as migrations `033_contract_suppliers.sql` e `034_access_admin.sql`, nessa ordem.
+
+- **Contrato com múltiplos fornecedores.**
+  - Na criação do QC (e nos dados dele, em rascunho), informa-se se o contrato terá mais de um fornecedor e quais são.
+  - No UAU, a vencedora vai como contratado principal e o contrato é marcado com múltiplos contratados. O 2º contratado da solicitação também conta.
+  - Cada medição pode sair em nome de um dos fornecedores do contrato.
+- **Adiantamento = linha de material.** Com % de material, o limite de adiantamento do contrato no UAU é o valor da linha IM07922.
+- **Retenção técnica no contrato do UAU.** O % Ret. de cada serviço vai como desconto do item (código 012; `UAU_RETENTION_DISCOUNT_CODE` troca), sobre o valor sem a parte de material.
+- Testado na CTEST: contrato nº 31 com múltiplos contratados, retenção de 5% (conferida pelo usuário no UAU) e limite de adiantamento de R$ 70. A medição em nome do segundo fornecedor ainda não foi testada no UAU.
+- **Tela Usuários e permissões** (só para o administrador, em Cadastros e configurações).
+  - Liga cada pessoa a um ou mais cargos, em todas as obras ou só em uma; corrige o nome e inativa o usuário.
+  - Define o que cada cargo pode fazer. As permissões do Administrador não mudam, e ninguém tira o próprio acesso de administrador.
+  - A pessoa aparece na tela depois do primeiro login com a Microsoft.
+- **Corrigido no banco:** usuário inativo não conta mais como administrador nem como aprovador, e não consegue se reativar.
 
 ## v55 (2026-12-16)
 

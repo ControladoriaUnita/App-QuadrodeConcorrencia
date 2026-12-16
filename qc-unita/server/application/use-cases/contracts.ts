@@ -479,7 +479,7 @@ const formatSteps = (o: ErpSteps) =>
   [o.material && `material:${o.material}`, o.service && `servico:${o.service}`, o.attachments && `anexos:${o.attachments}`].filter(Boolean).join(',')
 
 /**
- * Anexos da solicitação e os da concorrência que cabem no contrato: os do contratado (e do 2º) e os gerais.
+ * Anexos da solicitação e os da concorrência que cabem no contrato: os dos contratados e os gerais.
  * Proposta de outro fornecedor, ou sem fornecedor informado, fica de fora. Do mais antigo ao mais novo
  * (a numeração de nome repetido no UAU segue a ordem).
  */
@@ -490,10 +490,10 @@ async function contractAttachments(repos: Repositories, c: ContractData) {
   ])
   // O vínculo do anexo é com o fornecedor de uma revisão; a proposta pode ser de uma revisão anterior
   const supplierOf = await repos.competitions.supplierIds(qc.flatMap((a) => a.competitionSupplierId ?? []))
-  const contracted = [c.supplier.id, c.secondSupplier?.id]
+  const contracted = [c.supplier, ...c.otherSuppliers].map((s) => s.id)
   const fits = qc.filter((a) =>
     a.competitionSupplierId
-      ? contracted.includes(supplierOf.get(a.competitionSupplierId))
+      ? contracted.includes(supplierOf.get(a.competitionSupplierId) ?? '')
       : a.category !== 'proposal' && a.category !== 'supplier_document',
   )
   return [...own, ...fits].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
@@ -538,8 +538,11 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
     unitPrice: i.unitPrice,
     totalPrice: i.totalPrice,
     pctMaterial: i.pctMaterial,
+    pctRetention: i.pctRetention,
     links: i.allocations.filter((a) => a.packageCode && Decimal.from(a.amount).gt(0)).map((a) => ({ planningCode: a.packageCode!, amount: a.amount })),
   })))
+  // Com linha de material, o adiantamento do contrato é o valor dela; sem ela, vale o digitado na solicitação
+  const materialLine = items.length > c.items.length ? items.at(-1)! : null
   let erpContractId = c.erpContractId
   if (!erpContractId) {
     erpContractId = (
@@ -548,11 +551,12 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
         company: company!,
         work: work!,
         supplierCode: c.supplier.erpId!,
+        multipleSuppliers: c.otherSuppliers.length > 0,
         contractTypeCode: c.contractType.code,
         object: `${c.competition.code} · ${c.competition.title}`.slice(0, 250),
         startOn: c.startOn,
         endOn: c.endOn,
-        advanceAmount: c.advanceAmount,
+        advanceAmount: materialLine?.unitPrice ?? c.advanceAmount,
         items,
       })
     ).erpContractId

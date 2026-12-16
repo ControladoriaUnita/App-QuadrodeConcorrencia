@@ -49,6 +49,7 @@ export function createMemoryMeasurements(db: MemoryDb, audit: AuditCtx): Measure
     number: r.number as number,
     periodStart: r.periodStart as string,
     periodEnd: r.periodEnd as string,
+    supplierId: (r.supplierId as string) ?? null,
     structureId: (r.structureId as string) ?? null,
     notes: (r.notes as string) ?? null,
     lines: (r.lines as MeasurementDTO['lines']) ?? [],

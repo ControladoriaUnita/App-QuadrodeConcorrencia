@@ -1,0 +1,33 @@
+/** Administração de usuários, cargos (papéis) e permissões. Só o administrador global. */
+import type { AccessConfigDTO, SaveRolePermissionsInput, SaveUserAccessInput } from '../../../shared/contracts'
+import { AppError, notFound, requireGlobalAdmin, type RequestContext } from '../context'
+import type { Repositories } from '../ports'
+
+export async function getAccessConfig(repos: Repositories, ctx: RequestContext): Promise<AccessConfigDTO> {
+  requireGlobalAdmin(ctx)
+  return repos.identity.loadAccess()
+}
+
+export async function saveUserAccess(repos: Repositories, ctx: RequestContext, userId: string, input: SaveUserAccessInput) {
+  requireGlobalAdmin(ctx)
+  const [{ users, roles }, works] = await Promise.all([repos.identity.loadAccess(), repos.catalog.listWorks()])
+  if (!users.some((u) => u.id === userId)) throw notFound('Usuário')
+  if (input.grants.some((g) => !roles.some((r) => r.id === g.roleId))) throw new AppError('ACCESS_ROLE', 'Cargo inexistente.', 422)
+  if (input.grants.some((g) => g.workId && !works.some((w) => w.id === g.workId))) throw new AppError('ACCESS_WORK', 'Obra inexistente.', 422)
+  // Quem salva continua administrador: assim sempre sobra ao menos um
+  const admin = roles.find((r) => r.key === 'admin')!.id
+  if (userId === ctx.actor.id && !(input.active && input.grants.some((g) => g.roleId === admin && g.workId === null))) {
+    throw new AppError('ACCESS_SELF', 'Você não pode se inativar nem tirar o seu próprio acesso de administrador. Peça a outro administrador.', 422)
+  }
+  await repos.identity.saveUserAccess(userId, input, ctx.actor.id)
+}
+
+export async function saveRolePermissions(repos: Repositories, ctx: RequestContext, roleId: string, input: SaveRolePermissionsInput) {
+  requireGlobalAdmin(ctx)
+  const { roles, permissions } = await repos.identity.loadAccess()
+  const role = roles.find((r) => r.id === roleId)
+  if (!role) throw notFound('Cargo')
+  if (role.key === 'admin') throw new AppError('ACCESS_ADMIN_ROLE', 'O Administrador sempre tem todas as permissões.', 422)
+  if (input.permissionIds.some((id) => !permissions.some((p) => p.id === id))) throw new AppError('ACCESS_PERMISSION', 'Permissão inexistente.', 422)
+  await repos.identity.saveRolePermissions(roleId, [...new Set(input.permissionIds)])
+}

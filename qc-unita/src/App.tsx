@@ -19,6 +19,7 @@ import { WorkSelectPage } from '@/features/works/WorkSelectPage'
 import { IntegrationPage } from '@/features/integration/IntegrationPage'
 import { MappingsPage } from '@/features/mappings/MappingsPage'
 import { ApprovalFlowsPage } from '@/features/approvals/ApprovalFlowsPage'
+import { AccessPage } from '@/features/access/AccessPage'
 import { ApprovalInboxPage } from '@/features/approvals/ApprovalInboxPage'
 import { OutOfScopePage } from '@/features/out-of-scope/OutOfScopePage'
 import { useAuth } from '@/lib/auth'
@@ -88,6 +89,7 @@ export function App() {
         <Route path="/de-para" element={<MappingsPage />} />
         <Route path="/integracao" element={<IntegrationPage />} />
         <Route path="/aprovacoes" element={<ApprovalFlowsPage />} />
+        <Route path="/usuarios" element={<AccessPage />} />
         <Route path="/minhas-aprovacoes" element={<ApprovalInboxPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>

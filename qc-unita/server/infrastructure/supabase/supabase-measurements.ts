@@ -43,13 +43,14 @@ export function createSupabaseStructures(db: SupabaseClient): StructureRepositor
   }
 }
 
-const MEASUREMENT_COLS = 'id, contract_request_id, number, period_start, period_end, structure_id, notes, lines, erp_number, sent_at, created_at, created_by'
+const MEASUREMENT_COLS = 'id, contract_request_id, number, period_start, period_end, supplier_id, structure_id, notes, lines, erp_number, sent_at, created_at, created_by'
 interface MeasurementRow {
   id: string
   contract_request_id: string
   number: number
   period_start: string
   period_end: string
+  supplier_id: string | null
   structure_id: string | null
   notes: string | null
   lines: MeasurementDTO['lines']
@@ -72,6 +73,7 @@ export function createSupabaseMeasurements(db: SupabaseClient): MeasurementRepos
     number: r.number,
     periodStart: r.period_start,
     periodEnd: r.period_end,
+    supplierId: r.supplier_id,
     structureId: r.structure_id,
     notes: r.notes,
     lines: r.lines ?? [],
@@ -100,6 +102,7 @@ export function createSupabaseMeasurements(db: SupabaseClient): MeasurementRepos
             number: (last[0]?.number ?? 0) + 1,
             period_start: d.periodStart,
             period_end: d.periodEnd,
+            supplier_id: d.supplierId,
             structure_id: d.structureId,
             notes: d.notes,
             lines: d.lines,
@@ -114,7 +117,7 @@ export function createSupabaseMeasurements(db: SupabaseClient): MeasurementRepos
     async update(id, p, actorId) {
       const row = Object.fromEntries(
         Object.entries({
-          period_start: p.periodStart, period_end: p.periodEnd, structure_id: p.structureId, notes: p.notes, lines: p.lines, erp_number: p.erpNumber, sent_at: p.sentAt,
+          period_start: p.periodStart, period_end: p.periodEnd, supplier_id: p.supplierId, structure_id: p.structureId, notes: p.notes, lines: p.lines, erp_number: p.erpNumber, sent_at: p.sentAt,
         }).filter(([, v]) => v !== undefined),
       )
       must(await db.from('contract_measurements').update({ ...row, updated_by: actorId }).eq('id', id))

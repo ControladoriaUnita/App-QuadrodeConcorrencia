@@ -257,6 +257,31 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
       async listPeople() {
         return db.all('profiles').map((p) => ({ id: p.id, fullName: p.fullName as string })).sort((a, b) => a.fullName.localeCompare(b.fullName))
       },
+      async loadAccess() {
+        return {
+          users: db.all('profiles').map((p) => ({
+            id: p.id, fullName: p.fullName as string, email: (p.email as string) ?? null, active: p.active !== false,
+            grants: db.find('user_roles', (ur) => ur.userId === p.id).map((ur) => ({ roleId: ur.roleId as string, workId: (ur.workId as string) ?? null })),
+          })).sort((a, b) => a.fullName.localeCompare(b.fullName)),
+          roles: db.all('roles').map((r) => ({
+            id: r.id, key: r.key as string, name: r.name as string,
+            permissionIds: db.find('role_permissions', (rp) => rp.roleId === r.id).map((rp) => rp.permissionId as string),
+          })).sort((a, b) => a.name.localeCompare(b.name)),
+          permissions: db.all('permissions').map((p) => ({ id: p.id, key: p.key as string, description: p.description as string })),
+        }
+      },
+      async saveUserAccess(userId, input, actorId) {
+        db.update('profiles', userId, { fullName: input.fullName, active: input.active }, audit)
+        const current = db.find('user_roles', (ur) => ur.userId === userId)
+        const same = (ur: Record<string, unknown>, g: { roleId: string; workId: string | null }) => ur.roleId === g.roleId && (ur.workId ?? null) === g.workId
+        for (const g of input.grants) if (!current.some((ur) => same(ur, g))) db.insert('user_roles', { userId, ...g, grantedBy: actorId }, audit)
+        for (const ur of current) if (!input.grants.some((g) => same(ur, g))) db.remove('user_roles', ur.id, audit)
+      },
+      async saveRolePermissions(roleId, permissionIds) {
+        const current = db.find('role_permissions', (rp) => rp.roleId === roleId)
+        for (const permissionId of permissionIds) if (!current.some((rp) => rp.permissionId === permissionId)) db.insert('role_permissions', { roleId, permissionId }, audit)
+        for (const rp of current) if (!permissionIds.includes(rp.permissionId as string)) db.remove('role_permissions', rp.id, audit)
+      },
     },
 
     // ------------------------------------------------------------------ cadastros
@@ -467,6 +492,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
           description: data.description, status: 'open', packageCode: data.packageCode, requestedOn: data.requestedOn,
           currentRevisionId: revisionId, engineeringOwnerId: null, procurementOwnerId: data.procurementOwnerId, createdBy: actorId,
           requestKind: data.requestKind, origin: data.origin, directorId: data.directorId,
+          contractSupplierIds: data.contractSupplierIds,
         }, audit, scope)
         db.insert('competition_revisions', {
           id: revisionId, competitionId, number: 0, status: 'draft', reason: null, serviceStartOn: null, serviceEndOn: null,
@@ -549,6 +575,10 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
             origin: (c.origin as CompetitionData['competition']['origin']) ?? null,
             directorId: (c.directorId as string) ?? null,
             directorName: typeof c.directorId === 'string' ? ((db.get('approval_directors', c.directorId)?.name as string) ?? null) : null,
+            contractSuppliers: ((c.contractSupplierIds as string[]) ?? []).flatMap((id) => {
+              const s = db.get('suppliers', id)
+              return s ? [{ id, name: (s.tradeName as string) || (s.legalName as string) }] : []
+            }),
           },
           revision: revision as unknown as RevisionDTO,
           revisions,

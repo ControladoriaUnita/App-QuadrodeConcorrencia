@@ -163,6 +163,13 @@ export function contractDistribution(items: { totalPrice: Decimal; pctMaterial: 
 }
 
 // ----------------------------------------------------------------------------- validação da solicitação
+/** Contratados além do principal, sem repetir: os fornecedores do contrato definidos no QC e o 2º contratado */
+export function otherContractors<T extends { id: string }>(mainId: string, listed: T[], second: T | null): T[] {
+  const byId = new Map([...listed, ...(second ? [second] : [])].map((s) => [s.id, s]))
+  byId.delete(mainId)
+  return [...byId.values()]
+}
+
 export interface ContractHeader {
   contractTypeId: string | null
   startOn: string | null

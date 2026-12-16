@@ -140,6 +140,12 @@ export function ContractForm({ c, saving, onSave, hidden, onToggle }: {
                 </Select>
               </Field>
               {c.secondSupplier && <Party p={c.secondSupplier} className="mt-2" />}
+              {c.otherSuppliers.filter((s) => s.id !== c.secondSupplier?.id).map((s) => (
+                <div key={s.id} className="mt-2">
+                  <Badge tone="info">Fornecedor do contrato, definido no QC</Badge>
+                  <Party p={s} className="mt-1" />
+                </div>
+              ))}
             </Section>
           </div>
 

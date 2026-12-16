@@ -15,6 +15,8 @@ interface AuthState {
   /** Entrou com a Microsoft, mas o QC não reconhece o usuário (sem perfil ou inativo) */
   accessDenied: boolean
   can: (permission: string) => boolean
+  /** Administrador em todas as obras */
+  isAdmin: boolean
   /** Abre o login da Microsoft; lança a mensagem em português se não conseguiu sair da tela. */
   signInWithMicrosoft: () => Promise<void>
   signOut: () => Promise<void>
@@ -90,6 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     sessionEmail,
     accessDenied,
     can: (p) => !!user?.permissions.includes(p),
+    isAdmin: !!user?.roles.some((r) => r.roleKey === 'admin' && !r.workId),
     signInWithMicrosoft,
     signOut,
     switchDemoUser,

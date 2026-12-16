@@ -75,6 +75,8 @@ export interface ContractLineForErp {
   unitPrice: string
   totalPrice: string
   pctMaterial: string
+  /** Retenção técnica do serviço (0 a 1); incide no que fica no item, sem a parte de material */
+  pctRetention?: string
   links: { planningCode: string; amount: string }[]
 }
 

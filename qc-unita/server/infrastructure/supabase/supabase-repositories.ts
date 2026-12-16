@@ -322,6 +322,44 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         const rows = must(await db.from('profiles').select('id, fullName:full_name').eq('active', true).order('full_name')) as unknown as { id: string; fullName: string }[]
         return rows
       },
+      async loadAccess() {
+        const [p, ur, r, rp, perms] = await Promise.all([
+          db.from('profiles').select('id, full_name, email, active').order('full_name'),
+          db.from('user_roles').select('user_id, role_id, work_id').order('created_at'),
+          db.from('roles').select('id, key, name').order('name'),
+          db.from('role_permissions').select('role_id, permission_id'),
+          db.from('permissions').select('id, key, description').order('key'),
+        ])
+        const userRoles = must(ur) as unknown as { user_id: string; role_id: string; work_id: string | null }[]
+        const rolePerms = must(rp) as unknown as { role_id: string; permission_id: string }[]
+        return {
+          users: (must(p) as unknown as { id: string; full_name: string; email: string | null; active: boolean }[]).map((x) => ({
+            id: x.id, fullName: x.full_name, email: x.email, active: x.active,
+            grants: userRoles.filter((g) => g.user_id === x.id).map((g) => ({ roleId: g.role_id, workId: g.work_id })),
+          })),
+          roles: (must(r) as unknown as { id: string; key: string; name: string }[]).map((x) => ({
+            ...x, permissionIds: rolePerms.filter((y) => y.role_id === x.id).map((y) => y.permission_id),
+          })),
+          permissions: must(perms) as unknown as { id: string; key: string; description: string }[],
+        }
+      },
+      async saveUserAccess(userId, input, actorId) {
+        must(await db.from('profiles').update({ full_name: input.fullName, active: input.active }).eq('id', userId).select('id').single())
+        const current = must(await db.from('user_roles').select('id, role_id, work_id').eq('user_id', userId)) as unknown as { id: string; role_id: string; work_id: string | null }[]
+        const same = (ur: (typeof current)[number], g: { roleId: string; workId: string | null }) => ur.role_id === g.roleId && ur.work_id === g.workId
+        const add = input.grants.filter((g) => !current.some((ur) => same(ur, g)))
+        const drop = current.filter((ur) => !input.grants.some((g) => same(ur, g)))
+        // Tira antes de incluir: se a segunda parte falhar, sobra acesso de menos, nunca de mais
+        if (drop.length) must(await db.from('user_roles').delete().in('id', drop.map((ur) => ur.id)))
+        if (add.length) must(await db.from('user_roles').insert(add.map((g) => ({ user_id: userId, role_id: g.roleId, work_id: g.workId, granted_by: actorId }))))
+      },
+      async saveRolePermissions(roleId, permissionIds) {
+        const current = (must(await db.from('role_permissions').select('permission_id').eq('role_id', roleId)) as unknown as { permission_id: string }[]).map((x) => x.permission_id)
+        const add = permissionIds.filter((id) => !current.includes(id))
+        const drop = current.filter((id) => !permissionIds.includes(id))
+        if (drop.length) must(await db.from('role_permissions').delete().eq('role_id', roleId).in('permission_id', drop))
+        if (add.length) must(await db.from('role_permissions').insert(add.map((id) => ({ role_id: roleId, permission_id: id }))))
+      },
     },
 
     // ------------------------------------------------------------------ cadastros
@@ -520,6 +558,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
           description: data.description, package_code: data.packageCode, requested_on: data.requestedOn,
           procurement_owner_id: data.procurementOwnerId, created_by: actorId,
           request_kind: data.requestKind, origin: data.origin, director_id: data.directorId,
+          contract_supplier_ids: data.contractSupplierIds,
         }))
         must(await db.from('competition_revisions').insert({
           id: revisionId, competition_id: competitionId, number: 0, budget_amount: data.budgetAmount, created_by: actorId,
@@ -536,15 +575,16 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
             .select(`id, code, title, description, status, packageCode:package_code, requestedOn:requested_on, workId:work_id,
               budgetId:budget_id, currentRevisionId:current_revision_id, engineeringOwnerId:engineering_owner_id,
               procurementOwnerId:procurement_owner_id, engineeringOwnerName:engineering_owner_name,
-              procurementOwnerName:procurement_owner_name, requestKind:request_kind, origin, directorId:director_id,
+              procurementOwnerName:procurement_owner_name, requestKind:request_kind, origin, directorId:director_id, contractSupplierIds:contract_supplier_ids,
               approval_directors(name), works(code, name)`)
             .eq('id', competitionId)
             .maybeSingle(),
         ) as unknown as (Json & { works: { code: string; name: string } }) | null
         if (!c) return null
         const revId = revisionId ?? (c.currentRevisionId as string)
+        const contractSupplierIds = (c.contractSupplierIds as string[] | null) ?? []
 
-        const [rev, revisions, items, sups, best, approvals, contractTypes, people, links, refs] = await Promise.all([
+        const [rev, revisions, items, sups, best, approvals, contractTypes, people, links, refs, contractSups] = await Promise.all([
           db.from('competition_revisions').select(REVISION_COLS).eq('id', revId).eq('competition_id', competitionId).maybeSingle(),
           db.from('competition_revisions').select('id, number, status, decidedAt:decided_at, createdAt:created_at, reason').eq('competition_id', competitionId).order('number'),
           // Insumos, vínculos, referências e preços em páginas: acima de 1.000 linhas o PostgREST cortava calado
@@ -556,6 +596,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
           db.from('profiles').select('id, fullName:full_name').eq('active', true).order('full_name'),
           allPages((a, b) => db.from('competition_item_links').select(LINK_COLS).eq('revision_id', revId).order('sort_order').order('id').range(a, b)),
           allPages((a, b) => db.from('competition_references').select(REF_COLS).eq('revision_id', revId).order('sort_order').order('id').range(a, b)),
+          contractSupplierIds.length ? db.from('suppliers').select('id, legal_name, trade_name').in('id', contractSupplierIds) : { data: [], error: null },
         ])
         const revision = must(rev) as unknown as (RevisionDTO & { competitionId: string }) | null
         if (!revision) return null
@@ -611,6 +652,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
             origin: (c.origin as CompetitionData['competition']['origin']) ?? null,
             directorId: (c.directorId as string) ?? null,
             directorName: (c.approval_directors as { name: string } | null)?.name ?? null,
+            contractSuppliers: (must(contractSups) as { id: string; legal_name: string; trade_name: string | null }[]).map((s) => ({ id: s.id, name: s.trade_name || s.legal_name })),
           },
           revision: revisionDto,
           revisions: must(revisions) as unknown as CompetitionData['revisions'],
