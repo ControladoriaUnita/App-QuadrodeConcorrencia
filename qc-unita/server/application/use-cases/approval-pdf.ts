@@ -154,6 +154,29 @@ export async function approvalFlowPdf(c: ContractData, steps: ApprovalDTO[], gen
   }
   y = rowTop - 24
 
+  // Múltiplos contratados: a API do UAU só recebe o principal; alguém amarra os demais no ERP por esta lista
+  if (c.otherSuppliers.length) {
+    text('Fornecedores do contrato', M, 13, bold)
+    y -= 15
+    text('Contrato com múltiplos contratados: vincular os demais fornecedores ao contrato no UAU.', M, 9, font, C.ink500)
+    y -= 18
+    for (const [i, s] of [c.supplier, ...c.otherSuppliers].entries()) {
+      const lines = wrap(s.legalName, bold, 10, CONTENT_W - 100)
+      if (y - lines.length * 13 - 22 < M + 30) newPage()
+      const label = i ? 'Vincular' : 'Principal'
+      roundRect(page, M, y + 10, 64, 14, 7, i ? C.primarySoft : C.ink100)
+      text(label, M + (64 - bold.widthOfTextAtSize(label, 8)) / 2, 8, bold, i ? C.orange : C.ink500)
+      for (const line of lines) {
+        text(line, M + 76, 10, bold)
+        y -= 13
+      }
+      const taxId = s.taxId.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5')
+      text(`Código no UAU: ${s.erpId ?? 'sem cadastro'} · CNPJ: ${taxId}`, M + 76, 9, font, C.ink500)
+      y -= 22
+    }
+    y -= 8
+  }
+
   // Etapas (linha do tempo como no painel de aprovações)
   const ordered = [...steps].sort((a, b) => a.stepOrder - b.stepOrder)
   const current = ordered.find((s) => s.status === 'pending')

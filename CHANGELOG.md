@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v57 |
-| dev | v57 |
+| produção | v58 |
+| dev | v58 |
+
+## v58 — produção (2026-12-16)
+
+- **Fornecedores do contrato no PDF do fluxo de aprovação.** Com múltiplos fornecedores, o PDF anexado ao contrato no UAU lista o principal e os demais, com código no UAU, nome e CNPJ, para alguém vinculá-los ao contrato pela tela do UAU. Com um só fornecedor, o PDF não muda. Contrato já enviado mantém o PDF antigo.
 
 ## v57 — produção (2026-12-16)
 

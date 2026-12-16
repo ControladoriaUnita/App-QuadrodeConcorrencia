@@ -250,7 +250,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
       )}
       {c.erpContractId && c.status !== 'cancelled' && c.otherSuppliers.length > 0 && (
         <Alert tone="warning" title={`Confira os demais contratados no contrato nº ${c.erpContractId} do UAU`}>
-          O app marca o contrato como múltiplos contratados, mas a API do UAU só recebe o principal. Inclua pela tela do UAU:{' '}
+          O app marca o contrato como múltiplos contratados, mas a API do UAU só recebe o principal. Vincule pela tela do UAU os listados também no PDF do fluxo de aprovação:{' '}
           {c.otherSuppliers.map((s) => `${s.erpId ?? 'sem código'} — ${s.tradeName || s.legalName}`).join('; ')}.
         </Alert>
       )}
@@ -307,7 +307,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.' +
               (advance ? ` O adiantamento vai no campo de adiantamento do contrato (parcial, até ${formatBRL(advance)}${material.isPositive() ? ', o valor da linha de material' : ''}).` : '') +
               (c.items.some((i) => Number(i.pctRetention) > 0) ? ' A retenção técnica do mapa vai como desconto de cada serviço, sobre o valor sem a parte de material.' : '') +
-              (c.otherSuppliers.length ? ` O contrato vai com múltiplos contratados: ${c.supplier.tradeName || c.supplier.legalName} como principal. A API do UAU não recebe os demais: depois do envio, inclua-os no contrato pela tela do UAU.` : '')) +
+              (c.otherSuppliers.length ? ` O contrato vai com múltiplos contratados: ${c.supplier.tradeName || c.supplier.legalName} como principal. A API do UAU não recebe os demais: eles vão listados no PDF do fluxo de aprovação, para serem vinculados ao contrato pela tela do UAU.` : '')) +
           ' Os anexos da solicitação, os da concorrência (gerais e dos contratados) e o PDF do fluxo de aprovação vão para a pasta de contratos da obra. Proposta de outro fornecedor, ou sem fornecedor informado, não vai.'
         }
         confirmLabel="Enviar ao UAU"
