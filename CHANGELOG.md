@@ -20,12 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v54 |
-| dev | v56 |
+| produção | v57 |
+| dev | v57 |
 
-## v56 (2026-12-16)
+## v57 — produção (2026-12-16)
 
-**Antes de publicar:** rodar no Supabase as migrations `033_contract_suppliers.sql` e `034_access_admin.sql`, nessa ordem.
+- **Corrigido: a retenção do contrato segue sempre o mapa do QC.** O % Ret. preenchido ou alterado no mapa depois de gerada a solicitação não chegava a ela, e o UAU recebia o valor antigo. Agora chega, e o envio ao UAU usa o % do mapa também nas solicitações já concluídas. Na solicitação, o % Retenção passa a ser só leitura.
+- **Múltiplos fornecedores: aviso para completar no UAU.** A API do UAU só recebe o contratado principal e o indicador de múltiplos contratados. Depois do envio, a solicitação mostra o código e o nome dos demais, para incluí-los pela tela do UAU.
+
+## v56 — produção (2026-12-16)
+
+Migrations rodadas no Supabase antes de publicar: `033_contract_suppliers.sql` e `034_access_admin.sql`, nessa ordem.
 
 - **Contrato com múltiplos fornecedores.**
   - Na criação do QC (e nos dados dele, em rascunho), informa-se se o contrato terá mais de um fornecedor e quais são.
@@ -40,7 +45,7 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
   - A pessoa aparece na tela depois do primeiro login com a Microsoft.
 - **Corrigido no banco:** usuário inativo não conta mais como administrador nem como aprovador, e não consegue se reativar.
 
-## v55 (2026-12-16)
+## v55 — produção (2026-12-16)
 
 - **Anexos da concorrência também vão para o contrato no UAU.** O "Enviar ao UAU" passa a levar também os arquivos da aba Anexos da concorrência, junto com os da solicitação e o PDF do fluxo de aprovação.
   - Vão os do contratado (de qualquer revisão) e os gerais (memoriais e outros). Proposta ou documento de outro fornecedor, ou sem fornecedor informado, não vai.

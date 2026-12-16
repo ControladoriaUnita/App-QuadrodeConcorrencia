@@ -295,8 +295,8 @@ const formatRev = (n: number) => `R${String(n).padStart(2, '0')}`
 /**
  * Acompanha o mapa: refaz os itens das solicitações em RASCUNHO pela revisão informada (a enviada
  * à aprovação ou a corrente). Concluídas não mudam.
- *  - Especificação, % retenção e vínculos de planejamento editados ficam (os vínculos, quando o item
- *    continua com a mesma quantidade).
+ *  - Especificação e vínculos de planejamento editados ficam (os vínculos, quando o item continua com
+ *    a mesma quantidade). A % de retenção é sempre a do mapa.
  *  - Empresa que saiu da cotação: o rascunho dela é cancelado.
  *  - `create`: gera as que faltam (ao enviar o QC para aprovação a solicitação passa a existir).
  */
@@ -333,7 +333,6 @@ export async function syncContractRequests(
       return {
         ...i,
         specification: before.specification ?? i.specification,
-        pctRetention: before.pctRetention,
         allocations: sameQty ? before.allocations.map((a) => ({ packageCode: a.packageCode, quantity: a.quantity })) : i.allocations,
       }
     })
@@ -528,6 +527,8 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
   ].filter((m): m is string => !!m)
   if (problems.length) throw new AppError('CONTRACT_ERP_INVALID', `Não dá para enviar ao UAU: ${problems.join(' ')}`, 422)
 
+  // A retenção é a do mapa da revisão: solicitação antiga podia ter outra, editada nela
+  const qcItems = (await repos.competitions.getData(c.competition.id, c.revision.id))?.items ?? []
   // Com % de material, a parte de material sai dos itens e vai numa linha IM07922 (contratos globais)
   const items = withGlobalMaterialLine(c.items.map((i) => ({
     code: i.code,
@@ -538,7 +539,7 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
     unitPrice: i.unitPrice,
     totalPrice: i.totalPrice,
     pctMaterial: i.pctMaterial,
-    pctRetention: i.pctRetention,
+    pctRetention: qcItems.find((q) => q.id === i.competitionItemId)?.pctRetention ?? i.pctRetention,
     links: i.allocations.filter((a) => a.packageCode && Decimal.from(a.amount).gt(0)).map((a) => ({ planningCode: a.packageCode!, amount: a.amount })),
   })))
   // Com linha de material, o adiantamento do contrato é o valor dela; sem ela, vale o digitado na solicitação

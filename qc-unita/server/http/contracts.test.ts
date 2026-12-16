@@ -132,15 +132,14 @@ describe('solicitação de contrato', () => {
         projects: [{ sheet: 'A-01', fileName: 'Planta.pdf', revision: 'R00' }],
       })).status,
     ).toBe(200)
-    expect((await call('PATCH', `/contracts/${id}/items/${c.items[0]!.id}`, { pctRetention: '0.05', specification: 'Conforme memorial' })).status).toBe(200)
+    expect((await call('PATCH', `/contracts/${id}/items/${c.items[0]!.id}`, { specification: 'Conforme memorial' })).status).toBe(200)
     expect((await call('POST', `/contracts/${id}/submit`)).status).toBe(200)
 
     const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
-    expect(after.items[0]!.pctRetention).toBe('0.05')
     expect(after.items[0]!.specification).toBe('Conforme memorial')
     expect(after.projects).toHaveLength(1)
     expect((await comps()).find((x) => x.id === contrapiso.id)!.status).toBe('contracted')
-    expect((await call('PATCH', `/contracts/${id}/items/${c.items[0]!.id}`, { pctRetention: '0.1' })).status).toBe(409)
+    expect((await call('PATCH', `/contracts/${id}/items/${c.items[0]!.id}`, { specification: 'Outra' })).status).toBe(409)
     // cancelar a enviada devolve o QC para "aprovado"
     expect((await call('POST', `/contracts/${id}/cancel`, { reason: 'Fornecedor desistiu' })).status).toBe(200)
     expect((await comps()).find((x) => x.id === contrapiso.id)!.status).toBe('approved')
@@ -421,7 +420,10 @@ describe('aditivos', () => {
     const original = db.get('contract_requests', id)!
     const rows = db.find('contract_request_items', (i) => i.contractRequestId === id)
     const first = rows[0]!
-    db.put('contract_request_items', { ...first, pctMaterial: '0.400000', pctRetention: '0.050000' })
+    // A retenção enviada é a do mapa (5%), não a que ficou gravada na solicitação (9%)
+    db.put('contract_request_items', { ...first, pctMaterial: '0.400000', pctRetention: '0.090000' })
+    const qcItem = db.get('competition_items', first.competitionItemId as string)!
+    db.put('competition_items', { ...qcItem, pctRetention: '0.050000' })
     // Adiantamento digitado antes não vale quando há linha de material
     db.put('contract_requests', { ...original, advanceAmount: '1.00', erpContractId: null, erpAdvanceOrders: null })
     const push = vi.spyOn(getErpProvider(), 'pushContract')
@@ -440,6 +442,7 @@ describe('aditivos', () => {
     expect(items).toHaveLength(c.items.length + 1)
     expect(sum(items)).toBeCloseTo(Number(c.totalAmount), 1)
     db.put('contract_request_items', first)
+    db.put('competition_items', qcItem)
     db.put('contract_requests', original)
   })
 
@@ -652,12 +655,15 @@ describe('vínculos de planejamento na solicitação', () => {
     // muda a quantidade de outro item no mapa e atualiza pelo mapa
     const qcItem = d.items.find((i) => i.id === change!.competitionItemId)!
     expect((await call('PATCH', `/revisions/${rid}/items/${qcItem.id}`, { quantity: Decimal.from(qcItem.quantity).plus(1).toDb() })).status).toBe(200)
+    // % de retenção preenchida no mapa depois da solicitação gerada chega a ela
+    expect((await call('PATCH', `/revisions/${rid}/items/${keep!.competitionItemId}`, { pctRetention: '0.05' })).status).toBe(200)
     const sync = await call<{ updated: number }>('POST', `/contracts/${id}/sync`)
     expect(sync.data.updated).toBe(1)
     const { data: after } = await call<ContractRequestDTO>('GET', `/contracts/${id}`)
     const k = after.items.find((i) => i.competitionItemId === keep!.competitionItemId)!
     const ch = after.items.find((i) => i.competitionItemId === change!.competitionItemId)!
     expect(k.allocations.map((a) => a.packageCode)).toEqual(['IP00777'])
+    expect(Number(k.pctRetention)).toBe(0.05)
     expect(ch.quantity).toBe(Decimal.from(change!.quantity).plus(1).toDb())
     expect(after.totalAmount).toBe(Decimal.sum(after.items.map((i) => i.totalPrice)).toDb())
   })

@@ -1371,7 +1371,7 @@ export const updateContractRequestSchema = z
 export type UpdateContractRequestInput = z.infer<typeof updateContractRequestSchema>
 
 export const updateContractItemSchema = z
-  .object({ specification: z.string().max(2000).nullable(), pctRetention: ratioString })
+  .object({ specification: z.string().max(2000).nullable() })
   .partial()
 export type UpdateContractItemInput = z.infer<typeof updateContractItemSchema>
 

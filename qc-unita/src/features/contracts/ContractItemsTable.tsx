@@ -10,7 +10,7 @@ import { Package, Pencil } from 'lucide-react'
 import type { ContractItemDTO, ContractRequestDTO, UpdateContractItemInput } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
 import { GLOBAL_MATERIAL, globalMaterials } from '@shared/domain/contract/global-materials'
-import { Alert, Badge, Button, Card, CardHeader, DecimalInput, Dialog, InlineTextInput } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardHeader, Dialog, InlineTextInput } from '@/components/ui'
 import { usePackages } from '@/features/competitions/api'
 import { AllocationsEditor, allocationsTotal, type AllocationRow } from './AllocationsEditor'
 import { cn } from '@/utils/cn'
@@ -91,20 +91,7 @@ export function ContractItemsTable({ c, onUpdate, onAllocations }: {
                     <span className="text-ink-700">{i.specification ?? '—'}</span>
                   )}
                 </td>
-                <td className={cn(td, 'px-1')}>
-                  <DecimalInput
-                    value={i.pctRetention}
-                    scale="ratio"
-                    fractionDigits={1}
-                    allowEmpty={false}
-                    max="1"
-                    suffix="%"
-                    disabled={!editable}
-                    gridColumn="retention"
-                    aria-label={`% retenção de ${i.code}`}
-                    onCommit={(v) => v !== null && onUpdate(i.id, { pctRetention: v })}
-                  />
-                </td>
+                <td className={cn(td, 'text-right whitespace-nowrap')} title="Definida no mapa do QC">{formatPercent(Decimal.from(i.pctRetention), 1)}</td>
                 <td className={cn(td, 'text-right font-medium whitespace-nowrap text-text')}>{formatQuantity(i.quantity)} <span className="text-text-muted">{i.unit}</span></td>
                 <td className={cn(td, 'text-right font-medium whitespace-nowrap text-text')}>{formatBRL(i.unitPrice)}</td>
                 <td className={cn(td, 'text-right font-semibold whitespace-nowrap text-text')}>

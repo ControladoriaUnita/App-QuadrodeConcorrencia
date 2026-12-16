@@ -205,7 +205,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
               </Link>
             )}
             {c.can.sync && (
-              <Button size="sm" icon={<RefreshCw className="size-4" />} loading={m.sync.isPending} title="Refaz os itens pelo mapa do QC (mantém especificação, % retenção e vínculos editados de itens que não mudaram)" onClick={() => m.sync.mutate()}>
+              <Button size="sm" icon={<RefreshCw className="size-4" />} loading={m.sync.isPending} title="Refaz os itens pelo mapa do QC (mantém especificação e vínculos editados de itens que não mudaram)" onClick={() => m.sync.mutate()}>
                 Atualizar pelo mapa
               </Button>
             )}
@@ -247,6 +247,12 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
           Contrato concluído: dados e itens bloqueados. Alterações de quantidade, preço ou prazo seguem por aditivo.
           {c.can.planning && ' Os vínculos de planejamento continuam editáveis.'}
         </p>
+      )}
+      {c.erpContractId && c.status !== 'cancelled' && c.otherSuppliers.length > 0 && (
+        <Alert tone="warning" title={`Confira os demais contratados no contrato nº ${c.erpContractId} do UAU`}>
+          O app marca o contrato como múltiplos contratados, mas a API do UAU só recebe o principal. Inclua pela tela do UAU:{' '}
+          {c.otherSuppliers.map((s) => `${s.erpId ?? 'sem código'} — ${s.tradeName || s.legalName}`).join('; ')}.
+        </Alert>
       )}
       {anyError && (
         // Depois de uma linha em branco vem a explicação (ex.: itens recusados pelo UAU)
@@ -300,8 +306,8 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             ? `O contrato nº ${c.erpContractId} já está no UAU. Agora vão só os anexos ainda não enviados.`
             : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.' +
               (advance ? ` O adiantamento vai no campo de adiantamento do contrato (parcial, até ${formatBRL(advance)}${material.isPositive() ? ', o valor da linha de material' : ''}).` : '') +
-              (c.items.some((i) => Number(i.pctRetention) > 0) ? ' A retenção técnica vai como desconto de cada serviço, sobre o valor sem a parte de material.' : '') +
-              (c.otherSuppliers.length ? ` O contrato vai com múltiplos contratados: ${c.supplier.tradeName || c.supplier.legalName} como principal; os demais são escolhidos em cada medição.` : '')) +
+              (c.items.some((i) => Number(i.pctRetention) > 0) ? ' A retenção técnica do mapa vai como desconto de cada serviço, sobre o valor sem a parte de material.' : '') +
+              (c.otherSuppliers.length ? ` O contrato vai com múltiplos contratados: ${c.supplier.tradeName || c.supplier.legalName} como principal. A API do UAU não recebe os demais: depois do envio, inclua-os no contrato pela tela do UAU.` : '')) +
           ' Os anexos da solicitação, os da concorrência (gerais e dos contratados) e o PDF do fluxo de aprovação vão para a pasta de contratos da obra. Proposta de outro fornecedor, ou sem fornecedor informado, não vai.'
         }
         confirmLabel="Enviar ao UAU"

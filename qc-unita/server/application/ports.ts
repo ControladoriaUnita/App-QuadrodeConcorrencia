@@ -455,7 +455,7 @@ export interface ContractRepository {
   nextCode(workId: string, workCode: string): Promise<string>
   create(data: NewContractRequest, actorId: string): Promise<string>
   update(id: string, patch: ContractPatch): Promise<void>
-  updateItem(contractId: string, itemId: string, patch: { specification?: string | null; pctRetention?: string }): Promise<void>
+  updateItem(contractId: string, itemId: string, patch: { specification?: string | null }): Promise<void>
   /** Troca os itens de uma solicitação em rascunho (sincronização com o mapa do QC) */
   replaceItems(contractId: string, items: NewContractItem[]): Promise<void>
   /** Troca os vínculos de planejamento (IP · quantidade) de um item */
