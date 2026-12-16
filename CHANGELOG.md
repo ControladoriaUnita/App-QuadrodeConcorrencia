@@ -21,7 +21,11 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v50 |
-| dev | v50 |
+| dev | v51 |
+
+## v51 — dev (2026-12-16)
+
+- **Orçamento: colunas com largura ajustável, como no Excel.** Arraste a borda direita do cabeçalho para alargar ou estreitar a coluna. A largura fica salva no navegador de cada usuário; duplo clique na borda volta ao padrão. Vale também para o orçamento da nova concorrência, com larguras salvas à parte.
 
 ## v50 — produção (2026-12-15)
 

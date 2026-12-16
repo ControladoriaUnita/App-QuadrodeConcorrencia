@@ -27,6 +27,7 @@ import { withAuxCompositions, type AuxRow, type TreeRowWithAux } from './budgetA
 import { BUDGET_COLUMNS, filterOptions, itemOfRows, passesFilters, type BudgetColumn, type BudgetFilters, type ColumnFilterValue } from './budgetFilters'
 import { ColumnFilter } from './ColumnFilter'
 import { planningOptions } from './planning'
+import { useColumnWidths } from './columnWidths'
 
 type Row = TreeRowWithAux<BudgetLineUsageDTO>
 type LineRow = Extract<Row, { kind: 'line' }>
@@ -39,6 +40,9 @@ const OVERSCAN = 12
 // (larguras pelo conteúdo real: códigos inteiros; a descrição fica com o espaço que sobra)
 const COLS = 'grid-cols-[8.75rem_5.75rem_minmax(16rem,1fr)_4rem_6.5rem_6.75rem_7.5rem_6.5rem_8rem_8.5rem_6.75rem]'
 const SELECT_COLS = 'grid-cols-[8.75rem_5.75rem_minmax(14rem,1fr)_4rem_6.5rem_6.75rem_7.5rem_6.5rem_8rem_8.5rem_6.75rem_6.5rem_8.5rem]'
+// As mesmas larguras padrão, para quando o usuário ajusta alguma coluna (o modelo vai em style e vence a classe)
+const COL_SIZES = ['8.75rem', '5.75rem', 'minmax(16rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '8.5rem', '6.75rem']
+const SELECT_COL_SIZES = ['8.75rem', '5.75rem', 'minmax(14rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '8.5rem', '6.75rem', '6.5rem', '8.5rem']
 /** Recuo de cada nível da EAP na coluna Item */
 const indentOf = (level: number) => ({ paddingLeft: `${0.5 + level * 0.6}rem` })
 const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary' } as const
@@ -76,6 +80,8 @@ interface Props {
 
 export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)', selection, initialOnlyBalance = false, planning, onRenameGroup }: Props) {
   const selectable = !!selection
+  // Larguras ajustadas das colunas do orçamento (as do seletor ficam à parte)
+  const widths = useColumnWidths(selectable ? 'qc.budget.cols.select' : 'qc.budget.cols')
   const [search, setSearch] = useState('')
   const [pkg, setPkg] = useState('')
   const [onlyBalance, setOnlyBalance] = useState(initialOnlyBalance)
@@ -248,6 +254,7 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
   const start = Math.max(0, Math.floor(scrollTop / ROW_H) - OVERSCAN)
   const end = Math.min(visible.length, Math.ceil((scrollTop + viewport) / ROW_H) + OVERSCAN)
   const cols = selectable ? SELECT_COLS : COLS
+  const grid = widths.template(selectable ? SELECT_COL_SIZES : COL_SIZES)
 
   const hd = 'px-2 py-2 text-xs font-semibold text-text-muted whitespace-nowrap'
   return (
@@ -319,11 +326,17 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
         onScroll={(e) => setScrollTop(e.currentTarget.scrollTop)}
       >
         <div className="tabular min-w-max text-sm" role="table" aria-label="Orçamento da obra" aria-rowcount={visible.length}>
-          <div role="row" className={cn('sticky top-0 z-10 grid border-b border-border bg-ink-50', cols)}>
-            {BUDGET_COLUMNS.map(({ key: k, label, numeric }) => (
-              <span key={k} role="columnheader" className={cn(hd, 'flex items-center', numeric && 'justify-end')}>
+          <div role="row" className={cn('sticky top-0 z-10 grid border-b border-border bg-ink-50', cols)} style={{ gridTemplateColumns: grid }}>
+            {BUDGET_COLUMNS.map(({ key: k, label, numeric }, n) => (
+              <span key={k} role="columnheader" className={cn(hd, 'relative flex items-center', numeric && 'justify-end')}>
                 <span className="truncate">{label}</span>
                 <ColumnFilter label={label} numeric={numeric} values={numeric ? undefined : options[k]} filter={filters[k]} onChange={setFilter(k)} align={numeric ? 'right' : 'left'} />
+                <span
+                  aria-hidden
+                  title="Arraste para mudar a largura · duplo clique volta ao padrão"
+                  className="absolute top-0 -right-1.5 z-[2] h-full w-3 cursor-col-resize touch-none hover:bg-primary/30"
+                  {...widths.handle(n)}
+                />
               </span>
             ))}
             {selectable && <span role="columnheader" className={cn(hd, PIN_SHARE, 'text-right text-primary')}>% a consumir</span>}
@@ -335,6 +348,7 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
                 key={r.key}
                 r={r}
                 cols={cols}
+                grid={grid}
                 top={(start + i) * ROW_H}
                 open={filtering || isOpen(r)}
                 onToggle={() => toggle(r)}
@@ -378,9 +392,10 @@ type RowSelect =
   | { kind: 'line'; share: string | undefined; disabled: boolean; onCheck: (on: boolean) => void; onShare: (v: string) => void }
   | { kind: 'block'; ls: LineRow[]; pickable: LineRow[]; chosen: LineRow[]; pulled: Decimal; onCheck: (on: boolean) => void; onShare: (v: string) => void }
 
-function TreeRow({ r, cols, top, open, onToggle, select, onEditPlanning, onRenameGroup }: {
+function TreeRow({ r, cols, grid, top, open, onToggle, select, onEditPlanning, onRenameGroup }: {
   r: Row
   cols: string
+  grid?: string
   top: number
   open: boolean
   onToggle: () => void
@@ -397,7 +412,7 @@ function TreeRow({ r, cols, top, open, onToggle, select, onEditPlanning, onRenam
   )
   const label = r.kind === 'line' ? `${r.line.code} ${r.line.activityWbs}` : r.kind === 'aux' ? `${r.code} ${r.activityWbs}` : r.wbs
   const base = cn('absolute inset-x-0 grid items-center border-b border-border', cols)
-  const style = { top, height: ROW_H }
+  const style = { top, height: ROW_H, gridTemplateColumns: grid }
   const checked = select?.kind === 'line' ? select.share !== undefined : !!select && select.chosen.length > 0
 
   // Sem coluna de marcação: a linha entra no QC ao digitar o % a consumir (vazio ou 0 tira)
