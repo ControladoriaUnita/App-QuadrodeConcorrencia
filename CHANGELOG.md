@@ -20,10 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v53 |
-| dev | v53 |
+| produção | v54 |
+| dev | v54 |
 
-## v53 — produção (2026-12-16)
+## v54 — produção (2026-12-16)
+
+v52, v53 e v54 foram liberadas juntas, depois da v51 (convite a fornecedor fora do UAU), feita em paralelo.
+
 
 - **Medição pelo mapa da estrutura.** Com estrutura, a nova medição abre no "Mapa da torre":
   - Cada torre é um prédio com os pavimentos empilhados, o mais alto em cima.
@@ -33,7 +36,7 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
   - A visão "Tabela" (a grade da v50) continua disponível, e o saldo, o total e os botões de salvar e enviar não mudaram.
 - **Vincular estrutura a contratos pela tela de Estruturas.** Cada estrutura gravada no UAU mostra os contratos vinculados e ganha o botão "Vincular a contratos", com os contratos da obra no UAU. A regra continua: o vínculo de um contrato só muda enquanto ele não tiver medição.
 
-## v52 (2026-12-16)
+## v53 (2026-12-16)
 
 - **Linha de material dos contratos globais com o insumo IM07922 ("Materiais para contratos globais", VB no UAU).**
   - No mapa do QC, quando algum insumo tem % de material, o rodapé ganha a linha "Material · IM07922". Ela mostra, em cada fornecedor, na melhor condição e na escolha, a soma de total da linha × % material.
@@ -42,9 +45,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
   - Sem % de material, o contrato vai ao UAU exatamente como antes.
   - Testado na CTEST: contrato nº 30 com IS01434 R$ 60 + IM07922 R$ 40, os dois vinculados ao IP00102 (conferido pelo usuário no UAU).
 
-## v51 (2026-12-16)
+## v52 (2026-12-16)
 
 - **Orçamento: colunas com largura ajustável, como no Excel.** Arraste a borda direita do cabeçalho para alargar ou estreitar a coluna. A largura fica salva no navegador de cada usuário; duplo clique na borda volta ao padrão. Vale também para o orçamento da nova concorrência, com larguras salvas à parte.
+
+## v51 (2026-12-16)
+
+- **Fornecedor fora do UAU no QC:** na aba Fornecedores e condições, além de buscar no cadastro do UAU, dá para convidar só com **CNPJ e e-mail**. O fornecedor entra pelo CNPJ (validado pelos dígitos), com a etiqueta **Fora do UAU**, e o link de cotação já sai para o e-mail informado. CNPJ já cadastrado é reaproveitado. Quem edita o QC pode convidar, mesmo sem permissão de cadastrar fornecedores.
+- **Solicitar cadastro:** o cartão do fornecedor fora do UAU tem o botão que abre o app de Cadastro de Fornecedores, para a obra pedir o cadastro. O endereço vem da variável `VITE_SUPPLIER_SIGNUP_URL` na Vercel (vazia, o botão não aparece).
+- O contrato desse fornecedor só vai ao UAU depois do cadastro (regra que já existia); quando ele entra no UAU, a sincronização reconhece o CNPJ e a etiqueta some.
 
 ## v50 (2026-12-15)
 

@@ -105,6 +105,10 @@ export function useQcMutations(competitionId: string, revisionId: string) {
       mutationFn: ({ id, ...b }: UpdateSupplierTermsInput & { id: string }) => api(`${base}/suppliers/${id}`, { method: 'PATCH', body: b }),
       ...opts,
     }),
+    addExternalSupplier: useMutation({
+      mutationFn: (b: { taxId: string; email: string }) => api(`${base}/suppliers/external`, { method: 'POST', body: b }),
+      ...opts,
+    }),
     removeSupplier: useMutation({ mutationFn: (id: string) => api(`${base}/suppliers/${id}`, { method: 'DELETE' }), ...opts }),
     upsertPrices: useMutation({
       mutationFn: (b: UpsertPricesInput) => api(`${base}/prices`, { method: 'PUT', body: b }),

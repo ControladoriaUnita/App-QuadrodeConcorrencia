@@ -15,6 +15,7 @@ import type {
   UpdateItemInput,
   UpdateRevisionInput,
   UpdateSupplierTermsInput,
+  AddExternalSupplierInput,
   UpsertPricesInput,
 } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
@@ -324,10 +325,12 @@ export async function updateItem(repos: Repositories, ctx: RequestContext, revis
   await recomputeAndSync(repos, ctx, ref.competitionId, revisionId)
 }
 
-export async function addSupplier(repos: Repositories, ctx: RequestContext, revisionId: string, supplierId: string) {
+/** `email` (convite fora do UAU) vira o e-mail do fornecedor nesta revisão, para onde vai o link de cotação */
+export async function addSupplier(repos: Repositories, ctx: RequestContext, revisionId: string, supplierId: string, email?: string) {
   const ref = await loadEditable(repos, ctx, revisionId, 'competition.edit')
-  const supplier = await repos.catalog.getSupplier(supplierId)
-  if (!supplier) throw notFound('Fornecedor')
+  const found = await repos.catalog.getSupplier(supplierId)
+  if (!found) throw notFound('Fornecedor')
+  const supplier = email ? { ...found, email } : found
   const data = await repos.competitions.getData(ref.competitionId, revisionId)
   if (data!.suppliers.some((s) => s.supplierId === supplierId)) {
     throw new AppError('SUPPLIER_DUPLICATED', 'Fornecedor já participa desta revisão.', 409)
@@ -336,6 +339,13 @@ export async function addSupplier(repos: Repositories, ctx: RequestContext, revi
   const id = await repos.competitions.addSupplier(revisionId, supplier, sortOrder)
   await recomputeAndSync(repos, ctx, ref.competitionId, revisionId)
   return { id }
+}
+
+/** Convida fornecedor fora do UAU só com CNPJ e e-mail; o CNPJ já cadastrado (no UAU ou não) é reaproveitado. */
+export async function addExternalSupplier(repos: Repositories, ctx: RequestContext, revisionId: string, input: AddExternalSupplierInput) {
+  await loadEditable(repos, ctx, revisionId, 'competition.edit')
+  const supplier = await repos.catalog.ensureSupplierByTaxId(input.taxId, input.email, ctx.actor.id)
+  return addSupplier(repos, ctx, revisionId, supplier.id, input.email)
 }
 
 export async function updateSupplier(repos: Repositories, ctx: RequestContext, revisionId: string, competitionSupplierId: string, input: UpdateSupplierTermsInput) {

@@ -28,6 +28,7 @@ import { createMemoryAttachments, createMemoryStorage } from './memory-attachmen
 import { createMemoryQuotes } from './memory-quotes'
 import { createMemoryBudgetMappings, createMemoryIndirect } from './memory-budget-mappings'
 import { createMemoryApprovalFlows } from './memory-approval-flows'
+import { formatTaxId } from '../../../shared/format'
 import { createMemoryOutOfScope } from './memory-out-of-scope'
 import { createMemoryContracts } from './memory-contracts'
 import { createMemoryMeasurements, createMemoryStructures } from './memory-measurements'
@@ -291,6 +292,14 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         const s = db.get('suppliers', id)
         return s ? toSupplier(s) : null
       },
+      async ensureSupplierByTaxId(taxId, email) {
+        const found = db.find('suppliers', (s) => s.taxId === taxId)[0]
+        if (found) return toSupplier(found)
+        const now = new Date().toISOString()
+        return toSupplier(
+          db.insert('suppliers', { erpId: null, legalName: formatTaxId(taxId), tradeName: null, taxId, email, active: true, isPlaceholder: false, source: 'manual', createdAt: now, updatedAt: now }, audit),
+        )
+      },
       async listContractTypes() {
         return db.all('contract_types').map((c) => ({ id: c.id, code: c.code as string, name: c.name as string, directBilling: c.directBilling === true })).sort((a, b) => a.code.localeCompare(b.code))
       },
@@ -499,6 +508,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
           .map(({ revisionId: _r, createdAt: _c, updatedAt: _u, proposalTotal: _p, ...s }) => ({
             ...s,
             isPlaceholder: db.get('suppliers', s.supplierId)?.isPlaceholder === true,
+            outsideErp: db.get('suppliers', s.supplierId)?.isPlaceholder !== true && !db.get('suppliers', s.supplierId)?.erpId,
           }) as QcSupplierDTO)
         const prices = db
           .find('prices', (p) => p.revisionId === revId)

@@ -32,7 +32,7 @@ function source(items: QcItemDTO[], links: QcLinkDTO[], prices: [string, string]
     suppliers: [{
       id: 'cs1', supplierId: 's1', sortOrder: 1, status: 'responded', legalName: 'S1', tradeName: null, taxId: '1', contactName: null, phone: null,
       email: null, cndValidUntil: null, deliveryTerms: null, paymentTerms: null, readjustmentTerms: null, notes: null, strengths: null,
-      weaknesses: null, proposalRef: null, proposalReceivedOn: null, proposalValidUntil: null, isPlaceholder: false,
+      weaknesses: null, proposalRef: null, proposalReceivedOn: null, proposalValidUntil: null, isPlaceholder: false, outsideErp: false,
     }],
     prices: prices.map(([itemId, unitPrice]) => ({ competitionSupplierId: 'cs1', itemId, unitPrice, notes: null })),
     overrides: [],

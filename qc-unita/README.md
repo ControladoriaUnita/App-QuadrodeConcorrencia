@@ -63,6 +63,10 @@ Itens que não estão previstos no orçamento da obra — não há linha do orç
 - Os lançamentos ainda não entram no consumo do orçamento (faixa "comprometido").
 - Banco: migration `025_out_of_scope_costs.sql` (tabela `out_of_scope_costs`, numeração por obra, RLS e auditoria). Domínio em `shared/domain/budget/out-of-scope.ts`.
 
+### Fornecedor fora do UAU
+
+Na aba **Fornecedores e condições** do QC, além da busca no cadastro (fornecedores do UAU), dá para convidar quem ainda não está no UAU só com **CNPJ e e-mail** (`POST /revisions/:rid/suppliers/external`). O app cria o fornecedor como cadastro manual (`suppliers.source = manual`, sem `erp_id`, nome = CNPJ formatado) ou reaproveita o CNPJ já cadastrado; o e-mail vai para o link de cotação. O cartão mostra **Fora do UAU** e o botão **Solicitar cadastro**, que abre o app de Cadastro de Fornecedores (`VITE_SUPPLIER_SIGNUP_URL`; vazio, o botão não aparece). O contrato só vai ao UAU com o código de pessoa: quando o fornecedor é cadastrado, a sincronização casa pelo CNPJ e preenche o `erp_id`.
+
 ### Anexos
 
 Aba **Anexos** no QC (propostas, com o fornecedor; memoriais; documentos) e na solicitação de contrato (contrato, aditivos). O arquivo vai **direto do navegador para o Storage** por URL assinada (`POST /api/attachments/upload-url` → `PUT` → `POST /api/attachments`), sem passar pela Vercel Function (limite de 4,5 MB); a API confere que o objeto chegou antes de gravar os metadados. Até 50 MB; PDF, imagem, Excel, Word, ZIP, CSV. Download por link de 1 minuto. Quem enviou remove o próprio anexo (exceto de revisão congelada); administrador remove qualquer um. Migration `014_attachments.sql`. No modo demonstração o binário fica em memória (`/api/dev-storage/:token`).
