@@ -4,9 +4,9 @@ import { BotaoMicrosoft, UnitaLogin } from '@/components/UnitaLogin'
 import { useAuth } from '@/lib/auth'
 import { loginErrorFromUrl, SEM_ACESSO } from '@/lib/login-errors'
 
-const AREA = 'Suprimentos'
-const FERRAMENTA = 'Quadro de concorrência'
-const DESCRICAO = 'Orçamento, concorrências, mapa de preços e contratos de cada obra, num só lugar.'
+export const AREA = 'Suprimentos'
+export const FERRAMENTA = 'Quadro de concorrência'
+export const DESCRICAO = 'Orçamento, concorrências, mapa de preços e contratos de cada obra, num só lugar.'
 
 /**
  * Entrada só com a conta Microsoft (Kit - Login Microsoft, trilha B: provedor Azure do Supabase)

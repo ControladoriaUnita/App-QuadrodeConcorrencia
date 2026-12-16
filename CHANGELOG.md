@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v59 |
-| dev | v59 |
+| produção | v60 |
+| dev | v60 |
+
+## v60 — produção (2026-12-16)
+
+- **Tela de espera para quem ainda não tem cargo.** Depois do primeiro login, a pessoa sem cargo vê "Aguardando liberação" em vez do app vazio. Quando o administrador define cargo e obras em Usuários e permissões, o app abre sozinho.
 
 ## v59 — produção (2026-12-16)
 

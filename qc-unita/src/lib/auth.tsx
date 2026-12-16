@@ -50,6 +50,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     queryFn: () => api<{ user: UserDTO }>('/me'),
     enabled: hasSession,
     retry: false,
+    // Sem cargo (tela de espera): confere sozinho até o administrador liberar
+    refetchInterval: (q) => (q.state.data && !q.state.data.user.roles.length ? 15_000 : false),
   })
 
   const signInWithMicrosoft = useCallback(async () => {

@@ -2,6 +2,7 @@ import { Navigate, Route, Routes, useLocation, useParams, useSearchParams } from
 import { AppShell } from '@/components/layout/AppShell'
 import { Spinner } from '@/components/ui'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { WaitingPage } from '@/features/auth/WaitingPage'
 import { QuotePortalPage } from '@/features/quote-portal/QuotePortalPage'
 import { SuppliersPage } from '@/features/catalog/SuppliersPage'
 import { UauCatalogPage } from '@/features/catalog/UauCatalogPage'
@@ -31,13 +32,14 @@ const loading = (
 )
 
 function Protected() {
-  const { hasSession, sessionEmail, accessDenied, loading: busy } = useAuth()
+  const { user, hasSession, sessionEmail, accessDenied, loading: busy } = useAuth()
   const location = useLocation()
   // Ainda lendo a sessão salva no navegador (ou a que a Microsoft acabou de devolver no endereço)
   if (sessionEmail === undefined) return loading
   // Sem sessão: vai para a tela de entrar levando o erro que o Supabase deixou no endereço, se houver
   if (!hasSession || accessDenied) return <Navigate to={`/entrar${location.search}${location.hash}`} replace />
   if (busy) return loading
+  if (user && !user.roles.length) return <WaitingPage />
   return <AppShell />
 }
 
