@@ -21,7 +21,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v54 |
-| dev | v54 |
+| dev | v55 |
+
+## v55 (2026-12-16)
+
+- **Anexos da concorrência também vão para o contrato no UAU.** O "Enviar ao UAU" passa a levar também os arquivos da aba Anexos da concorrência, junto com os da solicitação e o PDF do fluxo de aprovação.
+  - Vão os do contratado (de qualquer revisão) e os gerais (memoriais e outros). Proposta ou documento de outro fornecedor, ou sem fornecedor informado, não vai.
+  - Contrato que já está no UAU: se a concorrência tem anexos que ainda não foram, o botão "Enviar ao UAU" volta a aparecer e manda só o que falta.
+  - Arquivos com o mesmo nome ganham número ("Proposta (2).pdf"), para um não se perder no UAU.
 
 ## v54 — produção (2026-12-16)
 

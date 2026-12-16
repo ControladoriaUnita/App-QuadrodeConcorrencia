@@ -275,6 +275,25 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     })
   })
 
+  it('anexos: nome repetido no envio ganha número, e o reenvio manda só o que falta', async () => {
+    const long = 'x'.repeat(90)
+    let there: string[] = []
+    const sent = fakeRoutes({
+      'Anexo/ListaArquivoPorChave': () => ({ Arquivos: there.map((n) => ({ CaminhoCompleto: `\\\\srv\\${n}` })) }),
+      'Anexo/ListarDiretorios': () => [{ Nome: '1-UNITA' }],
+      'Anexo/AnexarArquivosBase64Request': () => '',
+    })
+    const names = () => sent.filter((s) => s.route === 'Anexo/AnexarArquivosBase64Request').map((s) => (s.body.lista_arquivos as { NomeArquivo: string }[])[0]!.NomeArquivo)
+    const files = ['Proposta.pdf', 'proposta.PDF', `${long}1.pdf`, `${long}2.pdf`].map((fileName) => ({ fileName, read: async () => new Uint8Array() }))
+    const p = { company: '2', work: 'CTEST', erpContractId: '28', title: 'Teste', files }
+    await new UauERPProvider(config).pushAttachments(p)
+    expect(names()).toEqual(['Proposta', 'proposta (2)', 'x'.repeat(80), `${'x'.repeat(80)} (2)`])
+    sent.length = 0
+    there = ['Proposta.pdf', `${'x'.repeat(80)}.pdf`]
+    await new UauERPProvider(config).pushAttachments(p)
+    expect(names()).toEqual(['proposta (2)', `${'x'.repeat(80)} (2)`])
+  })
+
   it('anexos: empresa sem pasta própria vai para a pasta do QC em Suprimentos; nada a enviar não lista pastas', async () => {
     const sent = fakeRoutes({
       'Anexo/ListaArquivoPorChave': () => null,

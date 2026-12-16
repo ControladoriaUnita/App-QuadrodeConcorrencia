@@ -297,7 +297,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             ? `O contrato nº ${c.erpContractId} já está no UAU. Agora vão só os anexos ainda não enviados.`
             : 'O contrato é criado no UAU com o fornecedor, as datas, os itens e o vínculo de cada IP ao serviço do planejamento da obra. O número do contrato do UAU fica gravado aqui e o contrato não é criado de novo.' +
               (c.advanceAmount ? ` O adiantamento vai no campo de adiantamento do contrato (parcial, até ${formatBRL(c.advanceAmount)}).` : '')) +
-          ' Os anexos da solicitação e o PDF do fluxo de aprovação vão para a pasta de contratos da obra.'
+          ' Os anexos da solicitação, os da concorrência (gerais e do contratado) e o PDF do fluxo de aprovação vão para a pasta de contratos da obra. Proposta de outro fornecedor, ou sem fornecedor informado, não vai.'
         }
         confirmLabel="Enviar ao UAU"
         loading={m.sendToErp.isPending}

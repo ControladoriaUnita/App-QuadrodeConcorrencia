@@ -688,6 +688,12 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         must(await db.from('competition_suppliers').delete().eq('id', id))
       },
 
+      async supplierIds(ids) {
+        if (!ids.length) return new Map()
+        const rows = must(await db.from('competition_suppliers').select('id, supplier_id').in('id', [...new Set(ids)])) as { id: string; supplier_id: string }[]
+        return new Map(rows.map((r) => [r.id, r.supplier_id]))
+      },
+
       async upsertPrices(_revisionId, prices) {
         const byProposal = new Map<string, string>()
         const rows = []

@@ -211,6 +211,8 @@ export interface CompetitionRepository {
   addSupplier(revisionId: string, supplier: SupplierDTO, sortOrder: number): Promise<string>
   updateSupplier(competitionSupplierId: string, patch: UpdateSupplierTermsInput): Promise<void>
   removeSupplier(competitionSupplierId: string): Promise<void>
+  /** Fornecedor do cadastro de cada fornecedor de QC, de qualquer revisão */
+  supplierIds(competitionSupplierIds: string[]): Promise<Map<string, string>>
   upsertPrices(revisionId: string, prices: { competitionSupplierId: string; itemId: string; unitPrice: string | null; notes?: string | null; unavailable?: boolean }[]): Promise<void>
   persistComputed(revisionId: string, computed: ComputedPersistence): Promise<void>
   cloneRevision(revisionId: string, reason: string): Promise<string>

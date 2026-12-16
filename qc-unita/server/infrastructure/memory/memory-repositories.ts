@@ -633,6 +633,10 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         db.remove('competition_suppliers', id, audit, { workId })
       },
 
+      async supplierIds(ids) {
+        return new Map(db.find('competition_suppliers', (s) => ids.includes(s.id)).map((s) => [s.id, s.supplierId as string]))
+      },
+
       async upsertPrices(revisionId, prices) {
         const workId = workOfRevision(revisionId)
         for (const p of prices) {

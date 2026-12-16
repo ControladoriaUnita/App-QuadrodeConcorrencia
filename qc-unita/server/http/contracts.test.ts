@@ -463,6 +463,21 @@ describe('aditivos', () => {
     expect((await call('POST', `/contracts/${id}/erp`)).status).toBe(200)
     expect(push.mock.calls[1]![0].files.map((f) => f.fileName)).toEqual(['minuta.pdf', `Fluxo de aprovação - ${c.competition.code}.pdf`])
     expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.erpAdvanceOrders).toMatch(/,anexos:2$/)
+
+    // Da concorrência vão os do contratado (mesmo de revisão anterior) e os gerais; de outro fornecedor ou sem fornecedor, não
+    db.put('competition_suppliers', { id: 'cs-antigo', revisionId: 'rev-antiga', supplierId: c.supplier.id })
+    db.put('competition_suppliers', { id: 'cs-outro', revisionId: 'rev-antiga', supplierId: 'outro-fornecedor' })
+    const attach = (n: number, fileName: string, category: string, competitionSupplierId: string | null) =>
+      db.put('attachments', { id: `anexo-${n}`, workId: c.work.id, entityType: 'competition', entityId: c.competition.id, category, competitionSupplierId, storagePath: `${c.work.id}/competition/${c.competition.id}/${n}`, fileName, uploadedAt: `2026-12-15T1${n}:00:00Z` })
+    attach(2, 'outro.pdf', 'proposal', 'cs-outro')
+    attach(3, 'sem-fornecedor.pdf', 'proposal', null)
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(false)
+    attach(4, 'contratado.pdf', 'proposal', 'cs-antigo')
+    attach(5, 'memorial.pdf', 'memorial', null)
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(true)
+    expect((await call('POST', `/contracts/${id}/erp`)).status).toBe(200)
+    expect(push.mock.calls[2]![0].files.map((f) => f.fileName)).toEqual(['minuta.pdf', 'contratado.pdf', 'memorial.pdf', `Fluxo de aprovação - ${c.competition.code}.pdf`])
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.sendToErp).toBe(false)
     push.mockRestore()
   })
 

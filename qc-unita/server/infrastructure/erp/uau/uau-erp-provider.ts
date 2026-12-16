@@ -269,7 +269,8 @@ export class UauERPProvider implements ERPProvider {
     if (!listed.ok && listed.status !== 404) throw uauError(`A UAU respondeu HTTP ${listed.status} ao listar os anexos do contrato ${p.erpContractId}.${describe(listed.data)}`)
     const files = ((listed.data as { Arquivos?: { CaminhoCompleto?: string }[] } | null)?.Arquivos ?? [])
     const existing = new Set(files.map((f) => str(f.CaminhoCompleto).split('\\').pop()!.toLowerCase()))
-    const pending = p.files.map((f) => ({ ...f, name: fileParts(f.fileName) })).filter((f) => !existing.has(f.name.full.toLowerCase()))
+    const used = new Set<string>()
+    const pending = p.files.map((f) => ({ ...f, name: uniqueName(fileParts(f.fileName), used) })).filter((f) => !existing.has(f.name.full.toLowerCase()))
     if (!pending.length) return
 
     const dirs = await this.client.call(ATTACHMENT_DIRS_ROUTE, { Caminho: '', Origem: 1 }, { timeoutMs: 30_000 })
@@ -448,6 +449,17 @@ function fileParts(fileName: string) {
   const base = safeFolder(dot > 0 ? fileName.slice(0, dot) : fileName) || 'arquivo'
   const ext = dot > 0 ? fileName.slice(dot + 1).replace(/[^A-Za-z0-9]/g, '').toLowerCase() : ''
   return { base, ext, full: ext ? `${base}.${ext}` : base }
+}
+
+/** Nome repetido no mesmo envio (dois fornecedores com "Proposta.pdf") ganha "(2)": o UAU reconhece o arquivo pelo nome */
+function uniqueName(name: ReturnType<typeof fileParts>, used: Set<string>) {
+  let out = name
+  for (let n = 2; used.has(out.full.toLowerCase()); n++) {
+    const base = `${name.base} (${n})`
+    out = { base, ext: name.ext, full: name.ext ? `${base}.${name.ext}` : base }
+  }
+  used.add(out.full.toLowerCase())
+  return out
 }
 
 /** Nome de pasta/arquivo válido no Windows, com até 80 caracteres */

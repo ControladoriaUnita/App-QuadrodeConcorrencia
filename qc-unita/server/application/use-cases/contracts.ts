@@ -478,12 +478,30 @@ export function erpSteps(text: string | null): ErpSteps {
 const formatSteps = (o: ErpSteps) =>
   [o.material && `material:${o.material}`, o.service && `servico:${o.service}`, o.attachments && `anexos:${o.attachments}`].filter(Boolean).join(',')
 
-const contractAttachments = (repos: Repositories, c: ContractData) =>
-  repos.attachments.list({ workId: c.work.id, entityType: 'contract_request', entityId: c.id })
+/**
+ * Anexos da solicitação e os da concorrência que cabem no contrato: os do contratado (e do 2º) e os gerais.
+ * Proposta de outro fornecedor, ou sem fornecedor informado, fica de fora. Do mais antigo ao mais novo
+ * (a numeração de nome repetido no UAU segue a ordem).
+ */
+async function contractAttachments(repos: Repositories, c: ContractData) {
+  const [own, qc] = await Promise.all([
+    repos.attachments.list({ workId: c.work.id, entityType: 'contract_request', entityId: c.id }),
+    repos.attachments.list({ workId: c.work.id, entityType: 'competition', entityId: c.competition.id }),
+  ])
+  // O vínculo do anexo é com o fornecedor de uma revisão; a proposta pode ser de uma revisão anterior
+  const supplierOf = await repos.competitions.supplierIds(qc.flatMap((a) => a.competitionSupplierId ?? []))
+  const contracted = [c.supplier.id, c.secondSupplier?.id]
+  const fits = qc.filter((a) =>
+    a.competitionSupplierId
+      ? contracted.includes(supplierOf.get(a.competitionSupplierId))
+      : a.category !== 'proposal' && a.category !== 'supplier_document',
+  )
+  return [...own, ...fits].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
+}
 
 /**
  * Contrato já no UAU com anexos a enviar (o PDF do fluxo de aprovação vai em todo contrato; anexo novo
- * na solicitação depois do envio também conta).
+ * na concorrência ou na solicitação depois do envio também conta).
  */
 async function erpPending(repos: Repositories, c: ContractData) {
   const done = erpSteps(c.erpAdvanceOrders)
@@ -492,7 +510,7 @@ async function erpPending(repos: Repositories, c: ContractData) {
 
 /**
  * Cria o contrato no UAU (com o adiantamento no campo de adiantamento do contrato: permite parcial e
- * limite em R$) e anexa os arquivos da solicitação. Cada passo gravado fica salvo na hora: se o UAU
+ * limite em R$) e anexa os arquivos da concorrência e da solicitação. Cada passo gravado fica salvo na hora: se o UAU
  * recusar no meio, o próximo envio continua de onde parou.
  */
 export async function sendContractToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string) {
