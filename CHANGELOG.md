@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v63 |
-| dev | v63 |
+| produção | v64 |
+| dev | v64 |
+
+## v64 — produção (2026-12-17)
+
+- **Devolver ao aprovador anterior.** Além de aprovar e reprovar, quem decide a etapa do QC, aditivo ou distrato pode devolver à etapa anterior, com motivo obrigatório. A etapa anterior volta a ficar pendente com o motivo à vista, as aprovações antes dela continuam valendo e o aprovador é avisado por e-mail. Na primeira etapa não há devolução. O mapa continua bloqueado para edição.
+- **Correções do dev em qualquer situação.** O dev (`DEV_EMAILS`) reabre ou apaga concorrência, contrato e aditivo, e apaga medição já enviada ao UAU, sempre com motivo, que fica na auditoria. Apagar devolve a verba usada e não tem volta. Nada muda no UAU; contrato reaberto mantém o número e não é enviado de novo. Precisa da **migration 036**.
 
 ## v63 — produção (2026-12-17)
 

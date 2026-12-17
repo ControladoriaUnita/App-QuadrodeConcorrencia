@@ -4,6 +4,7 @@
  */
 import type {
   ApprovalDirectorDTO,
+  DevEntity,
   ApprovalFlowDTO,
   SaveApprovalFlowInput,
   SaveDirectorInput,
@@ -611,4 +612,6 @@ export interface Repositories {
   quotes: QuoteRepository
   structures: StructureRepository
   measurements: MeasurementRepository
+  /** Correção do dev, sem as travas de situação (quem chama confere); devolve os arquivos dos anexos apagados */
+  devAction(entity: DevEntity, id: string, action: 'reopen' | 'delete', actorId: string, reason: string): Promise<string[]>
 }

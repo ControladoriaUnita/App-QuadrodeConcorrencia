@@ -90,7 +90,7 @@ export function useContractMutations(id: string) {
     deleteAddendum: useMutation({ mutationFn: (addendumId: string) => api(`/addenda/${addendumId}`, { method: 'DELETE' }), ...opts }),
     submitAddendum: useMutation({ mutationFn: (addendumId: string) => api(`/addenda/${addendumId}/submit`, { method: 'POST' }), ...opts }),
     decideAddendum: useMutation({
-      mutationFn: ({ addendumId, ...b }: { addendumId: string; decision: 'approved' | 'rejected'; comment?: string | null }) =>
+      mutationFn: ({ addendumId, ...b }: { addendumId: string; decision: 'approved' | 'rejected' | 'returned'; comment?: string | null }) =>
         api(`/addenda/${addendumId}/decide`, { method: 'POST', body: b }),
       ...opts,
     }),

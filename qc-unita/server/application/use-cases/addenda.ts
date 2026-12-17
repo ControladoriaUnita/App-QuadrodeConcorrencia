@@ -184,7 +184,7 @@ export async function submitAddendum(repos: Repositories, ctx: RequestContext, a
   return { status: 'submitted' as const, steps: plan?.approvals.length ?? 1 }
 }
 
-export async function decideAddendum(repos: Repositories, ctx: RequestContext, addendumId: string, input: { decision: 'approved' | 'rejected'; comment?: string | null }) {
+export async function decideAddendum(repos: Repositories, ctx: RequestContext, addendumId: string, input: { decision: 'approved' | 'rejected' | 'returned'; comment?: string | null }) {
   const { c, a, label } = await loadAddendum(repos, ctx, addendumId, 'contract.read')
   if (a.status !== 'submitted') throw new DomainError('ADDENDUM_NOT_SUBMITTED', `O ${label} não está aguardando aprovação.`)
   const comment = input.comment?.trim() || null
@@ -193,6 +193,7 @@ export async function decideAddendum(repos: Repositories, ctx: RequestContext, a
 
   const approvals = (await repos.approvalFlows.listForAddenda([addendumId])).get(addendumId) ?? []
   if (!approvals.length) {
+    if (input.decision === 'returned') throw new DomainError('APPROVAL_NO_PREVIOUS', 'Este pedido tem decisão única: não há aprovador anterior.')
     // Enviado antes dos fluxos: decisão única da Gerência/Diretoria
     if (!canDecideAddendum(ctx.actor, c.work.id)) {
       throw new AppError('FORBIDDEN', 'Aditivos e distratos são aprovados pela Gerência ou Diretoria.', 403)

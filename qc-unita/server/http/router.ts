@@ -4,6 +4,8 @@
  */
 import { z, ZodError, type ZodTypeAny } from 'zod'
 import {
+  DEV_ENTITIES,
+  devActionSchema,
   addExternalSupplierSchema,
   addSupplierSchema,
   createCompetitionSchema,
@@ -57,6 +59,7 @@ import {
 import { AppError, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
 import type { Repositories } from '../application/ports'
 import * as notices from '../application/notifications'
+import * as dev from '../application/use-cases/dev'
 import * as access from '../application/use-cases/access'
 import * as addenda from '../application/use-cases/addenda'
 import * as attachments from '../application/use-cases/attachments'
@@ -184,6 +187,8 @@ route('DELETE', '/access/users/:id', async ({ repos, ctx, params }) => {
   await access.deleteUser(repos, ctx, parse(uuidParam, params.id))
   return { ok: true }
 })
+route('POST', '/dev/:entity/:id/:action', async ({ repos, ctx, params, body }) =>
+  dev.devAction(repos, ctx, parse(z.enum(DEV_ENTITIES), params.entity), parse(uuidParam, params.id), parse(z.enum(['reopen', 'delete']), params.action), parse(devActionSchema, await body())))
 route('PUT', '/access/roles/:id', async ({ repos, ctx, params, body }) => {
   await access.saveRolePermissions(repos, ctx, parse(uuidParam, params.id), parse(saveRolePermissionsSchema, await body()))
   return { ok: true }
@@ -298,8 +303,10 @@ route('POST', '/revisions/:rid/submit', async ({ repos, ctx, params, ...r }) => 
 })
 route('POST', '/revisions/:rid/approvals', async ({ repos, ctx, params, body, ...r }) => {
   const rid = parse(uuidParam, params.rid)
-  const result = await qc.decideApproval(repos, ctx, rid, parse(decideApprovalSchema, await body()))
-  await notify({ ...r, ctx }, (d) => notices.qcDecided(d, rid))
+  const input = parse(decideApprovalSchema, await body())
+  // Devolver reabre a etapa de outro papel, que as regras por linha não deixam alterar; o caso de uso confere quem decide
+  const result = await qc.decideApproval(input.decision === 'returned' ? r.elevated() : repos, ctx, rid, input)
+  await notify({ ...r, ctx }, (d) => (input.decision === 'returned' ? notices.qcReturned(d, rid) : notices.qcDecided(d, rid)))
   return result
 })
 
@@ -378,8 +385,9 @@ route('POST', '/addenda/:aid/submit', async ({ repos, ctx, params, ...r }) => {
 })
 route('POST', '/addenda/:aid/decide', async ({ repos, ctx, params, body, ...r }) => {
   const aid = parse(uuidParam, params.aid)
-  const result = await addenda.decideAddendum(repos, ctx, aid, parse(decideAddendumSchema, await body()))
-  await notify({ ...r, ctx }, (d) => notices.addendumDecided(d, aid))
+  const input = parse(decideAddendumSchema, await body())
+  const result = await addenda.decideAddendum(input.decision === 'returned' ? r.elevated() : repos, ctx, aid, input)
+  await notify({ ...r, ctx }, (d) => (input.decision === 'returned' ? notices.addendumReturned(d, aid) : notices.addendumDecided(d, aid)))
   return result
 })
 

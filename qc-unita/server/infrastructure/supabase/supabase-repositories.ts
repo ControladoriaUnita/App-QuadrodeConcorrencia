@@ -298,6 +298,10 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
     quotes: createSupabaseQuotes(db),
     structures: createSupabaseStructures(db),
     measurements: createSupabaseMeasurements(db),
+    async devAction(entity, id, action, actorId, reason) {
+      // Função SQL só para a service_role: as travas são suspensas dentro dela (036)
+      return must(await service.rpc('qc_dev_action', { p_entity: entity, p_id: id, p_action: action, p_actor: actorId, p_reason: reason })) as string[]
+    },
 
     // ------------------------------------------------------------------ identidade
     identity: {

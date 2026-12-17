@@ -4,11 +4,13 @@
  * O cálculo usa o mesmo domínio do servidor (shared/domain/contract/addendum).
  */
 import { useState } from 'react'
-import { Check, FileMinus2, FilePlus2, Pencil, Send, Trash2, X } from 'lucide-react'
+import { Check, FileMinus2, FilePlus2, Pencil, Send, Trash2, Undo2, X } from 'lucide-react'
 import type { AddendumDTO, AddendumKind, ContractRequestDTO, SaveAddendumInput } from '@shared/contracts'
+import { previousStep } from '@shared/domain/approval/approval-flow'
 import { Decimal } from '@shared/domain/decimal'
 import { computeAddendum, currentEndOn } from '@shared/domain/contract/addendum'
 import { Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Textarea } from '@/components/ui'
+import { DevActions } from '@/features/dev/DevActions'
 import { usePackages } from '@/features/competitions/api'
 import { cn } from '@/utils/cn'
 import { formatBRL, formatDate, formatDateTime } from '@/utils/format'
@@ -26,7 +28,7 @@ interface Props {
   onSave: (id: string, b: SaveAddendumInput) => Promise<unknown>
   onDelete: (id: string) => void
   onSubmit: (id: string) => void
-  onDecide: (id: string, decision: 'approved' | 'rejected', comment: string | null) => void
+  onDecide: (id: string, decision: 'approved' | 'rejected' | 'returned', comment: string | null) => void
 }
 
 export function AddendaPanel({ c, busy, onCreate, onSave, onDelete, onSubmit, onDecide }: Props) {
@@ -130,12 +132,13 @@ function AddendumCard({ c, a, busy, onEdit, onDelete, onSubmit, onDecide }: {
   onEdit: () => void
   onDelete: () => void
   onSubmit: () => void
-  onDecide: (d: 'approved' | 'rejected', comment: string | null) => void
+  onDecide: (d: 'approved' | 'rejected' | 'returned', comment: string | null) => void
 }) {
   const [comment, setComment] = useState('')
   const summary = computeAddendum(contractItemsOf(c), approvedBefore(c, a).flatMap((x) => x.items.map(lineOf)), a.items.map(lineOf))
   const st = addendumStatus[a.status]
   const title = addendumTitle(a)
+  const previous = previousStep(a.approvals)
 
   return (
     <Card>
@@ -149,8 +152,15 @@ function AddendumCard({ c, a, busy, onEdit, onDelete, onSubmit, onDecide }: {
         }
         description={`Solicitado em ${formatDate(a.requestedOn)}${a.newEndOn ? ` · nova data de término ${formatDate(a.newEndOn)}` : ''}${a.submittedAt ? ` · enviado em ${formatDateTime(a.submittedAt)}` : ''}`}
         actions={
-          a.status === 'draft' &&
-          c.can.manage && (
+          a.status !== 'draft' ? (
+            <DevActions
+              entity="addendum"
+              id={a.id}
+              label={`o ${title}`}
+              reopen="Volta a rascunho: as aprovações são desfeitas e o valor deixa de contar no contrato até ser aprovado de novo."
+              remove="O valor dele deixa de contar no contrato e na verba."
+            />
+          ) : c.can.manage && (
             <>
               <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={onDelete} disabled={busy}>Excluir</Button>
               <Button size="sm" icon={<Pencil className="size-4" />} onClick={onEdit}>Editar</Button>
@@ -184,7 +194,8 @@ function AddendumCard({ c, a, busy, onEdit, onDelete, onSubmit, onDecide }: {
                   {s.decidedById && s.directorUserId && s.decidedById !== s.directorUserId && (
                     <Badge tone="info" title="Decidido por outro diretor; o dono do pedido será avisado por e-mail">por outro diretor</Badge>
                   )}
-                  {s.comment && <span className="text-xs text-ink-700">“{s.comment}”</span>}
+                  {s.status === 'pending' && s.comment && <Badge tone="warning">Devolvido</Badge>}
+                  {s.comment && <span className="text-xs text-ink-700">{s.status === 'pending' && 'Motivo da devolução: '}“{s.comment}”</span>}
                 </li>
               )
             })}
@@ -198,13 +209,18 @@ function AddendumCard({ c, a, busy, onEdit, onDelete, onSubmit, onDecide }: {
         )}
         {a.status === 'submitted' && c.can.decideAddendum && (
           <div className="grid gap-2 rounded-control border border-warning/30 bg-warning-soft/40 p-3">
-            <Field label={`Comentário${a.approvals.find((x) => x.status === 'pending') ? ` — ${a.approvals.find((x) => x.status === 'pending')!.stepName}` : ' da Gerência / Diretoria'}`} hint="Obrigatório para reprovar.">
+            <Field label={`Comentário${a.approvals.find((x) => x.status === 'pending') ? ` — ${a.approvals.find((x) => x.status === 'pending')!.stepName}` : ' da Gerência / Diretoria'}`} hint={previous ? 'Obrigatório para reprovar ou devolver.' : 'Obrigatório para reprovar.'}>
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
             </Field>
             <div className="flex justify-end gap-2">
               <Button variant="danger" size="sm" icon={<X className="size-4" />} disabled={!comment.trim()} loading={busy} onClick={() => onDecide('rejected', comment.trim())}>
                 Reprovar
               </Button>
+              {previous && (
+                <Button size="sm" icon={<Undo2 className="size-4" />} disabled={!comment.trim()} loading={busy} title={`Volta para a etapa “${previous.stepName}” decidir de novo`} onClick={() => onDecide('returned', comment.trim())}>
+                  Devolver
+                </Button>
+              )}
               <Button variant="primary" size="sm" icon={<Check className="size-4" />} loading={busy} onClick={() => onDecide('approved', comment.trim() || null)}>
                 Aprovar {KIND_TEXT[a.kind].title}
               </Button>

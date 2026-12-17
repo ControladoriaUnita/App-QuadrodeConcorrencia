@@ -24,6 +24,7 @@ import type { AggregatedInput, CompetitionData, NewLink, Repositories, WorkCommi
 import type { ErpBudget } from '../erp/erp-provider'
 import { uid, type AuditCtx, type MemoryDb, type Row } from './memory-db'
 import { assignLineKeys } from '../../../shared/domain/budget/excel-import'
+import { createMemoryDevAction } from './memory-dev'
 import { createMemoryAttachments, createMemoryStorage } from './memory-attachments'
 import { createMemoryQuotes } from './memory-quotes'
 import { createMemoryBudgetMappings, createMemoryIndirect } from './memory-budget-mappings'
@@ -236,6 +237,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
     quotes: createMemoryQuotes(db, audit),
     structures: createMemoryStructures(db, audit),
     measurements: createMemoryMeasurements(db, audit),
+    devAction: createMemoryDevAction(db, audit),
 
     // ------------------------------------------------------------------ identidade
     identity: {

@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Check, CircleDashed, MinusCircle, X } from 'lucide-react'
+import { Check, CircleDashed, MinusCircle, Undo2, X } from 'lucide-react'
 import type { CompetitionDetailDTO, DecideApprovalInput } from '@shared/contracts'
+import { previousStep } from '@shared/domain/approval/approval-flow'
 import type { QcMap } from '@shared/domain/competition/qc-map'
 import { Alert, Badge, Button, Card, CardBody, CardHeader, EmptyState, Field, Textarea } from '@/components/ui'
 import { cn } from '@/utils/cn'
@@ -28,6 +29,7 @@ export function ApprovalsPanel({
 }) {
   const [comment, setComment] = useState('')
   const current = detail.approvals.find((a) => a.status === 'pending')
+  const previous = previousStep(detail.approvals)
   const nameOf = new Map(detail.suppliers.map((s) => [s.id, s.tradeName || s.legalName]))
 
   if (!detail.approvals.length) {
@@ -59,6 +61,7 @@ export function ApprovalsPanel({
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-text">{a.stepName}</p>
                       <Badge tone={a === current ? 'primary' : approvalStatus[a.status].tone}>{a === current ? 'Aguardando' : approvalStatus[a.status].label}</Badge>
+                      {a.status === 'pending' && a.comment && <Badge tone="warning">Devolvido</Badge>}
                       {a.decidedById && a.directorUserId && a.decidedById !== a.directorUserId && (
                         <Badge tone="info" title="Decidido por outro diretor; o dono do pedido será avisado por e-mail">por outro diretor</Badge>
                       )}
@@ -68,7 +71,7 @@ export function ApprovalsPanel({
                       {a.directorName && ` · ${a.directorName}`}
                       {a.decidedAt && ` · ${a.decidedByName ?? '—'} em ${formatDateTime(a.decidedAt)}`}
                     </p>
-                    {a.comment && <p className="mt-1 rounded-control bg-ink-50 px-3 py-2 text-sm text-ink-700">“{a.comment}”</p>}
+                    {a.comment && <p className="mt-1 rounded-control bg-ink-50 px-3 py-2 text-sm text-ink-700">{a.status === 'pending' && 'Motivo da devolução: '}“{a.comment}”</p>}
                   </div>
                 </li>
               )
@@ -119,10 +122,10 @@ export function ApprovalsPanel({
                 <p className="text-sm text-ink-600">
                   Etapa atual: <span className="font-semibold text-text">{current.stepName}</span>
                 </p>
-                <Field label="Comentário" hint="Obrigatório para reprovar.">
+                <Field label="Comentário" hint={previous ? 'Obrigatório para reprovar ou devolver.' : 'Obrigatório para reprovar.'}>
                   <Textarea rows={4} value={comment} onChange={(e) => setComment(e.target.value)} />
                 </Field>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <Button
                     variant="danger"
                     icon={<X className="size-4" />}
@@ -132,6 +135,17 @@ export function ApprovalsPanel({
                   >
                     Reprovar
                   </Button>
+                  {previous && (
+                    <Button
+                      icon={<Undo2 className="size-4" />}
+                      disabled={!comment.trim()}
+                      loading={deciding}
+                      title={`Volta para a etapa “${previous.stepName}” decidir de novo`}
+                      onClick={() => onDecide({ stepOrder: current.stepOrder, decision: 'returned', comment })}
+                    >
+                      Devolver
+                    </Button>
+                  )}
                   <Button
                     variant="primary"
                     icon={<Check className="size-4" />}

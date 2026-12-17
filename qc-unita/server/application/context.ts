@@ -44,7 +44,7 @@ export function requireGlobalAdmin(ctx: RequestContext): void {
 
 /**
  * Dev: administrador global com o e-mail em DEV_EMAILS (separados por vírgula). Só ele exclui usuários e
- * obras. Em produção, sem a variável ninguém é dev; na demonstração, todo administrador é.
+ * obras e corrige o processo em qualquer situação (use-cases/dev.ts). Em produção, sem a variável ninguém é dev; na demonstração, todo administrador é.
  */
 export function isDev(actor: Actor): boolean {
   if (!isGlobalAdmin(actor)) return false
@@ -54,7 +54,7 @@ export function isDev(actor: Actor): boolean {
 }
 
 export function requireDev(ctx: RequestContext): void {
-  if (!isDev(ctx.actor)) throw new AppError('FORBIDDEN', 'Somente o desenvolvedor do sistema pode excluir usuários e obras.', 403)
+  if (!isDev(ctx.actor)) throw new AppError('FORBIDDEN', 'Somente o desenvolvedor do sistema pode fazer esta operação.', 403)
 }
 
 export function roleIdsFor(actor: Actor, workId: string): string[] {

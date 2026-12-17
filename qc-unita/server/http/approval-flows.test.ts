@@ -181,6 +181,10 @@ describe('aditivo em etapas', () => {
     expect((await contract()).addenda.find((a) => a.id === add.data.id)!.approvals.map((a) => a.stepName)).toEqual(['Gerente / Coordenador de Obra', 'Diretor responsável'])
     expect((await contract(DIR)).can.decideAddendum).toBe(false) // a etapa atual é do Gerente
     expect((await call<{ status: string }>('POST', `/addenda/${add.data.id}/decide`, { decision: 'approved' }, MGR)).data.status).toBe('submitted')
+    expect((await call<{ status: string }>('POST', `/addenda/${add.data.id}/decide`, { decision: 'returned', comment: 'Rever prazo' }, DIR)).data.status).toBe('submitted')
+    expect((await contract(DIR)).can.decideAddendum).toBe(false) // voltou para o Gerente
+    expect((await contract(DIR)).addenda.find((a) => a.id === add.data.id)!.approvals[0]).toMatchObject({ status: 'pending', comment: 'Rever prazo' })
+    expect((await call('POST', `/addenda/${add.data.id}/decide`, { decision: 'approved' }, MGR)).status).toBe(200)
     expect((await contract(DIR)).can.decideAddendum).toBe(true)
     expect((await call<{ status: string }>('POST', `/addenda/${add.data.id}/decide`, { decision: 'approved' }, DIR)).data.status).toBe('approved')
     const done = (await contract()).addenda.find((a) => a.id === add.data.id)!

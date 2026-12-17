@@ -23,6 +23,21 @@ describe('fluxo de aprovação', () => {
     const r2 = decide(r1.approvals, { ...base, stepOrder: 2, decision: 'approved', actorRoleIds: ['mgr'] })
     expect(r2.outcome).toBe('approved')
   })
+  it('devolução exige motivo, reabre a etapa anterior e não existe na primeira', () => {
+    const base = { actorId: 'u', now: 'x' }
+    const plan = buildApprovalPlan(steps, D('500000'))
+    expect(() => decide(plan, { ...base, stepOrder: 1, decision: 'returned', actorRoleIds: ['proc'], comment: 'Rever' })).toThrow(/primeira etapa/)
+    const one = decide(plan, { ...base, stepOrder: 1, decision: 'approved', actorRoleIds: ['proc'] }).approvals
+    const two = decide(one, { ...base, stepOrder: 2, decision: 'approved', actorRoleIds: ['mgr'] }).approvals
+    expect(() => decide(two, { ...base, stepOrder: 3, decision: 'returned', actorRoleIds: ['dir'], comment: ' ' })).toThrow(/motivo/)
+    expect(() => decide(two, { ...base, stepOrder: 3, decision: 'returned', actorRoleIds: ['mgr'], comment: 'Rever' })).toThrow(/papel/)
+    const back = decide(two, { ...base, stepOrder: 3, decision: 'returned', actorRoleIds: ['dir'], comment: 'Rever' })
+    expect(back.outcome).toBe('pending')
+    expect(back.approvals.map((a) => [a.status, a.decidedBy, a.comment])).toEqual([['approved', 'u', null], ['pending', null, 'Rever'], ['pending', null, null]])
+    // O Gerente também pode devolver adiante, até a primeira etapa
+    const again = decide(back.approvals, { ...base, stepOrder: 2, decision: 'returned', actorRoleIds: ['mgr'], comment: 'Refazer' })
+    expect(again.approvals.map((a) => a.comment)).toEqual(['Refazer', 'Rever', null])
+  })
   it('reprovação exige comentário e encerra o fluxo', () => {
     const plan = buildApprovalPlan(steps, D('1'))
     const base = { actorId: 'u', now: 'x', stepOrder: 1, actorRoleIds: ['proc'] }

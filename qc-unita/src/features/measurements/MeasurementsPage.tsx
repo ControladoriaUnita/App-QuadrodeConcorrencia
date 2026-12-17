@@ -17,6 +17,7 @@ import type { ApiError } from '@/lib/api'
 import { useAuth } from '@/lib/auth'
 import { cn } from '@/utils/cn'
 import { formatBRL, formatDate, formatPercent, formatQuantity } from '@/utils/format'
+import { DevActions } from '@/features/dev/DevActions'
 import { useContract, useContracts } from '@/features/contracts/api'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
 import { useMeasurementMutations, useMeasurements, useStructures } from './api'
@@ -228,6 +229,9 @@ function ContractMeasurements({ workId, contractId }: { workId: string; contract
                         )}
                       </td>
                       <td className="px-4 py-2">
+                        {(started || x.erpNumber !== null) && (
+                          <DevActions entity="measurement" id={x.id} label={`a medição ${x.number}`} remove="A medição sai só daqui: o que já foi gravado no UAU continua lá, e medir de novo pode duplicar." />
+                        )}
                         {canManage && x.erpNumber === null && (
                           <div className="flex justify-end gap-1">
                             {!started && (

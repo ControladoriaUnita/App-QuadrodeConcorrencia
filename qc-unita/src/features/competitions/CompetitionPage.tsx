@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { REQUEST_KIND_LABEL, REQUEST_ORIGIN_LABEL } from '@shared/domain/approval/flows'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ClipboardList, FileSignature, Link2, FilePlus2, GitBranch, History, Lock, Paperclip, Send, ShieldCheck, Table2, Users } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { buildQcMap } from '@shared/domain/competition/qc-map'
@@ -13,6 +13,7 @@ import { useContracts, useCreateContract } from '@/features/contracts/api'
 import { contractStatus } from '@/features/contracts/status'
 import { ContractRequestPanel } from '@/features/contracts/ContractRequestPanel'
 import { formatBRL, formatDateTime, formatPercent, formatRevision } from '@/utils/format'
+import { DevActions } from '@/features/dev/DevActions'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useCompetition, useCreateRevision, useQcMutations } from './api'
 import { ApprovalsPanel } from './ApprovalsPanel'
@@ -39,6 +40,7 @@ export function CompetitionPage() {
   const m = useQcMutations(id, detail?.revision.id ?? '')
   const newRevision = useCreateRevision(id)
   const { can } = useAuth()
+  const navigate = useNavigate()
   const contracts = useContracts({ competitionId: id }, can('contract.read'))
   const createContract = useCreateContract()
   // Com cotação escolhida pode haver uma solicitação por empresa
@@ -97,6 +99,14 @@ export function CompetitionPage() {
         }
         actions={
           <>
+            <DevActions
+              entity="competition"
+              id={c.id}
+              label={`a concorrência ${c.code}`}
+              reopen={r.status !== 'draft' && detail.revisions.every((x) => x.number <= r.number) ? `A ${formatRevision(r.number)} volta a rascunho e tudo nela pode ser editado. As aprovações dela são desfeitas: será preciso enviar de novo. Contratos já concluídos não mudam.` : null}
+              remove="Saem todas as revisões, cotações, aprovações, contratos, aditivos, medições e anexos, e a verba usada volta ao orçamento. O que já está no UAU continua lá."
+              onDeleted={() => navigate(`/obras/${c.workId}/concorrencias`)}
+            />
             {activeContracts.map((ac) => (
               <Button
                 key={ac.id}

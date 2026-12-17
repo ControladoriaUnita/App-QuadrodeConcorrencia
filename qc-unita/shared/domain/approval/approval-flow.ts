@@ -5,6 +5,8 @@
  * - Decisões seguem a ordem: só a primeira etapa pendente pode ser decidida.
  * - Quem decide precisa possuir o papel da etapa (global ou na obra).
  * - Reprovação exige comentário e encerra o fluxo (demais etapas → skipped).
+ * - Devolução exige motivo e reabre a etapa aprovada anterior, que fica pendente com o motivo no
+ *   comentário (pendente com comentário = devolvida); a etapa que devolveu espera a nova decisão.
  * - Todas aprovadas → revisão aprovada.
  */
 import { Decimal } from '../decimal'
@@ -54,6 +56,13 @@ export function currentStep(approvals: ApprovalInstance[]): ApprovalInstance | n
   return [...approvals].sort((a, b) => a.stepOrder - b.stepOrder).find((a) => a.status === 'pending') ?? null
 }
 
+/** Etapa que recebe a devolução: a última aprovada antes da atual (null na primeira etapa) */
+export function previousStep<T extends { stepOrder: number; status: ApprovalStatus }>(approvals: T[]): T | null {
+  const sorted = [...approvals].sort((a, b) => a.stepOrder - b.stepOrder)
+  const current = sorted.findIndex((a) => a.status === 'pending')
+  return current < 0 ? null : (sorted.slice(0, current).reverse().find((a) => a.status === 'approved') ?? null)
+}
+
 export function flowOutcome(approvals: ApprovalInstance[]): FlowOutcome {
   if (approvals.some((a) => a.status === 'rejected')) return 'rejected'
   if (approvals.length && approvals.every((a) => a.status === 'approved' || a.status === 'skipped')) return 'approved'
@@ -62,7 +71,7 @@ export function flowOutcome(approvals: ApprovalInstance[]): FlowOutcome {
 
 export interface DecisionInput {
   stepOrder: number
-  decision: 'approved' | 'rejected'
+  decision: 'approved' | 'rejected' | 'returned'
   actorId: string
   actorRoleIds: string[]
   comment?: string | null
@@ -103,12 +112,23 @@ export function decide(approvals: ApprovalInstance[], input: DecisionInput): { a
   if (input.decision === 'rejected' && !input.comment?.trim()) {
     throw new DomainError('APPROVAL_COMMENT_REQUIRED', 'Informe o motivo da reprovação.')
   }
+  if (input.decision === 'returned') {
+    const reason = input.comment?.trim()
+    if (!reason) throw new DomainError('APPROVAL_COMMENT_REQUIRED', 'Informe o motivo da devolução.')
+    const previous = previousStep(approvals)
+    if (!previous) throw new DomainError('APPROVAL_NO_PREVIOUS', 'Esta é a primeira etapa: não há aprovador anterior. Para voltar a quem enviou, reprove.')
+    const returned = approvals.map((a) =>
+      a.stepOrder === previous.stepOrder ? { ...a, status: 'pending' as const, decidedBy: null, decidedAt: null, comment: reason } : a,
+    )
+    return { approvals: returned, outcome: 'pending', crossDirector: access.cross }
+  }
+  const { decision } = input
 
   const next = approvals.map((a) => {
     if (a.stepOrder === step.stepOrder) {
-      return { ...a, status: input.decision, decidedBy: input.actorId, decidedAt: input.now, comment: input.comment ?? null }
+      return { ...a, status: decision, decidedBy: input.actorId, decidedAt: input.now, comment: input.comment ?? null }
     }
-    if (input.decision === 'rejected' && a.status === 'pending') return { ...a, status: 'skipped' as const }
+    if (decision === 'rejected' && a.status === 'pending') return { ...a, status: 'skipped' as const }
     return a
   })
   return { approvals: next, outcome: flowOutcome(next), crossDirector: access.cross }

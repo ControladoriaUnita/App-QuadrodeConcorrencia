@@ -4,7 +4,7 @@
  * aqui os itens aparecem só para consulta.
  */
 import { useState } from 'react'
-import { Link, useParams, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { AlertTriangle, Ban, FileSignature, FileStack, Paperclip, Server, Table2 } from 'lucide-react'
 import { Decimal } from '@shared/domain/decimal'
 import { currentEndOn } from '@shared/domain/contract/addendum'
@@ -13,6 +13,7 @@ import { Alert, Badge, Button, Dialog, Field, KpiStrip, Skeleton, Tabs, Textarea
 import { ApiError } from '@/lib/api'
 import { cn } from '@/utils/cn'
 import { formatBRL, formatDate, formatDateTime, formatPercent, formatRevision } from '@/utils/format'
+import { DevActions } from '@/features/dev/DevActions'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { AddendaPanel } from './AddendaPanel'
 import { useContract, useContractMutations } from './api'
@@ -28,6 +29,7 @@ export function ContractPage() {
   const setTab = (k: TabKey) => setParams((p) => (p.set('aba', k), p), { replace: true })
   const q = useContract(id)
   const m = useContractMutations(id)
+  const navigate = useNavigate()
   const [dialog, setDialog] = useState<'cancel' | null>(null)
   const [cancelReason, setCancelReason] = useState('')
 
@@ -83,6 +85,14 @@ export function ContractPage() {
         }
         actions={
           <>
+            <DevActions
+              entity="contract"
+              id={c.id}
+              label={`a solicitação ${c.code}`}
+              reopen={c.status !== 'draft' ? `Volta a rascunho para edição na aba “Solicitação de contrato” do QC.${c.erpContractId ? ` O contrato nº ${c.erpContractId} continua no UAU como está: as mudanças daqui não vão para lá.` : ''}` : null}
+              remove={`Saem a solicitação, os aditivos, as medições e os anexos dela; o QC fica.${c.erpContractId ? ` O contrato nº ${c.erpContractId} continua no UAU: cancele lá.` : ''}`}
+              onDeleted={() => navigate(`/obras/${c.work.id}/contratos`)}
+            />
             {c.can.cancel && (
               <Button variant="ghost" icon={<Ban className="size-4" />} onClick={() => setDialog('cancel')}>
                 Cancelar solicitação

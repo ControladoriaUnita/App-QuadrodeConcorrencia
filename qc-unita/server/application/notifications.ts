@@ -107,6 +107,18 @@ async function askApproval(d: NoticeDeps, workId: string, step: ApprovalDTO | nu
   })
 }
 
+/** Devolução: quem decide a etapa reaberta recebe o pedido de rever; quem acompanha fica sabendo */
+async function returned(d: NoticeDeps, workId: string, competitionId: string, step: ApprovalDTO | null, view: ReturnType<typeof qcView>, what: string) {
+  if (!step) return []
+  const approvers = await approverEmails(d.repos, workId, step)
+  const followers = (await followerEmails(d, workId, competitionId)).filter((e) => !approvers.includes(e))
+  const lines: [string, string][] = [...view.lines, ['Etapa', step.stepName], ['Devolvido por', d.actor.fullName], ['Motivo da devolução', step.comment ?? '—']]
+  return [
+    mail(approvers, { ...view, title: `${what} devolvido para você rever`, lines }),
+    mail(followers, { ...view, title: `${what} devolvido à etapa “${step.stepName}”`, lines }),
+  ]
+}
+
 function decisionText(step: ApprovalDTO, next: ApprovalDTO | null, what: string) {
   if (step.status === 'rejected') return `${what} reprovado`
   return next ? `${what}: etapa “${step.stepName}” aprovada` : `${what} aprovado`
@@ -138,6 +150,11 @@ export async function qcDecided(d: NoticeDeps, revisionId: string) {
     mail(to, { ...view, title: decisionText(step, next, 'QC'), lines: [...view.lines, ...decisionLines(step, next)] }),
     await askApproval(d, workId, next, view, 'QC'),
   ]
+}
+
+export async function qcReturned(d: NoticeDeps, revisionId: string) {
+  const data = await loadQc(d, revisionId)
+  return data ? returned(d, data.competition.workId, data.competition.id, pendingStep(data.approvals), qcView(d, data), 'QC') : []
 }
 
 export async function qcRevised(d: NoticeDeps, revisionId: string) {
@@ -219,6 +236,11 @@ export async function addendumSubmitted(d: NoticeDeps, addendumId: string) {
   // Sem fluxo configurado: decisão única da Gerência/Diretoria
   const to = (await usersOf(d.repos, v.c.work.id)).filter((u) => u.canDecide && u.roles.some((r) => ADDENDUM_DECIDERS.has(r.key))).map((u) => u.email)
   return [mail(to, { ...v.view, title: `${v.what} aguardando a sua aprovação`, lines: [...v.view.lines, ['Enviado por', d.actor.fullName]] })]
+}
+
+export async function addendumReturned(d: NoticeDeps, addendumId: string) {
+  const v = await addendumView(d, addendumId)
+  return v ? returned(d, v.c.work.id, v.c.competition.id, pendingStep(v.a.approvals), v.view, v.what) : []
 }
 
 export async function addendumDecided(d: NoticeDeps, addendumId: string) {

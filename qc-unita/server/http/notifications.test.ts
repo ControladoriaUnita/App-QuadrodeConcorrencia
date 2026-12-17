@@ -28,7 +28,7 @@ beforeAll(async () => {
 })
 const alpha = () => works.find((w) => w.code === '2041')!.id
 
-it('envio avisa quem decide; cada decisão avisa quem acompanha e o próximo aprovador; reprovar leva o motivo', async () => {
+it('envio avisa quem decide; cada decisão avisa quem acompanha e o próximo aprovador; reprovar leva o motivo; devolver chama o aprovador anterior', async () => {
   const comps = (await call<CompetitionListItemDTO[]>('GET', `/competitions?workId=${alpha()}`)).data
   let qc: CompetitionDetailDTO | undefined
   for (const c of comps.filter((x) => x.revisionStatus === 'draft')) {
@@ -58,6 +58,20 @@ it('envio avisa quem decide; cada decisão avisa quem acompanha e o próximo apr
   const ok = await call('POST', `/revisions/${rid}/approvals`, { stepOrder: steps[0]!.stepOrder, decision: 'approved', comment: 'De acordo.' }, PROC)
   expect(ok.mails.find((m) => m.subject.includes('aprovada'))!.to).toContain(EMAIL.admin)
   expect(ok.mails.find((m) => m.subject.includes('aguardando'))!.to).toEqual([EMAIL.eng])
+
+  // Engenharia devolve a Suprimentos, que aprova de novo
+  const back = await call('POST', `/revisions/${rid}/approvals`, { stepOrder: steps[1]!.stepOrder, decision: 'returned', comment: 'Conferir frete.' }, ENG)
+  expect(back.status, JSON.stringify(back.data)).toBe(200)
+  const ask = back.mails.find((m) => m.subject.includes('devolvido para você rever'))!
+  expect(ask.to).toEqual([EMAIL.proc])
+  expect(ask.html).toContain('Conferir frete.')
+  expect(back.mails.find((m) => m.subject.includes('devolvido à etapa'))!.to).toContain(EMAIL.admin)
+  const after = (await call<CompetitionDetailDTO>('GET', `/competitions/${id}?revisionId=${rid}`)).data
+  expect([after.revision.status, after.approvals[0]!.status, after.approvals[0]!.comment, after.approvals[1]!.status]).toEqual(['in_approval', 'pending', 'Conferir frete.', 'pending'])
+  const early = await call('POST', `/revisions/${rid}/approvals`, { stepOrder: steps[1]!.stepOrder, decision: 'approved' }, ENG)
+  expect(early.status).toBeGreaterThanOrEqual(400)
+  const redo = await call('POST', `/revisions/${rid}/approvals`, { stepOrder: steps[0]!.stepOrder, decision: 'approved', comment: 'Frete conferido.' }, PROC)
+  expect(redo.status).toBe(200)
 
   const no = await call('POST', `/revisions/${rid}/approvals`, { stepOrder: steps[1]!.stepOrder, decision: 'rejected', comment: 'Falta o escopo.' }, ENG)
   expect(no.mails).toHaveLength(1)

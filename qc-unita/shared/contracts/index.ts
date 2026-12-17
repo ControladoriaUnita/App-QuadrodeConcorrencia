@@ -511,6 +511,12 @@ export type UpdateRevisionInput = z.infer<typeof updateRevisionSchema>
 export const isContractItemCode = (code: string) => /^I[MS]\d/i.test(code.trim())
 const CONTRACT_ITEM_CODE = 'O insumo do mapa precisa ser IM ou IS (o UAU não aceita IP no contrato).'
 
+/** Correções do dev em qualquer situação (reabrir ou excluir) */
+export const DEV_ENTITIES = ['competition', 'contract', 'addendum', 'measurement'] as const
+export type DevEntity = (typeof DEV_ENTITIES)[number]
+export const devActionSchema = z.object({ reason: z.string().trim().min(5, 'Informe o motivo').max(500) })
+export type DevActionInput = z.infer<typeof devActionSchema>
+
 export const updateItemSchema = z
   .object({
     quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
@@ -1131,7 +1137,7 @@ export const createRevisionSchema = z.object({
 
 export const decideApprovalSchema = z.object({
   stepOrder: z.number().int().positive(),
-  decision: z.enum(['approved', 'rejected']),
+  decision: z.enum(['approved', 'rejected', 'returned']),
   comment: z.string().trim().max(2000).nullable().optional(),
 })
 export type DecideApprovalInput = z.infer<typeof decideApprovalSchema>
@@ -1440,7 +1446,7 @@ export type SaveAddendumInput = z.input<typeof saveAddendumSchema>
 export type SaveAddendumData = z.infer<typeof saveAddendumSchema>
 
 export const decideAddendumSchema = z.object({
-  decision: z.enum(['approved', 'rejected']),
+  decision: z.enum(['approved', 'rejected', 'returned']),
   comment: z.string().trim().max(2000).nullable().optional(),
 })
 

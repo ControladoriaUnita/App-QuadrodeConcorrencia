@@ -47,6 +47,7 @@ export const entityLabel: Record<string, string> = {
 }
 
 export const fieldLabel: Record<string, string> = {
+  dev_reopen: 'Reaberto pelo dev', dev_delete: 'Apagado pelo dev',
   unitPrice: 'R$ unitário', unit_price: 'R$ unitário', quantity: 'Quantidade', status: 'Status',
   winnerSupplierId: 'Vencedora', winner_supplier_id: 'Vencedora', winnerJustification: 'Justificativa', winner_justification: 'Justificativa',
   serviceStartOn: 'Início do serviço', service_start_on: 'Início do serviço', serviceEndOn: 'Término do serviço', service_end_on: 'Término do serviço',
