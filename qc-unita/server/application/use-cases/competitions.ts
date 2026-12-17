@@ -21,7 +21,7 @@ import type {
 import { Decimal } from '../../../shared/domain/decimal'
 import { budgetReadiness, missingSummary } from '../../../shared/domain/budget/readiness'
 import { buildApprovalPlan, decide, directorStepAccess, type ApprovalInstance } from '../../../shared/domain/approval/approval-flow'
-import { planFromFlows } from '../../../shared/domain/approval/flows'
+import { planFromFlows, stepsForOrigin } from '../../../shared/domain/approval/flows'
 import { computeScope } from '../../../shared/domain/competition/scope'
 import { lineTotal } from '../../../shared/domain/competition/best-condition'
 import { buildQcMap, type QcMap } from '../../../shared/domain/competition/qc-map'
@@ -679,9 +679,12 @@ export async function submitRevision(repos: Repositories, ctx: RequestContext, r
   // Fluxo do pedido (origem, tipo, diretor); com desvio em alguma linha, somam-se as etapas de desvio.
   // Sem fluxo de contratação configurado, valem as etapas gerais (approval_steps).
   const deviation = computeScope(data, map).deviationItems > 0
+  const { origin } = data.competition
+  const [roles, allFlows] = await Promise.all([repos.approvalFlows.listRoles(), repos.approvalFlows.listFlows()])
+  const flows = allFlows.map((f) => ({ ...f, steps: stepsForOrigin(f.steps, origin, roles) }))
   const plan =
-    planFromFlows(await repos.approvalFlows.listFlows(), 'competition', flowContextOf(data.competition), amount, { deviation })?.approvals ??
-    buildApprovalPlan(await repos.approvals.listSteps(), amount)
+    planFromFlows(flows, 'competition', flowContextOf(data.competition), amount, { deviation })?.approvals ??
+    buildApprovalPlan(stepsForOrigin(await repos.approvals.listSteps(), origin, roles), amount)
   await repos.approvals.createPlan(revisionId, plan)
   await repos.competitions.setRevisionStatus(revisionId, {
     status: 'in_approval',

@@ -153,7 +153,7 @@ export function OutOfScopeDialog({ workId, cost, competitions, saving, error, on
           }}
         />
         {free ? (
-          <Field label="Insumo" required error={issue('code')} hint="Só insumos do cadastro do ERP (UAU). Busque pelo código ou pela descrição.">
+          <Field label="Insumo" required error={issue('code')} hint="Só insumos IM e IS do cadastro do ERP (UAU). Busque pelo código ou pela descrição.">
             <ErpMaterialCombobox
               value={code || null}
               selected={code ? { code, description, unit, active: true } : null}

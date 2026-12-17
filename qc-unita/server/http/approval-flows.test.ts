@@ -75,7 +75,8 @@ describe('pedido do QC escolhe o fluxo', () => {
     const sub = await call<{ steps: number }>('POST', `/revisions/${rid}/submit`)
     expect(sub.status, JSON.stringify(sub.data)).toBe(200)
     const sent = (await call<CompetitionDetailDTO>('GET', `/competitions/${target!.competition.id}`)).data
-    expect(sent.approvals.map((a) => a.stepName)).toContain('Diretor responsável (RT)')
+    // Pedido da obra: sem a etapa do engenheiro, o resto do fluxo igual
+    expect(sent.approvals.map((a) => a.stepName).slice(0, 3)).toEqual(['Suprimentos', 'Gerente / Coordenador de Obra', 'Diretor responsável (RT)'])
     const byRole: Record<string, typeof PROC> = { Suprimentos: PROC, Engenharia: ENG, 'Gerente / Coordenador de Obra': MGR }
     for (const a of sent.approvals) {
       if (a.directorId) {

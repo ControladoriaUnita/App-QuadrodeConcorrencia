@@ -1,5 +1,5 @@
 import type { MaterialQuery, UserDTO } from '../../../shared/contracts'
-import { can, isDev, notFound, requirePermission, type RequestContext } from '../context'
+import { AppError, can, isDev, notFound, requirePermission, type RequestContext } from '../context'
 import type { Repositories } from '../ports'
 
 export function me(ctx: RequestContext): UserDTO {
@@ -26,14 +26,19 @@ export async function listPackages(repos: Repositories, ctx: RequestContext, wor
   return repos.catalog.listPackages(work.currentBudgetId)
 }
 
+/** Cadastros da UAU (fornecedores, IPs e insumos) não são de uma obra: qualquer cargo consulta, global ou só numa obra */
+function requireAnyRole(ctx: RequestContext) {
+  if (!ctx.actor.roles.length) throw new AppError('FORBIDDEN', 'Você não tem permissão para esta operação.', 403)
+}
+
 export async function listSuppliers(repos: Repositories, ctx: RequestContext, search?: string) {
-  requirePermission(ctx, 'supplier.read')
+  requireAnyRole(ctx)
   return repos.catalog.listSuppliers(search)
 }
 
 /** Cadastro de insumos sincronizado da UAU (consulta de IPs e insumos) */
 export async function listMaterials(repos: Repositories, ctx: RequestContext, query: MaterialQuery) {
-  requirePermission(ctx, 'budget.read')
+  requireAnyRole(ctx)
   return repos.catalog.listMaterials(query)
 }
 

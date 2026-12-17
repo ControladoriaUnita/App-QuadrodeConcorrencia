@@ -491,7 +491,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
       },
       async listMaterials(q) {
         let query = db.from('materials').select('code, description, unit, active', { count: 'exact' })
-        query = q.type === 'ip' ? query.ilike('code', 'IP%') : query.not('code', 'ilike', 'IP%')
+        query = q.type === 'ip' ? query.ilike('code', 'IP%') : q.type === 'im-is' ? query.or('code.ilike.IM%,code.ilike.IS%') : query.not('code', 'ilike', 'IP%')
         for (const term of (q.search ?? '').split(/\s+/).filter(Boolean)) {
           const t = term.replace(/[%,()]/g, ' ').trim()
           if (t) query = query.or(`code.ilike.%${t}%,description.ilike.%${t}%`)

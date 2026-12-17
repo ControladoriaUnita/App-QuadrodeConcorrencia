@@ -4,7 +4,7 @@
  * `hideKindAndOrigin` oculta tipo e origem (botão "Ocultar campos" da nova concorrência).
  */
 import type { RequestKind, RequestOrigin } from '@shared/contracts'
-import { matchFlow, REQUEST_KIND_LABEL, REQUEST_ORIGIN_LABEL } from '@shared/domain/approval/flows'
+import { matchFlow, REQUEST_KIND_LABEL, REQUEST_ORIGIN_LABEL, stepsForOrigin } from '@shared/domain/approval/flows'
 import { Field, Select } from '@/components/ui'
 import { useApprovalConfig } from './api'
 
@@ -74,8 +74,8 @@ export function RequestFields({
           <>
             <span className="font-semibold text-ink-700">Fluxo de aprovação: {flow.name}</span>
             {' · '}
-            {flow.steps.filter((s) => s.active).map((s) => s.name + (s.minAmount ? ' (pela alçada)' : '')).join(' → ')}
-            {deviation && ` · com desvio de custo ou quantidade no mapa, entra também: ${deviation.steps.filter((s) => s.active).map((s) => s.name).join(' → ')}`}
+            {stepsForOrigin(flow.steps, value.origin || null, config.data?.roles ?? []).filter((s) => s.active).map((s) => s.name + (s.minAmount ? ' (pela alçada)' : '')).join(' → ')}
+            {deviation && ` · com desvio de custo ou quantidade no mapa, entra também: ${stepsForOrigin(deviation.steps, value.origin || null, config.data?.roles ?? []).filter((s) => s.active).map((s) => s.name).join(' → ')}`}
           </>
         ) : config.isLoading ? (
           'Carregando fluxos de aprovação…'

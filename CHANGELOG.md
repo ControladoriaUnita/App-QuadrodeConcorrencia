@@ -20,8 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v62 |
-| dev | v62 |
+| produção | v63 |
+| dev | v63 |
+
+## v63 — produção (2026-12-17)
+
+- **Consulta de fornecedores, IPs e insumos para todos.** Qualquer pessoa com cargo consulta, mesmo com cargo só numa obra (antes só cargo global). Precisa da **migration 035** (regra de leitura de fornecedores no banco); cadastrar e editar não mudam.
+- **Pedido com origem Obra não passa pelo engenheiro.** As etapas do papel Engenharia saem do plano de aprovação do QC; as demais e as alçadas seguem iguais. QCs já enviados mantêm as etapas do envio.
+- **Mapa de cotação só com IM e IS.** O insumo livre e o insumo da obra não trazem mais IP, e o servidor recusa IP como insumo criado no mapa (o UAU não aceita no contrato). O vínculo de planejamento (IP) continua. O insumo livre dos custos fora de escopo segue a mesma busca. O preenchimento automático pelas referências não mudou.
 
 ## v62 — produção (2026-12-17)
 

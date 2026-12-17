@@ -6,7 +6,7 @@
  * O vínculo de planejamento é obrigatório: IP manual ou referências marcadas (o IP é herdado delas).
  */
 import { useMemo, useState } from 'react'
-import type { AddQcItemInput, CompetitionDetailDTO, QcItemDTO, UpdateItemInput } from '@shared/contracts'
+import { isContractItemCode, type AddQcItemInput, type CompetitionDetailDTO, type QcItemDTO, type UpdateItemInput } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
 import type { QcMap } from '@shared/domain/competition/qc-map'
 import { Alert, Button, Combobox, DecimalInput, Dialog, Field, Input, SegmentedControl } from '@/components/ui'
@@ -113,7 +113,7 @@ function AddItemForm({ detail, map, saving, onClose, onAdd }: AddProps) {
   const [touched, setTouched] = useState(false)
 
   const options = useMemo(
-    () => (materials.data?.items ?? []).map((m) => ({ value: m.code, label: `${m.code} — ${m.description}`, hint: m.unit, keywords: m.code })),
+    () => (materials.data?.items ?? []).filter((m) => isContractItemCode(m.code)).map((m) => ({ value: m.code, label: `${m.code} — ${m.description}`, hint: m.unit, keywords: m.code })),
     [materials.data],
   )
   const fromList = !!materialCode
@@ -174,7 +174,7 @@ function AddItemForm({ detail, map, saving, onClose, onAdd }: AddProps) {
           }}
         />
         {free ? (
-          <Field label="Insumo" required error={touched && missingMaterial ? 'Escolha o insumo no cadastro do ERP' : null} hint="Só insumos do cadastro do ERP (UAU). Busque pelo código ou pela descrição.">
+          <Field label="Insumo" required error={touched && missingMaterial ? 'Escolha o insumo no cadastro do ERP' : null} hint="Só insumos IM e IS do cadastro do ERP (UAU). Busque pelo código ou pela descrição.">
             <ErpMaterialCombobox
               value={materialCode}
               selected={materialCode ? { code, description, unit, active: true } : null}

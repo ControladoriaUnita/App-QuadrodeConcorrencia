@@ -123,8 +123,8 @@ export function AppShell() {
       icon: Search,
       items: [
         { label: 'Fornecedores', to: '/fornecedores', match: /^\/fornecedores/ },
-        { label: 'IPs', to: '/consulta/ips', match: /^\/consulta\/ips/, permission: 'budget.read' },
-        { label: 'Insumos', to: '/consulta/insumos', match: /^\/consulta\/insumos/, permission: 'budget.read' },
+        { label: 'IPs', to: '/consulta/ips', match: /^\/consulta\/ips/ },
+        { label: 'Insumos', to: '/consulta/insumos', match: /^\/consulta\/insumos/ },
       ],
     },
     {

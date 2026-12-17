@@ -507,6 +507,10 @@ export const updateRevisionSchema = z
   .partial()
 export type UpdateRevisionInput = z.infer<typeof updateRevisionSchema>
 
+/** O UAU só recebe no contrato insumo de material (IM) ou de serviço (IS); o IP é só vínculo de planejamento */
+export const isContractItemCode = (code: string) => /^I[MS]\d/i.test(code.trim())
+const CONTRACT_ITEM_CODE = 'O insumo do mapa precisa ser IM ou IS (o UAU não aceita IP no contrato).'
+
 export const updateItemSchema = z
   .object({
     quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
@@ -516,7 +520,7 @@ export const updateItemSchema = z
     pctEquipment: ratioString,
     pctRetention: ratioString,
     /** Identificação do insumo (só para insumos criados no mapa) */
-    code: z.string().trim().min(1).max(30),
+    code: z.string().trim().min(1).max(30).refine(isContractItemCode, CONTRACT_ITEM_CODE),
     description: z.string().trim().min(2).max(300),
     unit: z.string().trim().min(1).max(10),
     /** IP manual; null volta a herdar das referências */
@@ -533,7 +537,7 @@ export type UpdateItemInput = z.infer<typeof updateItemSchema>
 /** Insumo novo no mapa: da lista de insumos da obra (UAU) ou livre, ligado às referências */
 export const addQcItemSchema = z.object({
   materialCode: z.string().trim().max(30).nullable().optional(),
-  code: z.string().trim().min(1, 'Informe o código').max(30),
+  code: z.string().trim().min(1, 'Informe o código').max(30).refine(isContractItemCode, CONTRACT_ITEM_CODE),
   description: z.string().trim().min(2, 'Informe a descrição').max(300),
   unit: z.string().trim().min(1, 'Informe a unidade').max(10),
   quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
@@ -630,7 +634,8 @@ export interface MaterialPageDTO {
 
 /** Consulta do cadastro: IPs (vínculos de planejamento) ou os demais insumos */
 export const materialQuerySchema = z.object({
-  type: z.enum(['ip', 'insumo']),
+  /** insumo = tudo que não é IP; im-is = só material (IM) e serviço (IS), o que vai para contrato */
+  type: z.enum(['ip', 'insumo', 'im-is']),
   search: z.string().trim().max(100).optional(),
   offset: z.coerce.number().int().min(0).default(0),
   limit: z.coerce.number().int().min(1).max(2000).default(100),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { Decimal } from '../decimal'
 import { decide } from './approval-flow'
-import { matchFlow, planFromFlows, type FlowLike } from './flows'
+import { matchFlow, planFromFlows, stepsForOrigin, type FlowLike } from './flows'
 
 const step = (name: string, roleId: string, extra: Partial<FlowLike['steps'][number]> = {}) => ({ stepOrder: 0, name, roleId, director: false, minAmount: null, active: true, ...extra })
 const flow = (id: string, kind: FlowLike['kind'], criteria: Partial<Pick<FlowLike, 'origin' | 'requestKind' | 'directorId'>>, steps: FlowLike['steps']): FlowLike => ({
@@ -34,6 +34,15 @@ describe('Fluxos de aprovação configuráveis', () => {
     expect(big.approvals.map((a) => [a.stepOrder, a.stepName])).toEqual([[1, 'Suprimentos'], [2, 'Diretoria']])
     const rt = planFromFlows(flows, 'competition', ctx('rt'), Decimal.from('1000'))!
     expect(rt.approvals.map((a) => [a.stepName, a.directorId ?? null])).toEqual([['Suprimentos', null], ['Diretor RT', 'rt']])
+  })
+
+  it('pedido da obra não passa pelo engenheiro; o de Suprimentos e o sem origem passam', () => {
+    const roles = [{ id: 'proc', key: 'procurement' }, { id: 'eng', key: 'engineering' }, { id: 'mgr', key: 'manager' }]
+    const steps = [step('Suprimentos', 'proc'), step('Engenharia', 'eng'), step('Gerente', 'mgr')]
+    const names = (origin: 'work' | 'procurement' | null) => stepsForOrigin(steps, origin, roles).map((s) => s.name)
+    expect(names('work')).toEqual(['Suprimentos', 'Gerente'])
+    expect(names('procurement')).toEqual(['Suprimentos', 'Engenharia', 'Gerente'])
+    expect(names(null)).toEqual(['Suprimentos', 'Engenharia', 'Gerente'])
   })
 
   it('com desvio no mapa, as etapas de desvio entram no fim', () => {

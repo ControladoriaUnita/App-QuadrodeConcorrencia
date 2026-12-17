@@ -12,7 +12,7 @@ import { cn } from '@/utils/cn'
 import { formatDateTime } from '@/utils/format'
 import { useMaterials, useSyncMaterials } from './api'
 
-type Kind = MaterialQuery['type']
+type Kind = Exclude<MaterialQuery['type'], 'im-is'>
 const TITLES: Record<Kind, { title: string; description: string }> = {
   ip: { title: 'IPs', description: 'Vínculos de planejamento (insumos IP) do cadastro da UAU. A lista vem da última sincronização em Integração ERP.' },
   insumo: { title: 'Insumos', description: 'Insumos do cadastro da UAU. A lista vem da última sincronização em Integração ERP.' },

@@ -13,6 +13,7 @@
  *  - Entre os fluxos que servem, vence o mais específico (mais critérios preenchidos); empate fica
  *    com o de nome menor em ordem alfabética, para ser previsível.
  *  - Etapas ativas cuja alçada mínima é nula ou ≤ valor entram no plano, renumeradas 1, 2, 3…
+ *  - Pedido aberto pela obra: as etapas do papel Engenharia não entram na contratação (stepsForOrigin).
  *  - Etapa "diretor responsável" fica com o diretor do pedido (directorId da instância).
  */
 import { Decimal } from '../decimal'
@@ -56,6 +57,13 @@ export interface FlowContext {
   origin: RequestOrigin | null
   requestKind: RequestKind | null
   directorId: string | null
+}
+
+/** Etapas que valem para a origem: o engenheiro não aprova o pedido que a própria obra abriu. */
+export function stepsForOrigin<S extends { roleId: string }>(steps: S[], origin: RequestOrigin | null, roles: { id: string; key: string }[]): S[] {
+  if (origin !== 'work') return steps
+  const engineering = roles.find((r) => r.key === 'engineering')?.id
+  return steps.filter((s) => s.roleId !== engineering)
 }
 
 /** Fluxo do tipo pedido que vale para o contexto (o mais específico), ou null. */

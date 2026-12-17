@@ -419,7 +419,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         const terms = (q.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const all = db
           .all('materials')
-          .filter((m) => String(m.code).startsWith('IP') === (q.type === 'ip'))
+          .filter((m) => (q.type === 'im-is' ? /^I[MS]/i.test(String(m.code)) : String(m.code).startsWith('IP') === (q.type === 'ip')))
           .filter((m) => terms.every((t) => `${m.code} ${m.description}`.toLowerCase().includes(t)))
           .sort((a, b) => String(a.code).localeCompare(String(b.code)))
         const syncedAt = db.all('materials').map((m) => m.erpSyncedAt as string | undefined).filter(Boolean).sort().at(-1) ?? null

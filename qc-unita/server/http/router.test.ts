@@ -302,7 +302,10 @@ describe('obra e vínculos de planejamento', () => {
       code: 'IS99999', description: 'Serviço contratado de outra forma', unit: 'vb', quantity: '1', referenceIds: [r1!.id, r2!.id],
     })
     expect(created.status).toBe(201)
-    const orphan = await call<{ id: string }>('POST', `/revisions/${d.revision.id}/items`, { code: 'X1', description: 'Sem referência', unit: 'un', quantity: '2' })
+    const orphan = await call<{ id: string }>('POST', `/revisions/${d.revision.id}/items`, { code: 'IS99998', description: 'Sem referência', unit: 'un', quantity: '2' })
+    // O UAU não aceita IP como item de contrato: nem ao criar, nem trocando o código depois
+    expect((await call('POST', `/revisions/${d.revision.id}/items`, { code: 'IP00104', description: 'Terraplenagem', unit: 'vb', quantity: '1', referenceIds: [r1!.id] })).status).toBe(422)
+    expect((await call('PATCH', `/revisions/${d.revision.id}/items/${orphan.data.id}`, { code: 'IP00104' })).status).toBe(422)
     const { data: withItems } = await call<CompetitionDetailDTO>('GET', `/competitions/${terra.id}`)
     const novo = withItems.items.find((i) => i.id === created.data.id)!
     expect(novo.origin).toBe('manual')
@@ -375,6 +378,9 @@ describe('obra e vínculos de planejamento', () => {
     const cimento = await call<{ items: { code: string; description: string }[] }>('GET', '/materials?type=insumo&search=cimento')
     expect(cimento.data.items.length).toBeGreaterThan(0)
     expect(cimento.data.items.every((m) => !m.code.startsWith('IP') && /cimento/i.test(m.description))).toBe(true)
+    const contractable = await call<{ total: number; items: { code: string }[] }>('GET', '/materials?type=im-is&limit=2000')
+    expect(contractable.data.total).toBeGreaterThan(0)
+    expect(contractable.data.items.every((m) => /^I[MS]/.test(m.code))).toBe(true)
     expect((await call('GET', '/materials?type=x')).status).toBe(422)
     const mats = await call<{ items: { code: string }[] }>('GET', `/works/${alpha.id}/work-materials`)
     expect(mats.data.items.some((m) => m.code.startsWith('IM'))).toBe(true)

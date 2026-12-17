@@ -41,6 +41,13 @@ it('cargo só numa obra limita as obras visíveis; inativo perde o acesso; reati
 
   expect((await save({ grants: [grant] })).status).toBe(200)
   expect((await call<WorkDTO[]>('GET', '/works', undefined, ENG)).data.map((w) => w.id)).toEqual([works[0]!.id])
+  // Os cadastros da UAU não são de uma obra: continuam abertos, mesmo só com cargo de visualizador
+  for (const key of ['engineering', 'viewer']) {
+    expect((await save({ grants: [{ ...grant, roleId: roleId(c, key) }] })).status).toBe(200)
+    for (const path of ['/suppliers', '/materials?type=ip', '/materials?type=insumo']) expect((await call('GET', path, undefined, ENG)).status, path).toBe(200)
+  }
+  expect((await save({ grants: [] })).status).toBe(200)
+  for (const path of ['/suppliers', '/materials?type=ip']) expect((await call('GET', path, undefined, ENG)).status, path).toBe(403)
   expect((await save({ grants: [grant, grant] })).status).toBe(422)
   expect((await save({ grants: [{ ...grant, workId: crypto.randomUUID() }] })).status).toBe(422)
 
