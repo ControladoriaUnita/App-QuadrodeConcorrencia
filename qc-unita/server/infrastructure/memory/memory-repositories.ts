@@ -259,7 +259,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
       },
       async loadAccess() {
         return {
-          users: db.all('profiles').map((p) => ({
+          users: db.all('profiles').filter((p) => p.active !== false || p.email).map((p) => ({
             id: p.id, fullName: p.fullName as string, email: (p.email as string) ?? null, active: p.active !== false,
             grants: db.find('user_roles', (ur) => ur.userId === p.id).map((ur) => ({ roleId: ur.roleId as string, workId: (ur.workId as string) ?? null })),
           })).sort((a, b) => a.fullName.localeCompare(b.fullName)),
@@ -276,6 +276,10 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         const same = (ur: Record<string, unknown>, g: { roleId: string; workId: string | null }) => ur.roleId === g.roleId && (ur.workId ?? null) === g.workId
         for (const g of input.grants) if (!current.some((ur) => same(ur, g))) db.insert('user_roles', { userId, ...g, grantedBy: actorId }, audit)
         for (const ur of current) if (!input.grants.some((g) => same(ur, g))) db.remove('user_roles', ur.id, audit)
+      },
+      async deleteUser(userId) {
+        for (const ur of db.find('user_roles', (r) => r.userId === userId)) db.remove('user_roles', ur.id, audit)
+        db.update('profiles', userId, { active: false, email: null }, audit)
       },
       async saveRolePermissions(roleId, permissionIds) {
         const current = db.find('role_permissions', (rp) => rp.roleId === roleId)
@@ -844,6 +848,13 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
       async setRevisionStatus(revisionId, change) {
         const patch = Object.fromEntries(Object.entries(change).filter(([, v]) => v !== undefined))
         db.update('competition_revisions', revisionId, patch, audit, { workId: workOfRevision(revisionId) })
+      },
+      async followerIds(id) {
+        const c = db.get('competitions', id)
+        const contracts = db.find('contract_requests', (r) => r.competitionId === id)
+        const addenda = db.find('contract_addenda', (a) => contracts.some((r) => r.id === a.contractRequestId))
+        const rows = [...db.find('competition_revisions', (r) => r.competitionId === id), ...contracts, ...addenda]
+        return [...new Set([c?.createdBy, c?.engineeringOwnerId, c?.procurementOwnerId, ...rows.flatMap((r) => [r.createdBy, r.submittedBy])].filter((x) => typeof x === 'string'))]
       },
     },
 

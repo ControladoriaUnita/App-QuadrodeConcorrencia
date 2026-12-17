@@ -1,5 +1,5 @@
 /**
- * Excluir obra de vez (administrador): orçamentos, concorrências, contratos, aditivos e anexos.
+ * Excluir obra de vez (só o dev): orçamentos, concorrências, contratos, aditivos e anexos.
  * Para confirmar, digita-se o número da obra. Não há como desfazer.
  */
 import { useState } from 'react'
@@ -7,10 +7,12 @@ import { useNavigate } from 'react-router-dom'
 import { Trash2 } from 'lucide-react'
 import type { WorkDTO } from '@shared/contracts'
 import { Alert, Button, ConfirmDialog, Field, Input } from '@/components/ui'
+import { useAuth } from '@/lib/auth'
 import { useDeleteWork } from './api'
 
 export function DeleteWorkButton({ work }: { work: Pick<WorkDTO, 'id' | 'code' | 'name'> }) {
   const navigate = useNavigate()
+  const { isDev } = useAuth()
   const del = useDeleteWork(work.id)
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState('')
@@ -20,6 +22,7 @@ export function DeleteWorkButton({ work }: { work: Pick<WorkDTO, 'id' | 'code' |
     del.reset()
   }
 
+  if (!isDev) return null
   return (
     <>
       <Button variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setOpen(true)}>

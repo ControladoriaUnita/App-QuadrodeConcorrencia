@@ -333,7 +333,8 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         const userRoles = must(ur) as unknown as { user_id: string; role_id: string; work_id: string | null }[]
         const rolePerms = must(rp) as unknown as { role_id: string; permission_id: string }[]
         return {
-          users: (must(p) as unknown as { id: string; full_name: string; email: string | null; active: boolean }[]).map((x) => ({
+          // Inativo e sem e-mail = excluído (deleteUser): fora das telas, o nome segue no histórico
+          users: (must(p) as unknown as { id: string; full_name: string; email: string | null; active: boolean }[]).filter((x) => x.active || x.email).map((x) => ({
             id: x.id, fullName: x.full_name, email: x.email, active: x.active,
             grants: userRoles.filter((g) => g.user_id === x.id).map((g) => ({ roleId: g.role_id, workId: g.work_id })),
           })),
@@ -352,6 +353,15 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         // Tira antes de incluir: se a segunda parte falhar, sobra acesso de menos, nunca de mais
         if (drop.length) must(await db.from('user_roles').delete().in('id', drop.map((ur) => ur.id)))
         if (add.length) must(await db.from('user_roles').insert(add.map((g) => ({ user_id: userId, role_id: g.roleId, work_id: g.workId, granted_by: actorId }))))
+      },
+      async deleteUser(userId) {
+        // Exclusão lógica no Auth: o id continua (as aprovações e QCs apontam para ele), a conta e o e-mail
+        // são apagados; se a pessoa voltar a entrar, nasce um usuário novo, sem cargo. Primeiro o Auth: se
+        // o resto falhar, a pessoa segue na lista e dá para repetir.
+        const { error } = await service.auth.admin.deleteUser(userId, true)
+        if (error && error.status !== 404) throw error
+        must(await db.from('user_roles').delete().eq('user_id', userId))
+        must(await db.from('profiles').update({ active: false, email: null }).eq('id', userId).select('id').single())
       },
       async saveRolePermissions(roleId, permissionIds) {
         const current = (must(await db.from('role_permissions').select('permission_id').eq('role_id', roleId)) as unknown as { permission_id: string }[]).map((x) => x.permission_id)
@@ -925,6 +935,17 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
 
       async setRevisionStatus(revisionId, change) {
         must(await db.from('competition_revisions').update(toSnake(change as unknown as Json)).eq('id', revisionId))
+      },
+      async followerIds(id) {
+        const [c, revisions, contracts] = await Promise.all([
+          db.from('competitions').select('created_by, engineering_owner_id, procurement_owner_id').eq('id', id).maybeSingle(),
+          db.from('competition_revisions').select('created_by, submitted_by').eq('competition_id', id),
+          db.from('contract_requests').select('created_by, submitted_by, contract_addenda(created_by, submitted_by)').eq('competition_id', id),
+        ])
+        type By = { created_by: string | null; submitted_by: string | null }
+        const contractRows = must(contracts) as unknown as (By & { contract_addenda: By[] })[]
+        const rows = [...(must(revisions) as unknown as By[]), ...contractRows, ...contractRows.flatMap((r) => r.contract_addenda)]
+        return [...new Set([...Object.values((must(c) as Record<string, string | null> | null) ?? {}), ...rows.flatMap((r) => [r.created_by, r.submitted_by])].filter((x) => x !== null))]
       },
     },
 

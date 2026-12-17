@@ -3,14 +3,15 @@
 Desde a v25 o QC só aceita entrar com a conta Microsoft 365 da Unità (Kit - Login Microsoft, **trilha B**:
 provedor Azure do próprio Supabase). Não existe mais e-mail e senha.
 
-> **Atenção:** sem os passos 1 a 3 abaixo, **ninguém consegue entrar** depois que a v25 for publicada.
-> Faça a configuração e o teste com 2 pessoas **antes** de liberar a versão.
+> **Situação:** ligado em produção e testado em 17/12/2026. Os passos abaixo servem para refazer ou conferir.
+> Se o segredo do Entra vencer, **ninguém consegue entrar**: gere outro e troque o Secret Value no Supabase.
 
 ## 1. Registro no Entra — "Quadro de Concorrência"
 
 Seguir `Kit - Login Microsoft/1-registrar-no-entra.md`:
 
 - [ ] Novo registro **Quadro de Concorrência**, locatário único (só contas da Unità).
+      Só a conta proprietária do registro consegue editá-lo (veja em **Proprietários**).
 - [ ] URI de redirecionamento (Web) = Callback URL do Supabase do QC:
       `https://jsqgfrvqyyiebgeidcuo.supabase.co/auth/v1/callback`
 - [ ] Segredo do cliente com validade de 24 meses. Vencimento: ____/____/______
@@ -25,20 +26,24 @@ Seguir `Kit - Login Microsoft/1-registrar-no-entra.md`:
 | Enabled | ligado |
 | Application (client) ID | o ID do aplicativo do registro acima |
 | Secret Value | o **Valor** do segredo |
-| Azure Tenant URL | `https://login.microsoftonline.com/<ID do locatário da Unità>/v2.0` |
+| Azure Tenant URL | `https://login.microsoftonline.com/<ID do locatário da Unità>` (**sem** `/v2.0` no fim: o Supabase acrescenta sozinho, e repetido quebra o login) |
 
-- [ ] **Allow new users to sign up = desligado** (só entra quem já foi cadastrado no QC).
-- [ ] **URL Configuration** → Site URL `https://quadro-de-concorrencia.vercel.app`; Redirect URLs: o mesmo endereço e `http://localhost:5173`.
+- [ ] **Allow new users to sign up = ligado** (quem entra pela primeira vez cai em "Aguardando liberação").
+- [ ] **URL Configuration** → Site URL `https://quadro-de-concorrencia.vercel.app`; Redirect URLs: `https://quadro-de-concorrencia.vercel.app/**`
+      e, para testar o login no computador, `http://localhost:5173`.
 
 ## 3. Testes antes de avisar a equipe
 
 - [ ] Pessoa cadastrada entra com a Microsoft e vê as mesmas obras e telas de antes.
-- [ ] Em Authentication → Users ela aparece com as identidades **email + azure** no **mesmo** usuário
+- [ ] Quem já tinha usuário no Supabase aparece em Authentication → Users com as identidades **email + azure** no **mesmo** usuário
       (se aparecer um usuário duplicado, faltou o `xms_edov`: apague o duplicado e corrija).
-- [ ] Conta da Unità sem cadastro no QC vê "Seu usuário ainda não tem acesso ao Quadro de Concorrência".
-- [ ] Depois que todos entrarem: desligar o provedor **Email** no Supabase.
+- [ ] Conta da Unità sem cargo no QC vê a tela "Aguardando liberação".
+- [x] Provedor **Email** desligado no Supabase (17/12/2026). Para emergência, religar em Sign In / Providers → Email.
 
 ## Novos usuários
 
-Continuam sendo cadastrados como hoje (usuário no Supabase + `qc_conceder_acesso(email, papel, obra)`).
-O e-mail cadastrado precisa ser o mesmo da conta Microsoft.
+Não é preciso criar usuário no Supabase:
+
+1. A pessoa entra com a conta Microsoft da Unità e vê "Aguardando liberação".
+2. Quem administra define o cargo e as obras dela na tela de usuários e permissões do QC.
+3. A tela dela libera sozinha em até 15 segundos.

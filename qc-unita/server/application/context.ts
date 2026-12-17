@@ -2,6 +2,7 @@
  * Contexto de execução de um caso de uso + erros de aplicação.
  */
 import { DomainError } from '../../shared/domain/competition/revision'
+import { envOption } from '../infrastructure/env'
 
 export type AuditOrigin = 'ui' | 'api' | 'erp_sync' | 'system'
 
@@ -39,6 +40,21 @@ export function isGlobalAdmin(actor: Actor): boolean {
 
 export function requireGlobalAdmin(ctx: RequestContext): void {
   if (!isGlobalAdmin(ctx.actor)) throw new AppError('FORBIDDEN', 'Somente o administrador pode fazer esta operação.', 403)
+}
+
+/**
+ * Dev: administrador global com o e-mail em DEV_EMAILS (separados por vírgula). Só ele exclui usuários e
+ * obras. Em produção, sem a variável ninguém é dev; na demonstração, todo administrador é.
+ */
+export function isDev(actor: Actor): boolean {
+  if (!isGlobalAdmin(actor)) return false
+  const allowed = envOption('DEV_EMAILS').split(/[,;\s]+/).filter(Boolean)
+  if (!allowed.length) return envOption('DATA_SOURCE') !== 'supabase'
+  return !!actor.email && allowed.includes(actor.email.toLowerCase())
+}
+
+export function requireDev(ctx: RequestContext): void {
+  if (!isDev(ctx.actor)) throw new AppError('FORBIDDEN', 'Somente o desenvolvedor do sistema pode excluir usuários e obras.', 403)
 }
 
 export function roleIdsFor(actor: Actor, workId: string): string[] {

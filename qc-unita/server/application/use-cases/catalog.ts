@@ -1,5 +1,5 @@
 import type { MaterialQuery, UserDTO } from '../../../shared/contracts'
-import { can, notFound, requirePermission, type RequestContext } from '../context'
+import { can, isDev, notFound, requirePermission, type RequestContext } from '../context'
 import type { Repositories } from '../ports'
 
 export function me(ctx: RequestContext): UserDTO {
@@ -9,6 +9,7 @@ export function me(ctx: RequestContext): UserDTO {
     email: ctx.actor.email,
     roles: ctx.actor.roles,
     permissions: [...new Set(ctx.actor.permissions.map((p) => p.key))].sort(),
+    isDev: isDev(ctx.actor),
   }
 }
 

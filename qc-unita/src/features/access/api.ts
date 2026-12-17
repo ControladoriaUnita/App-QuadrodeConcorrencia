@@ -14,6 +14,7 @@ export function useAccessMutations() {
       mutationFn: ({ id, ...b }: SaveUserAccessInput & { id: string }) => api(`/access/users/${id}`, { method: 'PUT', body: b }),
       onSuccess,
     }),
+    deleteUser: useMutation({ mutationFn: (id: string) => api(`/access/users/${id}`, { method: 'DELETE' }), onSuccess }),
     saveRole: useMutation({
       mutationFn: ({ id, ...b }: SaveRolePermissionsInput & { id: string }) => api(`/access/roles/${id}`, { method: 'PUT', body: b }),
       onSuccess,

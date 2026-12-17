@@ -20,8 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v61 |
-| dev | v61 |
+| produção | v62 |
+| dev | v62 |
+
+## v62 — produção (2026-12-17)
+
+- **Avisos por e-mail.** Quem decide a etapa recebe o pedido de aprovação do QC, do aditivo ou do distrato. Quem acompanha o QC (responsáveis e quem criou ou enviou) recebe cada decisão com o comentário, nova revisão do mapa, cotação recebida de fornecedor, e contrato concluído, enviado ao UAU ou cancelado. Quem fez a mudança não recebe o próprio aviso, e o simulado não dispara e-mail. Usa a mesma caixa do link de cotação (`MAIL_SENDER`); falha no envio só vai para o log.
+- **Excluir usuários e obras, só o dev.** Exclui quem é administrador e está na variável nova `DEV_EMAILS`; sem ela, em produção ninguém exclui. A exclusão de obra, antes de qualquer administrador, passa a seguir a mesma regra. O usuário excluído perde o acesso e sai da lista; o histórico guarda o nome. Quem está ligado a um diretor precisa ser trocado antes em Fluxos de aprovação.
+- Documentação do login com a Microsoft corrigida (endereço do locatário sem `/v2.0`, cadastro aberto com tela de espera). Sem migration.
 
 ## v61 — produção (2026-12-16)
 

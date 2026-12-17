@@ -47,7 +47,7 @@ import { namedBudgetStructure } from './works'
 const today = (ctx: RequestContext) => ctx.now().toISOString().slice(0, 10)
 
 /** Aditivo é decidido pela Gerência/Diretoria (planilha: "Assinatura Gerente / Diretoria"). */
-const ADDENDUM_DECIDERS = new Set(['manager', 'director', 'admin'])
+export const ADDENDUM_DECIDERS = new Set<string>(['manager', 'director', 'admin'])
 export function canDecideAddendum(actor: Actor, workId: string) {
   return can(actor, 'approval.decide', workId) && actor.roles.some((r) => ADDENDUM_DECIDERS.has(r.roleKey) && (r.workId === null || r.workId === workId))
 }

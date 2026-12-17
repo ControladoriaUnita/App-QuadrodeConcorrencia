@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { ApprovalConfigDTO, CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO, WorkDTO } from '../../shared/contracts'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
 import { handle } from './router'
-import { pendingCrossDirectorNotices } from '../application/notifications'
+import { demoOutbox } from '../infrastructure/email/mailer'
 
 const [ADMIN, PROC, ENG, MGR, DIR] = DEMO_USERS.map((u) => u.id)
 
@@ -90,7 +90,7 @@ describe('pedido do QC escolhe o fluxo', () => {
 })
 
 describe('diretores aprovam os QCs uns dos outros', () => {
-  it('o diretor SR decide a etapa do RT; fica registrado e o aviso ao dono do pedido é montado; quem não é diretor continua barrado', async () => {
+  it('o diretor SR decide a etapa do RT; fica registrado e o dono do pedido recebe o e-mail; quem não é diretor continua barrado', async () => {
     const dirs = (await config()).directors
     const rt = dirs.find((d) => d.code === 'RT')!
     const sr = dirs.find((d) => d.code === 'SR')!
@@ -115,7 +115,7 @@ describe('diretores aprovam os QCs uns dos outros', () => {
     expect(sub.status, JSON.stringify(sub.data)).toBe(200)
     const sent = (await call<CompetitionDetailDTO>('GET', `/competitions/${target.competition.id}`)).data
     const byRole: Record<string, typeof PROC> = { Suprimentos: PROC, Engenharia: ENG, 'Gerente / Coordenador de Obra': MGR }
-    const before = pendingCrossDirectorNotices().length
+    const before = demoOutbox().length
     for (const a of sent.approvals) {
       if (a.directorId) {
         expect(a.directorUserId).toBe(MGR)
@@ -131,9 +131,10 @@ describe('diretores aprovam os QCs uns dos outros', () => {
     expect(done.revision.status).toBe('approved')
     const step = done.approvals.find((a) => a.directorId)!
     expect([step.decidedById, step.directorUserId]).toEqual([DIR, MGR])
-    const notices = pendingCrossDirectorNotices().slice(before)
-    expect(notices).toHaveLength(1)
-    expect(notices[0]).toMatchObject({ competitionId: target.competition.id, directorId: rt.id, decision: 'approved' })
+    const sentMails = demoOutbox().slice(0, demoOutbox().length - before)
+    const toOwner = sentMails.filter((m) => m.to.includes('gerente@unita.example') && m.html.includes('De acordo pelo SR.'))
+    expect(toOwner).toHaveLength(1)
+    expect(toOwner[0]!.html).toContain('Helena Duarte')
 
     // volta os diretores como estavam
     await save(rt, DIR!)

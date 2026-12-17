@@ -40,6 +40,7 @@ export default defineConfig({
       MAIL_SENDER: '',
       QUOTE_SESSION_SECRET: '',
       APP_URL: '',
+      DEV_EMAILS: '',
     },
   },
 })

@@ -170,6 +170,8 @@ export interface IdentityRepository {
   loadAccess(): Promise<AccessConfigDTO>
   /** Grava nome e situação e troca os cargos do usuário pelos informados */
   saveUserAccess(userId: string, input: SaveUserAccessInput, actorId: string): Promise<void>
+  /** Tira o usuário do login e das listas; o nome fica no histórico (aprovações, QCs, auditoria) */
+  deleteUser(userId: string): Promise<void>
   /** Troca as permissões do cargo pelas informadas */
   saveRolePermissions(roleId: string, permissionIds: string[]): Promise<void>
 }
@@ -249,6 +251,8 @@ export interface CompetitionRepository {
   /** Revisões efetivas e compromissos por vínculo de todas as concorrências da obra */
   workCommitments(workId: string): Promise<WorkCommitments>
   setRevisionStatus(revisionId: string, change: RevisionStatusChange): Promise<void>
+  /** Quem acompanha o QC: responsáveis e quem criou ou enviou o QC, as revisões, os contratos e os aditivos */
+  followerIds(competitionId: string): Promise<string[]>
 }
 
 /** Fluxos de aprovação configuráveis, diretores e etapas de aprovação dos aditivos (migration 028) */

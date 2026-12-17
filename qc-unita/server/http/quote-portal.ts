@@ -5,9 +5,11 @@
 import { ZodError, type ZodTypeAny, type z } from 'zod'
 import { quoteCodeSchema, quoteConfirmUploadSchema, quoteSubmitSchema, quoteUploadSchema, type ApiErrorBody } from '../../shared/contracts'
 import { AppError, toAppError, type RequestContext } from '../application/context'
+import { deliver, quoteReceived } from '../application/notifications'
 import * as quotes from '../application/use-cases/quotes'
 import { getMailer } from '../infrastructure/email/mailer'
 import { openSystemRepos } from '../infrastructure/repositories'
+import { appUrl } from './app-url'
 import { PORTAL_COOKIE, readCookie, verifySession } from '../infrastructure/security'
 
 const COOKIE_PATH = '/api/cotacao'
@@ -57,8 +59,14 @@ export async function handleQuotePortal(req: Request, path: string, correlationI
       }
       case 'GET dados':
         return json(await quotes.portalData(repos, token, session, now), 200, correlationId)
-      case 'PUT proposta':
-        return json(await quotes.submitQuote(repos, ctx, token, session, parse(quoteSubmitSchema, await body(req))), 200, correlationId)
+      case 'PUT proposta': {
+        const result = await quotes.submitQuote(repos, ctx, token, session, parse(quoteSubmitSchema, await body(req)))
+        await deliver(() => ({ repos, mailer: getMailer(), baseUrl: appUrl(req), actor: ctx.actor }), async (d) => {
+          const { competitionId, supplierName } = await quotes.inviteSubject(repos, token)
+          return quoteReceived(d, competitionId, supplierName)
+        })
+        return json(result, 200, correlationId)
+      }
       case 'POST anexos/envio':
         return json(await quotes.portalUploadTicket(repos, token, session, parse(quoteUploadSchema, await body(req)), now), 200, correlationId)
       case 'POST anexos':

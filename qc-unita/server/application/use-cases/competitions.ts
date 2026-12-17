@@ -21,7 +21,6 @@ import type {
 import { Decimal } from '../../../shared/domain/decimal'
 import { budgetReadiness, missingSummary } from '../../../shared/domain/budget/readiness'
 import { buildApprovalPlan, decide, directorStepAccess, type ApprovalInstance } from '../../../shared/domain/approval/approval-flow'
-import { notifyCrossDirectorDecision } from '../notifications'
 import { planFromFlows } from '../../../shared/domain/approval/flows'
 import { computeScope } from '../../../shared/domain/competition/scope'
 import { lineTotal } from '../../../shared/domain/competition/best-condition'
@@ -715,19 +714,6 @@ export async function decideApproval(repos: Repositories, ctx: RequestContext, r
   for (const step of result.approvals) {
     const before = current.find((c) => c.stepOrder === step.stepOrder)!
     if (before.status !== step.status) await repos.approvals.saveDecision(revisionId, step)
-  }
-  if (result.crossDirector) {
-    const step = current.find((c) => c.stepOrder === input.stepOrder)!
-    const data = await repos.competitions.getData(ref.competitionId, revisionId)
-    await notifyCrossDirectorDecision({
-      subject: `${data?.competition.code ?? 'QC'} — ${data?.competition.title ?? ''}`,
-      competitionId: ref.competitionId,
-      stepName: step.stepName,
-      directorId: step.directorId ?? null,
-      decidedBy: ctx.actor.fullName,
-      decision: input.decision,
-      at: nowIso,
-    })
   }
 
   if (result.outcome === 'rejected') {

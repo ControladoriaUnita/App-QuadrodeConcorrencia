@@ -178,6 +178,12 @@ async function portalContext(repos: Repositories, inv: QuoteInviteRecord) {
   return { data, cs, name }
 }
 
+/** QC e fornecedor do link, para o aviso à equipe */
+export async function inviteSubject(repos: Repositories, token: string) {
+  const inv = await inviteByToken(repos, token)
+  return { competitionId: inv.competitionId, supplierName: (await portalContext(repos, inv)).name }
+}
+
 async function sessionInvite(repos: Repositories, token: string, session: PortalSession | null): Promise<QuoteInviteRecord> {
   const inv = await inviteByToken(repos, token)
   if (session?.sub !== inv.id) throw new AppError('PORTAL_SESSION', 'Sua sessão expirou. Peça um novo código para continuar.', 401)

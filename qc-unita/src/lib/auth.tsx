@@ -17,6 +17,8 @@ interface AuthState {
   can: (permission: string) => boolean
   /** Administrador em todas as obras */
   isAdmin: boolean
+  /** Desenvolvedor do sistema: único que exclui usuários e obras */
+  isDev: boolean
   /** Abre o login da Microsoft; lança a mensagem em português se não conseguiu sair da tela. */
   signInWithMicrosoft: () => Promise<void>
   signOut: () => Promise<void>
@@ -95,6 +97,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     accessDenied,
     can: (p) => !!user?.permissions.includes(p),
     isAdmin: !!user?.roles.some((r) => r.roleKey === 'admin' && !r.workId),
+    isDev: !!user?.isDev,
     signInWithMicrosoft,
     signOut,
     switchDemoUser,

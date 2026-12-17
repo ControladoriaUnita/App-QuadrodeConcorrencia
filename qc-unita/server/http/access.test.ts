@@ -1,7 +1,8 @@
 /** Administração de usuários, cargos e permissões (modo memória). */
-import { beforeAll, expect, it } from 'vitest'
+import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import type { AccessConfigDTO, UserDTO, WorkDTO } from '../../shared/contracts'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
+import { isDev } from '../application/context'
 import { handle } from './router'
 
 const [ADMIN, PROC, ENG] = DEMO_USERS.map((u) => u.id) as unknown as [string, string, string]
@@ -67,4 +68,34 @@ it('permissões do cargo valem na hora; as do Administrador não mudam', async (
   expect((await call('PUT', `/access/roles/${proc.id}`, { permissionIds: proc.permissionIds })).status).toBe(200)
   expect(await perms()).toContain('competition.create')
   expect((await call('PUT', `/access/roles/${roleId(c, 'admin')}`, { permissionIds: [] })).status).toBe(422)
+})
+
+afterEach(() => vi.unstubAllEnvs())
+
+it('só o dev exclui usuário; o excluído perde o acesso e sai da lista, e o histórico guarda o nome', async () => {
+  const [, , , , DIR, PLAN] = DEMO_USERS.map((u) => u.id) as string[]
+  const meIsDev = async () => (await call<{ user: UserDTO }>('GET', '/me')).data.user.isDev
+  expect((await call('DELETE', `/access/users/${PLAN}`, undefined, PROC)).status).toBe(403)
+  // Administrador que não está em DEV_EMAILS não exclui usuário nem obra
+  vi.stubEnv('DEV_EMAILS', 'outra.pessoa@unita.example')
+  const works = (await call<WorkDTO[]>('GET', '/works')).data
+  expect(await meIsDev()).toBe(false)
+  expect((await call('DELETE', `/access/users/${PLAN}`)).status).toBe(403)
+  expect((await call('DELETE', `/works/${works[0]!.id}`, { confirmCode: works[0]!.code })).status).toBe(403)
+  vi.stubEnv('DEV_EMAILS', `outra.pessoa@unita.example, ${DEMO_USERS[0].email.toUpperCase()}`)
+  expect(await meIsDev()).toBe(true)
+
+  expect((await call('DELETE', `/access/users/${ADMIN}`)).status).toBe(422)
+  // Ligado a um diretor do fluxo: troca primeiro em Fluxos de aprovação
+  expect((await call('DELETE', `/access/users/${DIR}`)).status).toBe(422)
+  expect((await call('DELETE', `/access/users/${PLAN}`)).status).toBe(200)
+  expect((await config()).users.some((u) => u.id === PLAN)).toBe(false)
+  expect((await call('GET', '/me', undefined, PLAN)).status).toBe(401)
+  expect((await call('DELETE', `/access/users/${PLAN}`)).status).toBe(404)
+})
+
+it('em produção, sem DEV_EMAILS ninguém é dev', () => {
+  const admin = { id: ADMIN, fullName: 'A', email: 'a@b.c', roles: [{ roleId: 'r', roleKey: 'admin', roleName: 'Administrador', workId: null }], permissions: [] }
+  vi.stubEnv('DATA_SOURCE', 'supabase')
+  expect(isDev(admin)).toBe(false)
 })

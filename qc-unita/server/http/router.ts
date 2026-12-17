@@ -56,6 +56,7 @@ import {
 } from '../../shared/contracts'
 import { AppError, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
 import type { Repositories } from '../application/ports'
+import * as notices from '../application/notifications'
 import * as access from '../application/use-cases/access'
 import * as addenda from '../application/use-cases/addenda'
 import * as attachments from '../application/use-cases/attachments'
@@ -71,6 +72,7 @@ import * as qc from '../application/use-cases/competitions'
 import * as works from '../application/use-cases/works'
 import * as quotes from '../application/use-cases/quotes'
 import { demoOutbox, getMailer } from '../infrastructure/email/mailer'
+import { appUrl } from './app-url'
 import { handleQuotePortal } from './quote-portal'
 import * as workSetup from '../application/use-cases/work-setup'
 import { syncFromErp } from '../application/use-cases/erp-sync'
@@ -86,7 +88,7 @@ type Handler = (a: {
   url: URL
   params: Params
   repos: Repositories
-  /** Sem as regras de acesso por linha: só para casos de uso restritos ao administrador global */
+  /** Sem as regras de acesso por linha: só para casos de uso restritos ao administrador global e para os avisos por e-mail */
   elevated: () => Repositories
   ctx: RequestContext
   body: () => Promise<unknown>
@@ -109,6 +111,10 @@ function route(method: string, path: string, handler: Handler, status = 200) {
 
 const parse = <S extends ZodTypeAny>(schema: S, data: unknown): z.infer<S> => schema.parse(data)
 const uuidParam = z.string().uuid()
+
+/** Avisa por e-mail depois da operação gravada (ver notifications.ts); não derruba a resposta */
+const notify = (r: Pick<Parameters<Handler>[0], 'req' | 'elevated' | 'ctx'>, build: Parameters<typeof notices.deliver>[1]) =>
+  notices.deliver(() => ({ repos: r.elevated(), mailer: getMailer(), baseUrl: appUrl(r.req), actor: r.ctx.actor }), build)
 
 // ----------------------------------------------------------------------------- rotas
 route('GET', '/me', async ({ ctx }) => ({ user: catalog.me(ctx), dataSource: dataSource() }))
@@ -174,6 +180,10 @@ route('PUT', '/access/users/:id', async ({ repos, ctx, params, body }) => {
   await access.saveUserAccess(repos, ctx, parse(uuidParam, params.id), parse(saveUserAccessSchema, await body()))
   return { ok: true }
 })
+route('DELETE', '/access/users/:id', async ({ repos, ctx, params }) => {
+  await access.deleteUser(repos, ctx, parse(uuidParam, params.id))
+  return { ok: true }
+})
 route('PUT', '/access/roles/:id', async ({ repos, ctx, params, body }) => {
   await access.saveRolePermissions(repos, ctx, parse(uuidParam, params.id), parse(saveRolePermissionsSchema, await body()))
   return { ok: true }
@@ -225,8 +235,11 @@ route('GET', '/competitions/:id', async ({ repos, ctx, params, url }) =>
   qc.getCompetition(repos, ctx, parse(uuidParam, params.id), url.searchParams.get('revisionId') ?? undefined),
 )
 route('GET', '/competitions/:id/audit', async ({ repos, ctx, params }) => qc.listAudit(repos, ctx, parse(uuidParam, params.id)))
-route('POST', '/competitions/:id/revisions', async ({ repos, ctx, params, body }) =>
-  qc.createRevision(repos, ctx, parse(uuidParam, params.id), parse(createRevisionSchema, await body()).reason), 201)
+route('POST', '/competitions/:id/revisions', async ({ repos, ctx, params, body, ...r }) => {
+  const result = await qc.createRevision(repos, ctx, parse(uuidParam, params.id), parse(createRevisionSchema, await body()).reason)
+  await notify({ ...r, ctx }, (d) => notices.qcRevised(d, result.revisionId))
+  return result
+}, 201)
 
 route('PATCH', '/revisions/:rid', async ({ repos, ctx, params, body }) => {
   await qc.updateRevision(repos, ctx, parse(uuidParam, params.rid), parse(updateRevisionSchema, await body()))
@@ -277,9 +290,18 @@ route('PUT', '/revisions/:rid/overrides', async ({ repos, ctx, params, body }) =
   await qc.setBestOverride(repos, ctx, parse(uuidParam, params.rid), input)
   return { ok: true }
 })
-route('POST', '/revisions/:rid/submit', async ({ repos, ctx, params }) => qc.submitRevision(repos, ctx, parse(uuidParam, params.rid)))
-route('POST', '/revisions/:rid/approvals', async ({ repos, ctx, params, body }) =>
-  qc.decideApproval(repos, ctx, parse(uuidParam, params.rid), parse(decideApprovalSchema, await body())))
+route('POST', '/revisions/:rid/submit', async ({ repos, ctx, params, ...r }) => {
+  const rid = parse(uuidParam, params.rid)
+  const result = await qc.submitRevision(repos, ctx, rid)
+  await notify({ ...r, ctx }, (d) => notices.qcSubmitted(d, rid))
+  return result
+})
+route('POST', '/revisions/:rid/approvals', async ({ repos, ctx, params, body, ...r }) => {
+  const rid = parse(uuidParam, params.rid)
+  const result = await qc.decideApproval(repos, ctx, rid, parse(decideApprovalSchema, await body()))
+  await notify({ ...r, ctx }, (d) => notices.qcDecided(d, rid))
+  return result
+})
 
 // Solicitação de contrato e aditivos
 route('GET', '/contracts', async ({ repos, ctx, url }) =>
@@ -304,8 +326,18 @@ route('PUT', '/contracts/:id/items/:itemId/allocations', async ({ repos, ctx, pa
   return { ok: true }
 })
 route('POST', '/contracts/:id/sync', async ({ repos, ctx, params }) => contracts.syncContractFromMap(repos, ctx, parse(uuidParam, params.id)))
-route('POST', '/contracts/:id/submit', async ({ repos, ctx, params }) => contracts.submitContractRequest(repos, ctx, parse(uuidParam, params.id)))
-route('POST', '/contracts/:id/erp', async ({ repos, ctx, params }) => contracts.sendContractToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('POST', '/contracts/:id/submit', async ({ repos, ctx, params, ...r }) => {
+  const id = parse(uuidParam, params.id)
+  const result = await contracts.submitContractRequest(repos, ctx, id)
+  await notify({ ...r, ctx }, (d) => notices.contractChanged(d, id, 'submitted'))
+  return result
+})
+route('POST', '/contracts/:id/erp', async ({ repos, ctx, params, ...r }) => {
+  const id = parse(uuidParam, params.id)
+  const result = await contracts.sendContractToErp(repos, getErpProvider(), ctx, id)
+  await notify({ ...r, ctx }, (d) => notices.contractChanged(d, id, 'sent'))
+  return result
+})
 route('PUT', '/contracts/:id/structure', async ({ repos, ctx, params, body }) => {
   await measurements.setContractStructure(repos, ctx, parse(uuidParam, params.id), parse(setContractStructureSchema, await body()).structureId)
   return { ok: true }
@@ -322,8 +354,12 @@ route('DELETE', '/measurements/:id', async ({ repos, ctx, params }) => {
   return { ok: true }
 })
 route('POST', '/measurements/:id/erp', async ({ repos, ctx, params }) => measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
-route('POST', '/contracts/:id/cancel', async ({ repos, ctx, params, body }) =>
-  contracts.cancelContractRequest(repos, ctx, parse(uuidParam, params.id), parse(cancelContractSchema, await body()).reason))
+route('POST', '/contracts/:id/cancel', async ({ repos, ctx, params, body, ...r }) => {
+  const id = parse(uuidParam, params.id)
+  const result = await contracts.cancelContractRequest(repos, ctx, id, parse(cancelContractSchema, await body()).reason)
+  await notify({ ...r, ctx }, (d) => notices.contractChanged(d, id, 'cancelled'))
+  return result
+})
 route('POST', '/contracts/:id/addenda', async ({ repos, ctx, params, body }) =>
   addenda.createAddendum(repos, ctx, parse(uuidParam, params.id), parse(saveAddendumSchema, await body())), 201)
 route('PUT', '/addenda/:aid', async ({ repos, ctx, params, body }) => {
@@ -334,9 +370,18 @@ route('DELETE', '/addenda/:aid', async ({ repos, ctx, params }) => {
   await addenda.deleteAddendum(repos, ctx, parse(uuidParam, params.aid))
   return { ok: true }
 })
-route('POST', '/addenda/:aid/submit', async ({ repos, ctx, params }) => addenda.submitAddendum(repos, ctx, parse(uuidParam, params.aid)))
-route('POST', '/addenda/:aid/decide', async ({ repos, ctx, params, body }) =>
-  addenda.decideAddendum(repos, ctx, parse(uuidParam, params.aid), parse(decideAddendumSchema, await body())))
+route('POST', '/addenda/:aid/submit', async ({ repos, ctx, params, ...r }) => {
+  const aid = parse(uuidParam, params.aid)
+  const result = await addenda.submitAddendum(repos, ctx, aid)
+  await notify({ ...r, ctx }, (d) => notices.addendumSubmitted(d, aid))
+  return result
+})
+route('POST', '/addenda/:aid/decide', async ({ repos, ctx, params, body, ...r }) => {
+  const aid = parse(uuidParam, params.aid)
+  const result = await addenda.decideAddendum(repos, ctx, aid, parse(decideAddendumSchema, await body()))
+  await notify({ ...r, ctx }, (d) => notices.addendumDecided(d, aid))
+  return result
+})
 
 route('GET', '/integration/logs', async ({ repos, ctx }) => catalog.listIntegrationLogs(repos, ctx))
 route('POST', '/integration/erp-sync', async ({ repos, ctx, body }) => {
@@ -361,23 +406,12 @@ route('DELETE', '/attachments/:id', async ({ repos, ctx, params }) => {
 })
 
 // ----------------------------------------------------------------------------- link de cotação (equipe)
-/**
- * Endereço do app para o link do fornecedor: APP_URL (produção) ou o endereço que o navegador usou
- * (cabeçalho Host; o servidor de desenvolvimento monta a URL interna sem a porta).
- */
-function appUrl(req: Request, url: URL): string {
-  const fixed = process.env.APP_URL?.trim()
-  if (fixed) return fixed
-  const host = req.headers.get('x-forwarded-host') ?? req.headers.get('host')
-  const proto = req.headers.get('x-forwarded-proto') ?? url.protocol.replace(':', '')
-  return host ? `${proto}://${host}` : url.origin
-}
 route('GET', '/competitions/:id/quote-invites', async ({ repos, ctx, params }) => quotes.listQuoteInvites(repos, ctx, { mailer: getMailer() }, parse(uuidParam, params.id)))
 route(
   'POST',
   '/competitions/:id/quote-invites',
-  async ({ req, repos, ctx, params, url, body }) =>
-    quotes.createQuoteInvite(repos, ctx, { mailer: getMailer(), baseUrl: appUrl(req, url) }, parse(uuidParam, params.id), parse(createQuoteInviteSchema, await body())),
+  async ({ req, repos, ctx, params, body }) =>
+    quotes.createQuoteInvite(repos, ctx, { mailer: getMailer(), baseUrl: appUrl(req) }, parse(uuidParam, params.id), parse(createQuoteInviteSchema, await body())),
   201,
 )
 route('PUT', '/competitions/:id/quote-deadline', async ({ repos, ctx, params, body }) => {

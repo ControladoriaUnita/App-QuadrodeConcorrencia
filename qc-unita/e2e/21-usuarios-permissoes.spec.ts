@@ -17,6 +17,13 @@ test('o administrador inclui e tira um cargo e vê as permissões; os demais nã
   await page.getByRole('button', { name: 'Salvar' }).click()
   await expect(paula).not.toContainText('Visualizador')
 
+  // Excluir (só o dev; na demonstração, o administrador): pede confirmação e não aparece para si mesmo
+  await expect(page.getByRole('button', { name: 'Excluir Lucas · Controladoria' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Excluir Helena Duarte' }).click()
+  await expect(page.getByRole('button', { name: 'Excluir usuário' })).toBeVisible()
+  await page.getByRole('button', { name: 'Cancelar' }).click()
+  await expect(page.getByRole('listitem', { name: 'Usuário Helena Duarte' })).toBeVisible()
+
   await page.getByRole('tab', { name: /Cargos e permissões/ }).click()
   await page.getByRole('button', { name: 'Editar permissões de Engenharia' }).click()
   await expect(page.getByLabel('Editar itens, fornecedores e revisões')).toBeChecked()

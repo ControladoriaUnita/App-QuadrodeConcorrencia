@@ -5,7 +5,7 @@ import type { BudgetImportInput, BudgetLineDTO, BudgetLineUsageDTO, BudgetStruct
 import { Decimal } from '../../../shared/domain/decimal'
 import { summarizeWork } from '../../../shared/domain/work/overview'
 import { mappingResolver, nameGroups } from '../../../shared/domain/budget/mappings'
-import { AppError, can, notFound, requireGlobalAdmin, requirePermission, type RequestContext } from '../context'
+import { AppError, can, notFound, requireDev, requirePermission, type RequestContext } from '../context'
 import type { BudgetSheetKey } from '../../../shared/domain/budget/budget-sheet'
 import type { BudgetImportSource, Repositories } from '../ports'
 import type { ERPProvider, ErpWorkMaterial } from '../../infrastructure/erp/erp-provider'
@@ -293,12 +293,12 @@ export async function setBudgetGroupName(repos: Repositories, ctx: RequestContex
 }
 
 /**
- * Exclui a obra de vez (administrador global), com orçamentos, concorrências, contratos, aditivos e
+ * Exclui a obra de vez (só o dev), com orçamentos, concorrências, contratos, aditivos e
  * anexos. Para confirmar, o número da obra precisa ser digitado. Não há como desfazer: fica só o
  * registro da exclusão na auditoria.
  */
 export async function deleteWork(repos: Repositories, ctx: RequestContext, workId: string, confirmCode: string) {
-  requireGlobalAdmin(ctx)
+  requireDev(ctx)
   const work = await repos.catalog.getWork(workId)
   if (!work) throw notFound('Obra')
   if (confirmCode.trim() !== work.code) throw new AppError('CONFIRM_CODE', `Digite o número da obra (${work.code}) para confirmar a exclusão.`, 422)

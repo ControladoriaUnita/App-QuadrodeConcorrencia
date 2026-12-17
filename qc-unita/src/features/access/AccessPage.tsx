@@ -8,19 +8,21 @@ import { Pencil, Plus, Trash2 } from 'lucide-react'
 import type { AccessConfigDTO, AccessRoleDTO, AccessUserDTO } from '@shared/contracts'
 import { saveUserAccessSchema } from '@shared/contracts'
 import { PageHeader } from '@/components/layout/PageHeader'
-import { Alert, Badge, Button, Card, CardHeader, Dialog, EmptyState, Field, Input, Select, Skeleton, Tabs } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, Dialog, EmptyState, Field, Input, Select, Skeleton, Tabs } from '@/components/ui'
 import { useWorks } from '@/features/competitions/api'
 import { useAuth } from '@/lib/auth'
 import { useAccessConfig, useAccessMutations } from './api'
 
 export function AccessPage() {
-  const { isAdmin } = useAuth()
+  const { isAdmin, isDev, user: me } = useAuth()
+  const { deleteUser } = useAccessMutations()
   const access = useAccessConfig(isAdmin)
   const works = useWorks()
   const [tab, setTab] = useState<'users' | 'roles'>('users')
   const [search, setSearch] = useState('')
   const [user, setUser] = useState<AccessUserDTO | null>(null)
   const [role, setRole] = useState<AccessRoleDTO | null>(null)
+  const [deleting, setDeleting] = useState<AccessUserDTO | null>(null)
   const data = isAdmin ? access.data : undefined
   const workLabel = (id: string | null) => {
     if (!id) return 'todas as obras'
@@ -68,6 +70,11 @@ export function AccessPage() {
                     <Button size="sm" variant="ghost" className="ml-auto" icon={<Pencil className="size-4" />} aria-label={`Editar ${u.fullName || u.email}`} onClick={() => setUser(u)}>
                       Editar
                     </Button>
+                    {isDev && u.id !== me?.id && (
+                      <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} aria-label={`Excluir ${u.fullName || u.email}`} onClick={() => setDeleting(u)}>
+                        Excluir
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -96,6 +103,21 @@ export function AccessPage() {
         </div>
       )}
       {user && data && <UserDialog user={user} config={data} onClose={() => setUser(null)} />}
+      <ConfirmDialog
+        open={!!deleting}
+        title={`Excluir ${deleting?.fullName || deleting?.email}?`}
+        description="A pessoa perde o acesso na hora e sai desta lista. O que ela já fez (QCs, aprovações, contratos) continua no histórico com o nome dela. Não há como desfazer: se entrar de novo com a Microsoft, volta como usuário novo, sem cargo."
+        confirmLabel="Excluir usuário"
+        tone="danger"
+        loading={deleteUser.isPending}
+        onCancel={() => {
+          setDeleting(null)
+          deleteUser.reset()
+        }}
+        onConfirm={() => deleting && deleteUser.mutate(deleting.id, { onSuccess: () => setDeleting(null) })}
+      >
+        {deleteUser.error && <Alert tone="error">{deleteUser.error.message}</Alert>}
+      </ConfirmDialog>
       {role && data && <RoleDialog role={role} config={data} onClose={() => setRole(null)} />}
     </div>
   )

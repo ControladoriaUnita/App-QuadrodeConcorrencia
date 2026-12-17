@@ -1,6 +1,6 @@
 /** Administração de usuários, cargos (papéis) e permissões. Só o administrador global. */
 import type { AccessConfigDTO, SaveRolePermissionsInput, SaveUserAccessInput } from '../../../shared/contracts'
-import { AppError, notFound, requireGlobalAdmin, type RequestContext } from '../context'
+import { AppError, notFound, requireDev, requireGlobalAdmin, type RequestContext } from '../context'
 import type { Repositories } from '../ports'
 
 export async function getAccessConfig(repos: Repositories, ctx: RequestContext): Promise<AccessConfigDTO> {
@@ -20,6 +20,17 @@ export async function saveUserAccess(repos: Repositories, ctx: RequestContext, u
     throw new AppError('ACCESS_SELF', 'Você não pode se inativar nem tirar o seu próprio acesso de administrador. Peça a outro administrador.', 422)
   }
   await repos.identity.saveUserAccess(userId, input, ctx.actor.id)
+}
+
+/** Exclui o usuário (só o dev). O que ele já fez continua no histórico, com o nome dele. */
+export async function deleteUser(repos: Repositories, ctx: RequestContext, userId: string) {
+  requireDev(ctx)
+  if (userId === ctx.actor.id) throw new AppError('ACCESS_SELF', 'Você não pode excluir o seu próprio usuário.', 422)
+  const [{ users }, directors] = await Promise.all([repos.identity.loadAccess(), repos.approvalFlows.listDirectors()])
+  if (!users.some((u) => u.id === userId)) throw notFound('Usuário')
+  const director = directors.find((d) => d.userId === userId)
+  if (director) throw new AppError('ACCESS_DIRECTOR', `Este usuário está ligado a ${director.name}. Troque o usuário do diretor em Fluxos de aprovação antes de excluir.`, 422)
+  await repos.identity.deleteUser(userId)
 }
 
 export async function saveRolePermissions(repos: Repositories, ctx: RequestContext, roleId: string, input: SaveRolePermissionsInput) {

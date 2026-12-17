@@ -27,6 +27,8 @@ export interface UserDTO {
   email: string | null
   roles: { roleId: string; roleKey: string; roleName: string; workId: string | null }[]
   permissions: string[]
+  /** Desenvolvedor do sistema: único que exclui usuários e obras */
+  isDev: boolean
 }
 
 export interface WorkDTO {
