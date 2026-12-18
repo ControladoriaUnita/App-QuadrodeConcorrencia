@@ -65,7 +65,7 @@ Itens que não estão previstos no orçamento da obra — não há linha do orç
 
 ### Fornecedor fora do UAU
 
-Na aba **Fornecedores e condições** do QC, além da busca no cadastro (fornecedores do UAU), dá para convidar quem ainda não está no UAU só com **CNPJ e e-mail** (`POST /revisions/:rid/suppliers/external`). O app cria o fornecedor como cadastro manual (`suppliers.source = manual`, sem `erp_id`, nome = CNPJ formatado) ou reaproveita o CNPJ já cadastrado; o e-mail vai para o link de cotação. O cartão mostra **Fora do UAU** e o botão **Solicitar cadastro**, que abre o app de Cadastro de Fornecedores (`VITE_SUPPLIER_SIGNUP_URL`; vazio, o botão não aparece). O contrato só vai ao UAU com o código de pessoa: quando o fornecedor é cadastrado, a sincronização casa pelo CNPJ e preenche o `erp_id`.
+Na aba **Fornecedores e condições** do QC, além da busca no cadastro (fornecedores do UAU), dá para convidar quem ainda não está no UAU só com **CNPJ e e-mail** (`POST /revisions/:rid/suppliers/external`). O app cria o fornecedor como cadastro manual (`suppliers.source = manual`, sem `erp_id`, nome = CNPJ formatado) ou reaproveita o CNPJ já cadastrado; o e-mail vai para o link de cotação. O cartão mostra **Fora do UAU** e o botão **Solicitar cadastro**, que abre o app de Cadastro de Fornecedores (`SUPPLIER_SIGNUP_URL`, lido pelo servidor; vazio, o botão não aparece). O contrato só vai ao UAU com o código de pessoa: quando o fornecedor é cadastrado, a sincronização casa pelo CNPJ e preenche o `erp_id`.
 
 ### Anexos
 

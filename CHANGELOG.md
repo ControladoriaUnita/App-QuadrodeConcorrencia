@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v67 |
-| dev | v68 |
+| produção | v68 |
+| dev | v69 |
 
-## v68 — dev (2026-12-18)
+## v69 — dev (2026-12-18)
+
+- **Link "Solicitar cadastro" pela variável `SUPPLIER_SIGNUP_URL`.** O endereço do app de Cadastro de Fornecedores passa a ser lido pelo servidor (vale também o nome antigo `VITE_SUPPLIER_SIGNUP_URL`).
+
+## v68 — produção (2026-12-18)
 
 - **Login com o app dentro do portal (iframe), no Chrome e no Safari.** A Microsoft não abre dentro de iframe: aberto assim, o botão Entrar abre o login numa janela à parte, no próprio clique, e a sessão volta ao app do portal. Fora do iframe, o login segue igual.
 

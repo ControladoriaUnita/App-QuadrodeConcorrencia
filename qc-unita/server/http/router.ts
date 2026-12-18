@@ -83,6 +83,7 @@ import * as workSetup from '../application/use-cases/work-setup'
 import { syncFromErp } from '../application/use-cases/erp-sync'
 import { getBudgetSheetSource, rememberOidcToken } from '../infrastructure/budget-sheet'
 import { getErpProvider } from '../infrastructure/erp'
+import { envValue } from '../infrastructure/env'
 import { handleDevStorage } from '../infrastructure/memory/memory-attachments'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
 import { dataSource, openSession } from '../infrastructure/repositories'
@@ -122,7 +123,12 @@ const notify = (r: Pick<Parameters<Handler>[0], 'req' | 'elevated' | 'ctx'>, bui
   notices.deliver(() => ({ repos: r.elevated(), mailer: getMailer(), baseUrl: appUrl(r.req), actor: r.ctx.actor }), build)
 
 // ----------------------------------------------------------------------------- rotas
-route('GET', '/me', async ({ ctx }) => ({ user: catalog.me(ctx), dataSource: dataSource() }))
+// supplierSignupUrl: app de cadastro de fornecedores (botão "Solicitar cadastro"); vale o nome com ou sem VITE_
+route('GET', '/me', async ({ ctx }) => ({
+  user: catalog.me(ctx),
+  dataSource: dataSource(),
+  supplierSignupUrl: envValue('SUPPLIER_SIGNUP_URL') ?? envValue('VITE_SUPPLIER_SIGNUP_URL'),
+}))
 route('GET', '/works', async ({ repos, ctx, url }) => works.listWorksWithSummary(repos, ctx, { archived: url.searchParams.get('arquivadas') === '1' }))
 // Simulado (administrador global): a rota usa os repositórios sem as regras de acesso por linha,
 // depois de o caso de uso conferir o administrador (ele decide todas as alçadas)

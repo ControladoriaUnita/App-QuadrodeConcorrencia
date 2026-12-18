@@ -2,6 +2,7 @@
  * Fornecedores participantes e condições comerciais (prazo, pagamento, reajuste, pontos +/−).
  * Sem mínimo de participantes: quadros internos usam só o "Sem Fornecedor".
  */
+import { useAuth } from '@/lib/auth'
 import { useState } from 'react'
 import { AlertTriangle, ExternalLink, Plus, Trash2, UserPlus } from 'lucide-react'
 import { isValidCnpj, type CompetitionDetailDTO, type QcSupplierDTO, type UpdateSupplierTermsInput } from '@shared/contracts'
@@ -27,8 +28,6 @@ interface Props {
   onRemove: (id: string) => Promise<unknown>
 }
 
-/** App de cadastro de fornecedores, onde a obra pede o cadastro de quem está fora do UAU (sem ele, o botão não aparece) */
-const SIGNUP_URL = ((import.meta.env.VITE_SUPPLIER_SIGNUP_URL as string | undefined) ?? '').trim()
 
 export function SuppliersPanel({ detail, map, today, adding, onAdd, onAddExternal, onUpdate, onRemove }: Props) {
   const [search, setSearch] = useState('')
@@ -125,6 +124,8 @@ function SupplierCard({
   onSave: (patch: UpdateSupplierTermsInput) => void
   onRemove: () => void
 }) {
+  // App de cadastro de fornecedores, onde a obra pede o cadastro de quem está fora do UAU (sem ele, o botão não aparece)
+  const signupUrl = useAuth().supplierSignupUrl
   const [form, setForm] = useState({
     status: s.status,
     // Dias úteis, só o número (valor antigo em texto vira o número)
@@ -178,9 +179,9 @@ function SupplierCard({
         }
         actions={
           <span className="flex items-center gap-1">
-            {s.outsideErp && SIGNUP_URL && (
+            {s.outsideErp && signupUrl && (
               <a
-                href={SIGNUP_URL}
+                href={signupUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1.5 rounded-control border border-border px-2.5 py-1 text-xs font-medium whitespace-nowrap text-text hover:bg-ink-50"

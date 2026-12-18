@@ -33,7 +33,7 @@ export default defineConfig({
       ERP_PROVIDER: 'mock',
       VITE_SUPABASE_URL: '',
       VITE_SUPABASE_ANON_KEY: '',
-      VITE_SUPPLIER_SIGNUP_URL: 'https://cadastro.exemplo/solicitar',
+      SUPPLIER_SIGNUP_URL: 'https://cadastro.exemplo/solicitar',
       MS_GRAPH_TENANT_ID: '',
       MS_GRAPH_CLIENT_ID: '',
       MS_GRAPH_CLIENT_SECRET: '',

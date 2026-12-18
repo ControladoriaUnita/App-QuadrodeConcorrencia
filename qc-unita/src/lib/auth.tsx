@@ -19,6 +19,8 @@ interface AuthState {
   isAdmin: boolean
   /** Desenvolvedor do sistema: único que exclui usuários e obras */
   isDev: boolean
+  /** Endereço do app de cadastro de fornecedores (null = botão escondido) */
+  supplierSignupUrl: string | null
   /** Abre o login da Microsoft; lança a mensagem em português se não conseguiu sair da tela. */
   signInWithMicrosoft: () => Promise<void>
   signOut: () => Promise<void>
@@ -76,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const me = useQuery({
     queryKey: ['me', isDemoMode ? demoUser : 'session'],
-    queryFn: () => api<{ user: UserDTO }>('/me'),
+    queryFn: () => api<{ user: UserDTO; supplierSignupUrl?: string | null }>('/me'),
     enabled: hasSession,
     retry: false,
     // Sem cargo (tela de espera): confere sozinho até o administrador liberar
@@ -135,6 +137,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     can: (p) => !!user?.permissions.includes(p),
     isAdmin: !!user?.roles.some((r) => r.roleKey === 'admin' && !r.workId),
     isDev: !!user?.isDev,
+    supplierSignupUrl: me.data?.supplierSignupUrl?.trim() || null,
     signInWithMicrosoft,
     signOut,
     switchDemoUser,
