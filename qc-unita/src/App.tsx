@@ -14,6 +14,7 @@ import { ContractPage } from '@/features/contracts/ContractPage'
 import { ContractsListPage } from '@/features/contracts/ContractsListPage'
 import { MeasurementsPage } from '@/features/measurements/MeasurementsPage'
 import { StructuresPage } from '@/features/measurements/StructuresPage'
+import { MODULO_MEDICOES } from '@/lib/modules'
 import { BudgetPage } from '@/features/works/BudgetPage'
 import { getLastWorkId, workPath } from '@/features/works/currentWork'
 import { WorkSelectPage } from '@/features/works/WorkSelectPage'
@@ -82,8 +83,8 @@ export function App() {
         <Route path="/concorrencias/:id" element={<CompetitionPage />} />
         <Route path="/obras/:workId/contratos" element={<ContractsListPage />} />
         <Route path="/obras/:workId/contratos/:id" element={<ContractPage />} />
-        <Route path="/obras/:workId/estruturas" element={<StructuresPage />} />
-        <Route path="/obras/:workId/medicoes" element={<MeasurementsPage />} />
+        {MODULO_MEDICOES && <Route path="/obras/:workId/estruturas" element={<StructuresPage />} />}
+        {MODULO_MEDICOES && <Route path="/obras/:workId/medicoes" element={<MeasurementsPage />} />}
         <Route path="/fornecedores" element={<SuppliersPage />} />
         <Route path="/consulta/ips" element={<UauCatalogPage key="ip" kind="ip" />} />
         <Route path="/consulta/insumos" element={<UauCatalogPage key="insumo" kind="insumo" />} />

@@ -46,6 +46,10 @@ describe('configuração dos fluxos', () => {
     const created = await call<{ id: string }>('POST', '/approval-flows', body, ADMIN)
     expect(created.status).toBe(201)
     expect((await call('POST', '/approval-flows', { ...body, steps: [] }, ADMIN)).status).toBe(422)
+    // Cargo sem a permissão de aprovar não entra no fluxo (ninguém decidiria nem receberia o e-mail)
+    const viewer = admin.roles.find((r) => r.key === 'viewer')!
+    const noDecide = await call<{ error: { code: string } }>('POST', '/approval-flows', { ...body, steps: [{ ...body.steps[0], roleId: viewer.id }] }, ADMIN)
+    expect(noDecide.data.error.code).toBe('FLOW_ROLE_CANNOT_DECIDE')
     expect((await config()).flows.find((f) => f.id === created.data.id)!.steps.map((s) => s.name)).toEqual(['Gerente'])
     expect((await call('DELETE', `/approval-flows/${created.data.id}`, undefined, ADMIN)).status).toBe(200)
 

@@ -58,8 +58,16 @@ export async function getApprovalConfig(repos: Repositories, ctx: RequestContext
 }
 
 async function assertFlow(repos: Repositories, input: SaveApprovalFlowInput) {
-  const roles = new Set((await repos.approvalFlows.listRoles()).map((r) => r.id))
-  if (input.steps.some((s) => !roles.has(s.roleId))) throw new AppError('FLOW_ROLE', 'Papel inexistente numa etapa do fluxo.', 422)
+  const { roles, permissions } = await repos.identity.loadAccess()
+  const decide = permissions.find((p) => p.key === 'approval.decide')?.id
+  for (const s of input.steps) {
+    const role = roles.find((r) => r.id === s.roleId)
+    if (!role) throw new AppError('FLOW_ROLE', 'Papel inexistente numa etapa do fluxo.', 422)
+    // Quem está no fluxo precisa poder decidir (e por isso recebe o e-mail da etapa)
+    if (!decide || !role.permissionIds.includes(decide)) {
+      throw new AppError('FLOW_ROLE_CANNOT_DECIDE', `O cargo "${role.name}" da etapa "${s.name}" não tem a permissão "Aprovar ou reprovar etapas". Libere em Usuários e permissões.`, 422)
+    }
+  }
   if (input.directorId && !(await repos.approvalFlows.listDirectors()).some((d) => d.id === input.directorId)) {
     throw new AppError('FLOW_DIRECTOR', 'Diretor inexistente.', 422)
   }

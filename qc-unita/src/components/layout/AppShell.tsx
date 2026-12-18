@@ -25,6 +25,7 @@ import { cn } from '@/utils/cn'
 import { useWorks } from '@/features/competitions/api'
 import { useCurrentWorkId, workPath } from '@/features/works/currentWork'
 import { DemoUserSwitcher } from './DemoUserSwitcher'
+import { MODULO_MEDICOES } from '@/lib/modules'
 
 const NAV_HIDDEN_KEY = 'qc.navHidden'
 /** localStorage pode estar bloqueado: sem ele a barra só não lembra a escolha */
@@ -105,14 +106,20 @@ export function AppShell() {
       icon: FileText,
       items: [
         { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
-        { label: 'Estruturas', to: wid && workPath.structures(wid), match: /^\/obras\/[^/]+\/estruturas/, permission: 'contract.read' },
+        ...(MODULO_MEDICOES
+          ? [{ label: 'Estruturas', to: wid && workPath.structures(wid), match: /^\/obras\/[^/]+\/estruturas/, permission: 'contract.read' }]
+          : []),
       ],
     },
-    {
-      label: 'Medições',
-      icon: Ruler,
-      items: [{ label: 'Medições de contratos', to: wid && workPath.measurements(wid), match: /^\/obras\/[^/]+\/medicoes/, permission: 'contract.read' }],
-    },
+    ...(MODULO_MEDICOES
+      ? [
+          {
+            label: 'Medições',
+            icon: Ruler,
+            items: [{ label: 'Medições de contratos', to: wid && workPath.measurements(wid), match: /^\/obras\/[^/]+\/medicoes/, permission: 'contract.read' }],
+          },
+        ]
+      : []),
     {
       label: 'Aprovações',
       icon: ClipboardCheck,

@@ -21,7 +21,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v64 |
-| dev | v64 |
+| dev | v65 |
+
+## v65 — dev (2026-12-17)
+
+- **Estruturas e Medições fora da versão 1.** Os módulos saem do menu e as rotas ficam desligadas; o código continua no app. Para liberar, `MODULO_MEDICOES = true` em `src/lib/modules.ts`.
+- **Aprovação pelos cargos.** O fluxo de aprovação só salva etapas com cargo que tenha a permissão "Aprovar ou reprovar etapas"; assim todo usuário com o cargo da etapa decide e recebe o e-mail. Fluxos já salvos não são reconferidos: revise-os na tela Aprovações.
+- **Manual de uso** atualizado: sem Estruturas e Medições, com a regra dos cargos e os avisos por e-mail.
 
 ## v64 — produção (2026-12-17)
 
