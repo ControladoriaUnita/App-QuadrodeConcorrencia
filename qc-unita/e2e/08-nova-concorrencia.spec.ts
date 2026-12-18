@@ -82,6 +82,8 @@ test('o envio do QC para aprovação fica na aba Solicitação de contrato', asy
   // QC ainda incompleto: o diálogo avisa das pendências; cancela sem enviar
   await expect(page.getByText('Enviar para aprovação?')).toBeVisible()
   await expect(page.getByText('Há pendências')).toBeVisible()
+  // O fluxo é escolhido no envio, com o que combina com o pedido já marcado
+  await expect(page.getByRole('combobox', { name: /Fluxo de aprovação/ }).locator('option:checked')).toContainText('(sugerido)')
   await page.getByRole('button', { name: 'Cancelar' }).click()
   await expect(page.getByText('Enviar para aprovação?')).toBeHidden()
 })

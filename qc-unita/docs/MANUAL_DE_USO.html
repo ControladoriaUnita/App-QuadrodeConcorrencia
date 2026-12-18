@@ -209,7 +209,7 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
     <!-- ───────────────────────────── ACESSO -->
     <section id="acesso">
       <div class="lede"><p class="eyebrow">Começo</p><h2>Acesso e perfis</h2></div>
-      <p>Entre com o e-mail corporativo e a senha. No primeiro acesso chega um convite para definir a senha. Se esquecer a senha, use <b>Esqueci minha senha</b> na tela de login: o link de redefinição chega por e-mail. O administrador dá o acesso por obra e por papel.</p>
+      <p>Entre com o e-mail corporativo e a senha. No primeiro acesso chega um convite para definir a senha. Se esquecer a senha, use <b>Esqueci minha senha</b> na tela de login: o link de redefinição chega por e-mail. O administrador dá o acesso por obra e por papel. Em <b>Usuários e permissões › Cargos e permissões</b>, ele também cria cargos novos (<b>Novo cargo</b>: nome e permissões); para o cargo entrar numa etapa de fluxo de aprovação, ele precisa da permissão <b>Aprovar ou reprovar etapas</b>.</p>
       <div class="tbl">
         <table>
           <thead><tr><th>Papel</th><th>O que faz no QC</th></tr></thead>
@@ -217,7 +217,9 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
             <tr><td><span class="badge b-pri">Suprimentos</span></td><td>Cria a concorrência, monta o mapa, convida fornecedores, lança propostas, envia para aprovação e gera a solicitação de contrato e os aditivos. Também importa o orçamento e escolhe o IP das linhas.</td></tr>
             <tr><td><span class="badge b-info">Engenharia</span></td><td>Ajusta itens, quantidades, distribuição e escopo; valida tecnicamente e aprova a etapa de Engenharia. Também importa o orçamento.</td></tr>
             <tr><td><span class="badge b-ok">Gerente / Coordenador</span></td><td>Aprova o QC da obra. Consulta tudo, inclusive o histórico.</td></tr>
-            <tr><td><span class="badge b-warn">Diretoria</span></td><td>Aprova os QCs acima da alçada (R$ 500 mil no fluxo padrão).</td></tr>
+            <tr><td><span class="badge b-warn">Diretoria</span></td><td>Aprova os QCs nas etapas e alçadas definidas no fluxo de aprovação.</td></tr>
+            <tr><td><span class="badge b-info">Planejamento</span></td><td>Edita os vínculos de planejamento (IP · Qtd) da solicitação de contrato, inclusive depois do envio do QC (só ele, a partir daí), e aprova os vínculos à parte do fluxo do QC. Sem essa aprovação o contrato não vai ao UAU.</td></tr>
+            <tr><td><span class="badge b-ok">Orçamentos</span></td><td>Consulta obras, orçamentos, QCs e contratos e aprova as etapas dos fluxos em que o cargo entra.</td></tr>
             <tr><td><span class="badge">Visualizador</span></td><td>Somente leitura: obras, orçamento e concorrências.</td></tr>
             <tr><td><span class="badge b-err">Administrador</span></td><td>Tudo, inclusive a sincronização com o ERP e os logs de integração.</td></tr>
           </tbody>
@@ -287,7 +289,7 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
         </div></li>
         <li><div>
           <h3>Preencher os dados e enviar para aprovação</h3>
-          <p>Complete datas, responsáveis, tipo de contrato, vencedora e justificativa. Resolva as pendências e envie.</p>
+          <p>Complete datas, responsáveis, tipo de contrato, vencedora e justificativa. Resolva as pendências e envie. No envio, escolha o <b>fluxo de aprovação</b>: a lista traz todos os fluxos de contratação ativos, com o que combina com o tipo, a origem e o diretor do pedido já marcado como sugerido.</p>
           <span class="path"><b>QC</b> › Dados do QC › Enviar para aprovação</span>
         </div></li>
         <li><div>
@@ -458,18 +460,7 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
     <!-- ───────────────────────────── APROVAÇÃO -->
     <section id="aprovacao">
       <div class="lede"><p class="eyebrow">Alçada</p><h2>Aprovação e revisões</h2></div>
-      <p>As etapas vêm do <b>fluxo de aprovação</b> do pedido. Ele é escolhido pelo tipo, pela origem e pelo diretor e é cadastrado na tela <b>Aprovações</b> pelo administrador. Se alguma linha do mapa tem <b>desvio de preço ou de quantidade</b>, as etapas do fluxo de desvio entram no fim. A etapa do diretor responsável só é decidida pelo diretor ligado a ela. A tabela abaixo mostra as etapas gerais, que valem quando não há fluxo configurado. Aditivos, distratos e aditivos de prazo também seguem fluxos próprios e só ficam aprovados na última etapa.</p>
-      <div class="tbl">
-        <table>
-          <thead><tr><th>Etapa</th><th>Papel</th><th class="r">Entra a partir de</th></tr></thead>
-          <tbody>
-            <tr><td>1 · Suprimentos</td><td>Suprimentos</td><td class="r">qualquer valor</td></tr>
-            <tr><td>2 · Engenharia</td><td>Engenharia</td><td class="r">qualquer valor</td></tr>
-            <tr><td>3 · Gerente / Coordenador de Obra</td><td>Gerente</td><td class="r">qualquer valor</td></tr>
-            <tr><td>4 · Diretoria</td><td>Diretoria</td><td class="r">R$ 500.000,00</td></tr>
-          </tbody>
-        </table>
-      </div>
+      <p>As etapas vêm do <b>fluxo de aprovação</b> do pedido. Ele é escolhido pelo tipo, pela origem e pelo diretor e é cadastrado na tela <b>Aprovações</b> pelo administrador. Se alguma linha do mapa tem <b>desvio de preço ou de quantidade</b>, as etapas do fluxo de desvio entram no fim. A etapa do diretor responsável só é decidida pelo diretor ligado a ela. Quem envia escolhe o fluxo na hora do envio, com o que combina com o pedido já sugerido. Sem nenhum fluxo de contratação ativo, o QC não pode ser enviado. Aditivos, distratos e aditivos de prazo também seguem fluxos próprios e só ficam aprovados na última etapa.</p>
       <div class="prose">
         <p><b>Cada etapa tem um cargo.</b> Quem decide a etapa é quem tem o cargo dela na obra (na etapa do diretor, só o usuário ligado ao diretor). O fluxo só aceita cargos com a permissão <b>Aprovar ou reprovar etapas</b>; dê o cargo às pessoas em <b>Usuários e permissões</b>.</p>
         <p><b>Avisos por e-mail.</b> Ao enviar o QC (ou um aditivo/distrato) e a cada etapa aprovada, todos os usuários com o cargo da próxima etapa recebem um e-mail com o link para decidir. Devolvido, o aprovador da etapa reaberta recebe o pedido de rever com o motivo. Quem acompanha o QC (quem criou, enviou ou é responsável) recebe cada decisão, revisão, cotação recebida e mudança no contrato. Quem fez a ação não recebe o próprio aviso. O e-mail vai para o endereço do cadastro do usuário: confira-o se alguém não estiver recebendo.</p>
@@ -488,6 +479,7 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
         <div class="card"><h3>Com cotação escolhida</h3><p>Se a revisão aprovada tem insumos com empresa escolhida no mapa, nasce <b>uma solicitação por empresa escolhida</b>, cada uma só com os insumos dela, ao preço dela. Insumos sem escolha ficam de fora e são anotados nas observações. O QC mostra um botão para cada solicitação; se uma for cancelada, <b>Gerar solicitação de contrato</b> volta e gera só a que falta.</p></div>
         <div class="card"><h3>Vínculos por insumo</h3><p>Cada insumo leva os vínculos <b>IP · Qtd · Valor</b>: herdados das referências (pela verba das linhas) ou o IP manual. Abaixo de cada insumo aparecem as referências usadas, com IP e verba.</p></div>
         <div class="card"><h3>Distribuição</h3><p>% material, % equipamento e % MDO/serviço do contrato, ponderados pelo valor de cada insumo.</p></div>
+        <div class="card"><h3>Aprovação do Planejamento</h3><p>Até o envio do QC, Suprimentos e Planejamento editam os vínculos; depois, só o Planejamento. A qualquer momento, sem travar o fluxo do QC, o Planejamento clica em <b>Aprovar vínculos de planejamento</b>. Sem essa aprovação, o contrato não vai ao UAU; se algum vínculo ou item mudar depois, a aprovação cai e precisa ser dada de novo.</p></div>
         <div class="card"><h3>Envio</h3><p>Complete tipo, vigência, critérios de medição e, com faturamento direto, os materiais faturados à contratante. <b>Enviar e concluir</b>: a aprovação já aconteceu no QC, então o contrato passa direto a Concluído, sem assinatura. Depois, <b>Enviar ao UAU</b> cria o contrato no UAU. Se marcar <b>Contrato com adiantamento</b> (valor, data e CAP, padrão ADI0001), o envio também grava o pedido de compra de adiantamento no UAU.</p></div>
       </div>
       <div class="tbl">
@@ -574,6 +566,10 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
             <tr><td>Para ver todos os IPs, sincronize os insumos da UAU</td><td>O cadastro de insumos ainda não foi sincronizado. Use Atualizar da UAU na Consulta UAU ou Integração ERP › Insumos.</td></tr>
             <tr><td>N linha(s) vieram com valor zero</td><td>O preço ou o coeficiente está zerado na UAU. Corrija na origem e use Atualizar dados.</td></tr>
             <tr><td>N linha(s) sem IP no de-para</td><td>O Item (ou o insumo do indireto) ainda não tem IP no De-para: as linhas ficam sem IP. Complete o De-para e use Atualizar dados, ou escolha o IP na linha.</td></tr>
+            <tr><td>Já existe o cargo …</td><td>Ao criar um cargo: escolha outro nome ou use o cargo que já existe.</td></tr>
+            <tr><td>Falta a aprovação do Planejamento nos vínculos de planejamento</td><td>Ao enviar o contrato ao UAU: o Planejamento confere os vínculos e clica em Aprovar vínculos de planejamento, na aba Solicitação de contrato do QC.</td></tr>
+            <tr><td>O fluxo de aprovação escolhido não existe mais ou está inativo</td><td>Ao enviar o QC: escolha outro fluxo na lista ou peça ao administrador para reativá-lo.</td></tr>
+            <tr><td>Nenhum fluxo de aprovação de contratação serve para este pedido</td><td>Ao enviar o QC: o administrador cadastra (ou ativa) na tela Aprovações um fluxo de Contratação para a origem, o tipo e o diretor do pedido. Depois, envie de novo.</td></tr>
             <tr><td>O cargo "…" da etapa "…" não tem a permissão "Aprovar ou reprovar etapas"</td><td>Ao salvar um fluxo de aprovação: libere a permissão para o cargo em Usuários e permissões, ou escolha outro cargo para a etapa.</td></tr>
             <tr><td>Orçamento incompleto: ainda não é possível criar concorrência</td><td>Há linhas sem IP ou Itens sem nome. O aviso diz quantas linhas e quais Itens; complete no orçamento ou no De-para e use Atualizar dados.</td></tr>
             <tr><td>Nenhum item do indireto existe no orçamento da obra</td><td>O arquivo de indireto é de outra obra ou usa outro número de item. Confira o arquivo.</td></tr>
@@ -615,7 +611,7 @@ footer { max-width: 72rem; margin: 0 auto; padding: 1.5rem 16px 3rem; color: var
         <dt>Mix</dt><dd>Soma das melhores condições item a item, como se cada insumo fosse com o fornecedor mais barato.</dd>
         <dt>Verba disponível</dt><dd>Total orçado − verba já utilizada ± acréscimos/reduções.</dd>
         <dt>Revisão</dt><dd>Versão do QC (rev00, rev01…). Aprovada, congela.</dd>
-        <dt>Alçada</dt><dd>Etapas de aprovação; a Diretoria entra a partir de R$ 500 mil.</dd>
+        <dt>Alçada</dt><dd>Valor mínimo a partir do qual uma etapa do fluxo de aprovação entra no plano do QC.</dd>
         <dt>Sem Fornecedor</dt><dd>Participante para quadros internos, sem fornecedor externo.</dd>
         <dt>Aditivo / distrato</dt><dd>Aumento / redução de quantidades de um contrato já solicitado.</dd>
       </dl>

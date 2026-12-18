@@ -81,7 +81,7 @@ export function ApprovalFlowsPage() {
                   actions={manage && <Button size="sm" icon={<Plus className="size-4" />} onClick={() => setEditing({ kind })}>Novo fluxo</Button>}
                 />
                 {flows.length === 0 ? (
-                  <EmptyState title="Nenhum fluxo" description={kind === 'competition' ? 'Sem fluxo, valem as etapas gerais de aprovação.' : 'Sem fluxo, vale a regra anterior.'} />
+                  <EmptyState title="Nenhum fluxo" description={kind === 'competition' ? 'Sem fluxo de contratação, nenhum QC pode ser enviado para aprovação.' : 'Sem fluxo, vale a regra anterior.'} />
                 ) : (
                   <ul className="divide-y divide-border">
                     {flows.map((f) => (

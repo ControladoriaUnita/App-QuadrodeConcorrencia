@@ -24,6 +24,7 @@ const PARTY = 'id, legal_name, trade_name, tax_id, contact_name, phone, email, c
 const HEADER = `id, code, status, start_on, end_on, total_amount::text, pct_material::text, pct_equipment::text, pct_service::text,
   budget_amount::text, available_amount::text, erp_contract_id, projects, scope_definitions, direct_billing_materials,
   measurement_criteria, notes, advance_amount::text, advance_on, advance_cap, erp_advance_orders, structure_id, submitted_at, submitted_by, sent_to_erp_at, signed_on, cancel_reason, created_at, created_by,
+  contract_planning_approvals(approved_by, approved_at),
   competitions(id, code, title, requested_on, procurement_owner_id, procurement_owner_name, contract_supplier_ids, works(id, code, name, erp_id)),
   competition_revisions(id, number, frozen_at, snapshot_hash),
   contract_types(id, code, name, direct_billing),
@@ -143,7 +144,8 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
       const rev = cr.competition_revisions as Json
       const type = cr.contract_types as Json
       const adds = must(addRows) as Json[]
-      const who = await names([cr.created_by, cr.submitted_by, comp.procurement_owner_id, ...adds.map((a) => a.decided_by)])
+      const pa = ([] as Json[]).concat((cr.contract_planning_approvals as Json | Json[] | null) ?? [])[0] ?? null
+      const who = await names([cr.created_by, cr.submitted_by, pa?.approved_by, comp.procurement_owner_id, ...adds.map((a) => a.decided_by)])
 
       const items = (must(itemRows) as Json[]).map<ContractItemDTO>((i) => {
         const unitPrice = Decimal.from(i.unit_price as string)
@@ -241,6 +243,7 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
         sentToErpAt: (cr.sent_to_erp_at as string) ?? null,
         signedOn: (cr.signed_on as string) ?? null,
         cancelReason: (cr.cancel_reason as string) ?? null,
+        planningApproval: pa ? { approvedAt: pa.approved_at as string, approvedByName: who.get(pa.approved_by as string) ?? null } : null,
         createdAt: cr.created_at as string,
         createdByName: who.get(cr.created_by as string) ?? null,
         items,
@@ -280,6 +283,7 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
       // Os vínculos saem junto (on delete cascade)
       must(await db.from('contract_request_items').delete().eq('contract_request_id', contractId))
       await insertItems(contractId, items)
+      must(await db.from('contract_planning_approvals').delete().eq('contract_request_id', contractId))
     },
 
     async setAllocations(contractId, itemId, allocations) {
@@ -289,6 +293,11 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
       if (allocations.length) {
         must(await db.from('contract_item_allocations').insert(allocations.map((a) => ({ contract_request_item_id: itemId, package_code: a.packageCode, quantity: a.quantity }))))
       }
+      must(await db.from('contract_planning_approvals').delete().eq('contract_request_id', contractId))
+    },
+
+    async approvePlanning(contractId, actorId) {
+      must(await db.from('contract_planning_approvals').upsert({ contract_request_id: contractId, approved_by: actorId, approved_at: new Date().toISOString() }))
     },
 
     async updateItem(contractId, itemId, patch) {

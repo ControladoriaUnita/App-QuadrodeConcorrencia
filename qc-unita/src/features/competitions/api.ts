@@ -138,7 +138,7 @@ export function useQcMutations(competitionId: string, revisionId: string) {
       mutationFn: (b: { itemId: string; competitionSupplierId: string | null; reason?: string }) => api(`${base}/overrides`, { method: 'PUT', body: b }),
       ...opts,
     }),
-    submit: useMutation({ mutationFn: () => api<{ steps: number }>(`${base}/submit`, { method: 'POST' }), ...opts }),
+    submit: useMutation({ mutationFn: (flowId: string) => api<{ steps: number }>(`${base}/submit`, { method: 'POST', body: { flowId } }), ...opts }),
     setReferenceLines: useMutation({
       mutationFn: ({ referenceId, links }: { referenceId: string } & SetReferenceLinesInput) =>
         api(`${base}/references/${referenceId}/lines`, { method: 'PUT', body: { links } }),

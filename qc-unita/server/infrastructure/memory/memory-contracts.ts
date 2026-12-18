@@ -27,6 +27,14 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
     }
   }
 
+  const planningApproval = (contractId: string) => {
+    const a = db.find('contract_planning_approvals', (x) => x.contractRequestId === contractId)[0]
+    return a ? { approvedAt: a.approvedAt as string, approvedByName: name(a.approvedBy) } : null
+  }
+  const clearPlanning = (contractId: string, scope: { workId: string | null }) => {
+    for (const a of db.find('contract_planning_approvals', (x) => x.contractRequestId === contractId)) db.remove('contract_planning_approvals', a.id, audit, scope)
+  }
+
   const items = (contractId: string): ContractItemDTO[] =>
     db
       .find('contract_request_items', (i) => i.contractRequestId === contractId)
@@ -194,6 +202,7 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
         sentToErpAt: (cr.sentToErpAt as string) ?? null,
         signedOn: (cr.signedOn as string) ?? null,
         cancelReason: (cr.cancelReason as string) ?? null,
+        planningApproval: planningApproval(cr.id),
         createdAt: cr.createdAt as string,
         createdByName: name(cr.createdBy),
         items: items(cr.id),
@@ -234,6 +243,7 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
         db.remove('contract_request_items', i.id, audit, scope)
       }
       writeItems(contractId, items, scope)
+      clearPlanning(contractId, scope)
     },
 
     async setAllocations(contractId, itemId, allocations) {
@@ -242,6 +252,13 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
       for (const a of allocations) {
         db.insert('contract_item_allocations', { contractRequestItemId: itemId, packageCode: a.packageCode, locationCode: null, quantity: a.quantity }, audit, scope)
       }
+      clearPlanning(contractId, scope)
+    },
+
+    async approvePlanning(contractId, actorId) {
+      const scope = { workId: workOf(contractId) }
+      clearPlanning(contractId, scope)
+      db.insert('contract_planning_approvals', { contractRequestId: contractId, approvedBy: actorId, approvedAt: new Date().toISOString() }, audit, scope)
     },
 
     async updateItem(contractId, itemId, patch) {

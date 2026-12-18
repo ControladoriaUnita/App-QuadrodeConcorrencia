@@ -765,6 +765,8 @@ export type SaveUserAccessInput = z.infer<typeof saveUserAccessSchema>
 
 export const saveRolePermissionsSchema = z.object({ permissionIds: z.array(uuid).max(200) })
 export type SaveRolePermissionsInput = z.infer<typeof saveRolePermissionsSchema>
+export const createRoleSchema = z.object({ name: z.string().trim().min(3, 'Dê um nome ao cargo').max(60), permissionIds: z.array(uuid).max(200) })
+export type CreateRoleInput = z.infer<typeof createRoleSchema>
 
 // ----------------------------------------------------------------------------- custos fora de escopo
 export type OutOfScopeCategoryKey = 'client_request' | 'budget_omission' | 'design_change' | 'technical_requirement' | 'regulatory' | 'other'
@@ -1332,6 +1334,8 @@ export interface ContractRequestDTO {
   sentToErpAt: string | null
   signedOn: string | null
   cancelReason: string | null
+  /** Aprovação dos vínculos de planejamento, à parte do fluxo do QC; exigida para enviar ao UAU. Cai se os vínculos mudarem. */
+  planningApproval: { approvedAt: string; approvedByName: string | null } | null
   createdAt: string
   createdByName: string | null
   items: ContractItemDTO[]
@@ -1352,10 +1356,15 @@ export interface ContractRequestDTO {
     sync: boolean
     /** Editar os vínculos de planejamento (IP · Qtd) dos itens */
     planning: boolean
+    /** Aprovar os vínculos de planejamento (Planejamento, a qualquer momento antes do UAU) */
+    approvePlanning: boolean
     /** Criar o contrato no UAU (concluída e ainda sem número do UAU) */
     sendToErp: boolean
   }
 }
+
+/** Envio do QC à aprovação: o fluxo escolhido (sem ele, o que combina com o pedido) */
+export const submitRevisionSchema = z.object({ flowId: uuid.nullable().optional() })
 
 export const createContractRequestSchema = z.object({ competitionId: uuid })
 

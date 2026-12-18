@@ -80,7 +80,7 @@ export function RequestFields({
         ) : config.isLoading ? (
           'Carregando fluxos de aprovação…'
         ) : (
-          'Nenhum fluxo de contratação configurado para este pedido: valem as etapas gerais de aprovação.'
+          'Nenhum fluxo de contratação configurado para este pedido: o QC não pode ser enviado. Peça ao administrador para cadastrar o fluxo na tela Aprovações.'
         )}
       </p>
     </div>

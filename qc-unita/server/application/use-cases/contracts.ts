@@ -106,7 +106,7 @@ export async function getContract(repos: Repositories, ctx: RequestContext, id: 
     ? can(ctx.actor, 'approval.decide', workId) && canDecideCurrent(ctx.actor, workId, submitted.approvals, users)
     : canDecideAddendum(ctx.actor, workId))
   const qcApproved = revisionRef?.status === 'approved'
-  const planning = can(ctx.actor, 'contract.planning', workId) || manage
+  const planning = canEditPlanning(ctx, workId, revisionRef?.status)
   return {
     ...c,
     items,
@@ -120,6 +120,7 @@ export async function getContract(repos: Repositories, ctx: RequestContext, id: 
       submit: manage && c.status === 'draft' && qcApproved,
       sync: manage && c.status === 'draft',
       planning: planning && c.status !== 'cancelled',
+      approvePlanning: canApprovePlanning(ctx, c),
       cancel: manage && (c.status === 'draft' || c.status === 'submitted'),
       addendum: manage && isConcluded(c.status) && !openAddendum,
       sendToErp: await canSendToErp(repos, ctx, c),
@@ -449,6 +450,27 @@ export async function submitContractRequest(repos: Repositories, ctx: RequestCon
  * Cria no UAU o contrato da solicitação concluída, com o vínculo de cada IP dos itens, e guarda o
  * número do contrato. Uma vez só: com o número gravado o envio é recusado (não duplica no UAU).
  */
+/**
+ * Vínculos de planejamento: com o QC em rascunho, Suprimentos (contract.manage) ou o Planejamento;
+ * depois do envio do QC à aprovação, só o Planejamento (contract.planning), sem travar o fluxo.
+ */
+function canEditPlanning(ctx: RequestContext, workId: string, revisionStatus: string | undefined) {
+  return can(ctx.actor, 'contract.planning', workId) || (revisionStatus === 'draft' && can(ctx.actor, 'contract.manage', workId))
+}
+
+/** Aprovação do Planejamento: à parte do fluxo do QC, a qualquer momento antes de o contrato ir ao UAU */
+function canApprovePlanning(ctx: RequestContext, c: ContractData) {
+  return can(ctx.actor, 'contract.planning', c.work.id) && c.status !== 'cancelled' && !c.erpContractId && !c.planningApproval
+}
+
+export async function approveContractPlanning(repos: Repositories, ctx: RequestContext, id: string) {
+  const c = await loadContract(repos, ctx, id)
+  if (!can(ctx.actor, 'contract.planning', c.work.id)) throw new AppError('FORBIDDEN', 'Só o Planejamento aprova os vínculos de planejamento.', 403)
+  if (c.status === 'cancelled') throw new DomainError('CONTRACT_CANCELLED', 'Solicitação cancelada não pode ser aprovada.')
+  if (c.erpContractId) throw new DomainError('CONTRACT_ALREADY_IN_ERP', `Este contrato já está no UAU (nº ${c.erpContractId}).`)
+  await repos.contracts.approvePlanning(id, ctx.actor.id)
+}
+
 /** Quem decidiu a última etapa aprovada do QC de origem. */
 export async function isLastApprover(repos: Repositories, ctx: RequestContext, c: ContractData) {
   const approved = (await repos.approvals.listForRevision(c.revision.id)).filter((a) => a.status === 'approved')
@@ -459,6 +481,7 @@ export async function isLastApprover(repos: Repositories, ctx: RequestContext, c
 /** Envia ao UAU quem gerencia contratos ou o último aprovador do QC (decisão provisória de 2026-12-14). */
 export async function canSendToErp(repos: Repositories, ctx: RequestContext, c: ContractData) {
   if (c.status !== 'submitted' || (c.erpContractId && !(await erpPending(repos, c)))) return false
+  if (!c.erpContractId && !c.planningApproval) return false
   return can(ctx.actor, 'contract.manage', c.work.id) || isLastApprover(repos, ctx, c)
 }
 
@@ -519,6 +542,9 @@ export async function sendContractToErp(repos: Repositories, erp: ERPProvider, c
   }
   if (c.erpContractId && !(await erpPending(repos, c))) throw new DomainError('CONTRACT_ALREADY_IN_ERP', `Este contrato já foi enviado ao UAU (nº ${c.erpContractId}).`)
   assertStatus(c, ['submitted'], 'Só a solicitação concluída pode ser enviada ao UAU.')
+  if (!c.erpContractId && !c.planningApproval) {
+    throw new DomainError('CONTRACT_PLANNING_PENDING', 'Falta a aprovação do Planejamento nos vínculos de planejamento: sem ela o contrato não vai ao UAU.')
+  }
   const [company, work] = (c.work.erpId ?? '').split(':')
   const problems = [
     !(company && work) && `A obra ${c.work.code} não tem a chave do UAU (empresa e obra).`,
@@ -614,8 +640,8 @@ export async function setContractItemAllocations(
   allocations: { packageCode: string; quantity: string }[],
 ) {
   const c = await loadContract(repos, ctx, id)
-  if (!can(ctx.actor, 'contract.planning', c.work.id) && !can(ctx.actor, 'contract.manage', c.work.id)) {
-    throw new AppError('FORBIDDEN', 'Sem permissão para editar os vínculos de planejamento.', 403)
+  if (!canEditPlanning(ctx, c.work.id, (await repos.competitions.getRevisionRef(c.revision.id))?.status)) {
+    throw new AppError('FORBIDDEN', 'Depois do envio do QC à aprovação, só o Planejamento altera os vínculos de planejamento.', 403)
   }
   assertStatus(c, ['draft', 'submitted', 'sent_to_erp', 'signed'], 'Solicitação cancelada não pode ser alterada.')
   const item = c.items.find((i) => i.id === itemId)

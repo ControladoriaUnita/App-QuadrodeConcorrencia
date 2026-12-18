@@ -34,6 +34,7 @@ const ROLES = [
   ['director', 'Diretoria'],
   ['viewer', 'Visualizador'],
   ['planning', 'Planejamento'],
+  ['budget', 'Orçamentos'],
 ] as const
 
 /** Permissão → descrição (espelho das migrations) */
@@ -70,6 +71,7 @@ const MATRIX: Record<string, string[]> = {
   director: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read'],
   viewer: ['work.read', 'budget.read', 'competition.read'],
   planning: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'contract.read', 'contract.planning'],
+  budget: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read'],
 }
 
 const CONTRACT_TYPES: [string, string][] = [
@@ -280,6 +282,8 @@ async function seed(db: MemoryDb) {
       scopeDefinitions: 'Corte, carga, transporte e espalhamento conforme projeto; bota-fora em área licenciada pela contratada.',
     })
     await contracts.submitContractRequest(s.repos, s.ctx, contractId)
+    // O Planejamento já aprovou os vínculos (à parte do fluxo do QC): o contrato pode ir ao UAU
+    await s.repos.contracts.approvePlanning(contractId, DEMO_USERS[5].id)
     const contract = (await s.repos.contracts.get(contractId))!
     const first = contract.items[0]!
     const extra = Decimal.from(first.quantity).times('0.1').round(4)

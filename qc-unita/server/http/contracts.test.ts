@@ -629,6 +629,33 @@ describe('vínculos de planejamento na solicitação', () => {
     await call('PUT', url, { allocations: item.allocations.map((a) => ({ packageCode: a.packageCode, quantity: a.quantity })) }, PLAN)
   })
 
+  it('aprovação do Planejamento: à parte do fluxo, só o Planejamento muda vínculos depois do envio do QC, e sem ela o contrato não vai ao UAU', async () => {
+    const id = await seeded()
+    const db = getMemoryDb()
+    db.put('contract_requests', { ...db.get('contract_requests', id)!, erpContractId: null, erpAdvanceOrders: null })
+    const { data: c } = await call<ContractRequestDTO>('GET', `/contracts/${id}`, undefined, PLAN)
+    const item = c.items[0]!
+    const url = `/contracts/${id}/items/${item.id}/allocations`
+    const same = { allocations: item.allocations.map((a) => ({ packageCode: a.packageCode, quantity: a.quantity })) }
+    // QC já enviado: Suprimentos não mexe mais nos vínculos
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data.can.planning).toBe(false)
+    expect((await call('PUT', url, same)).status).toBe(403)
+
+    // Mudou o vínculo: a aprovação cai e o envio ao UAU para
+    expect((await call('PUT', url, same, PLAN)).status).toBe(200)
+    const pending = (await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data
+    expect([pending.planningApproval, pending.can.sendToErp]).toEqual([null, false])
+    const blocked = await call<{ error: { code: string } }>('POST', `/contracts/${id}/erp`)
+    expect(blocked.data.error.code).toBe('CONTRACT_PLANNING_PENDING')
+
+    // Só o Planejamento aprova; aprovado, o contrato pode ir ao UAU
+    expect((await call('POST', `/contracts/${id}/planning-approval`)).status).toBe(403)
+    expect((await call<ContractRequestDTO>('GET', `/contracts/${id}`, undefined, PLAN)).data.can.approvePlanning).toBe(true)
+    expect((await call('POST', `/contracts/${id}/planning-approval`, undefined, PLAN)).status).toBe(200)
+    const ok = (await call<ContractRequestDTO>('GET', `/contracts/${id}`)).data
+    expect([ok.planningApproval?.approvedByName, ok.can.sendToErp]).toEqual([DEMO_USERS[5].fullName, true])
+  })
+
   it('o rascunho acompanha o mapa ao reenviar o QC e mantém os vínculos editados de itens que não mudaram', async () => {
     // Pavimentação: em rascunho na semente; preenche o necessário, gera a solicitação antes de enviar
     const pav = (await comps()).find((c) => c.title.startsWith('Pavimentação'))!

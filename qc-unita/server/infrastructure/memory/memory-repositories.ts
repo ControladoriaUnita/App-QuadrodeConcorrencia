@@ -283,6 +283,11 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
         for (const ur of db.find('user_roles', (r) => r.userId === userId)) db.remove('user_roles', ur.id, audit)
         db.update('profiles', userId, { active: false, email: null }, audit)
       },
+      async createRole(key, name, permissionIds) {
+        const { id } = db.insert('roles', { key, name, description: null }, audit)
+        for (const permissionId of permissionIds) db.insert('role_permissions', { roleId: id, permissionId }, audit)
+        return id
+      },
       async saveRolePermissions(roleId, permissionIds) {
         const current = db.find('role_permissions', (rp) => rp.roleId === roleId)
         for (const permissionId of permissionIds) if (!current.some((rp) => rp.permissionId === permissionId)) db.insert('role_permissions', { roleId, permissionId }, audit)

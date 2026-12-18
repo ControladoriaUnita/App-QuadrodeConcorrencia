@@ -94,8 +94,16 @@ export interface FlowPlan {
  * Plano de aprovação a partir dos fluxos. Devolve null quando nenhum fluxo do tipo serve (quem chama
  * usa o comportamento anterior). Com `deviation`, as etapas do fluxo de desvio vão para o fim.
  */
-export function planFromFlows(flows: FlowLike[], kind: FlowKind, ctx: FlowContext, amount: Decimal, opts: { deviation?: boolean } = {}): FlowPlan | null {
-  const flow = matchFlow(flows, kind, ctx)
+export function planFromFlows(
+  flows: FlowLike[],
+  kind: FlowKind,
+  ctx: FlowContext,
+  amount: Decimal,
+  opts: { deviation?: boolean; flowId?: string | null } = {},
+): FlowPlan | null {
+  // Fluxo escolhido por quem envia (qualquer fluxo ativo do tipo); sem escolha, o que combina com o pedido
+  const flow = opts.flowId ? flows.find((f) => f.id === opts.flowId && f.kind === kind && f.active) : matchFlow(flows, kind, ctx)
+  if (opts.flowId && !flow) throw new DomainError('FLOW_NOT_AVAILABLE', 'O fluxo de aprovação escolhido não existe mais ou está inativo.')
   if (!flow) return null
   const deviationFlow = opts.deviation ? matchFlow(flows, 'deviation', ctx) : null
   const steps = [...flowSteps(flow, amount), ...(deviationFlow ? flowSteps(deviationFlow, amount) : [])]

@@ -20,10 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v64 |
-| dev | v65 |
+| produção | v65 |
+| dev | v66 |
 
-## v65 — dev (2026-12-17)
+## v66 — dev (2026-12-18)
+
+- **Sem etapas gerais.** O QC só vai para aprovação por um fluxo de Contratação; sem fluxo ativo, o envio é recusado com aviso.
+- **Fluxo escolhido no envio do QC.** A janela de envio lista todos os fluxos de Contratação ativos, com o que combina com o pedido marcado como sugerido.
+- **Aprovação do Planejamento à parte do fluxo.** Depois do envio do QC, só o Planejamento altera os vínculos de planejamento da solicitação de contrato e pode aprová-los a qualquer momento, sem travar o fluxo. Sem essa aprovação o contrato não vai ao UAU; se vínculo ou item mudar, ela cai. Precisa da **migration 037**.
+- **Cargo Orçamentos** (consulta e aprova etapas) e **criação de cargos** pelo administrador em Usuários e permissões (nome e permissões). Cargo Orçamentos vem na **migration 037**.
+
+## v65 — produção (2026-12-17)
 
 - **Estruturas e Medições fora da versão 1.** Os módulos saem do menu e as rotas ficam desligadas; o código continua no app. Para liberar, `MODULO_MEDICOES = true` em `src/lib/modules.ts`.
 - **Aprovação pelos cargos.** O fluxo de aprovação só salva etapas com cargo que tenha a permissão "Aprovar ou reprovar etapas"; assim todo usuário com o cargo da etapa decide e recebe o e-mail. Fluxos já salvos não são reconferidos: revise-os na tela Aprovações.

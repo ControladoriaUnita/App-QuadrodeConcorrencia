@@ -175,6 +175,8 @@ export interface IdentityRepository {
   deleteUser(userId: string): Promise<void>
   /** Troca as permissões do cargo pelas informadas */
   saveRolePermissions(roleId: string, permissionIds: string[]): Promise<void>
+  /** Cargo novo criado pelo administrador; devolve o id */
+  createRole(key: string, name: string, permissionIds: string[]): Promise<string>
 }
 
 export interface CatalogRepository {
@@ -471,7 +473,10 @@ export interface ContractRepository {
   /** Troca os itens de uma solicitação em rascunho (sincronização com o mapa do QC) */
   replaceItems(contractId: string, items: NewContractItem[]): Promise<void>
   /** Troca os vínculos de planejamento (IP · quantidade) de um item */
+  /** Troca os vínculos do item; a aprovação do Planejamento cai */
   setAllocations(contractId: string, itemId: string, allocations: { packageCode: string; quantity: string }[]): Promise<void>
+  /** Grava a aprovação do Planejamento (actorId) */
+  approvePlanning(contractId: string, actorId: string): Promise<void>
   createAddendum(contractId: string, number: number, content: AddendumContent, actorId: string): Promise<string>
   /** Substitui o conteúdo de um aditivo em rascunho */
   saveAddendum(addendumId: string, content: AddendumContent): Promise<void>

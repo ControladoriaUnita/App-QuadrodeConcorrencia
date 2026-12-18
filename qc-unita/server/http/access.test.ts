@@ -106,3 +106,20 @@ it('em produção, sem DEV_EMAILS ninguém é dev', () => {
   vi.stubEnv('DATA_SOURCE', 'supabase')
   expect(isDev(admin)).toBe(false)
 })
+
+it('o administrador cria cargo com permissões; nome repetido é recusado; o cargo entra no fluxo e decide', async () => {
+  const c = await config()
+  const decide = c.permissions.find((p) => p.key === 'approval.decide')!.id
+  expect((await call('POST', '/access/roles', { name: 'Compras regionais', permissionIds: [decide] }, PROC)).status).toBe(403)
+  const created = await call<{ id: string }>('POST', '/access/roles', { name: 'Compras regionais', permissionIds: [decide] })
+  expect(created.status).toBe(201)
+  const role = (await config()).roles.find((r) => r.id === created.data.id)!
+  expect([role.name, role.key, role.permissionIds]).toEqual(['Compras regionais', 'custom_compras_regionais', [decide]])
+  const dup = await call<{ error: { code: string } }>('POST', '/access/roles', { name: 'COMPRAS REGIONAIS', permissionIds: [] })
+  expect(dup.data.error.code).toBe('ACCESS_ROLE_DUPLICATED')
+  // Pode aprovar: o fluxo aceita o cargo novo numa etapa
+  const flow = { kind: 'competition', name: 'Fluxo com cargo novo', origin: null, requestKind: null, directorId: null, active: false, steps: [{ name: 'Compras', roleId: role.id, director: false, minAmount: null, active: true }] }
+  const saved = await call<{ id: string }>('POST', '/approval-flows', flow)
+  expect(saved.status, JSON.stringify(saved.data)).toBe(201)
+  await call('DELETE', `/approval-flows/${saved.data.id}`)
+})

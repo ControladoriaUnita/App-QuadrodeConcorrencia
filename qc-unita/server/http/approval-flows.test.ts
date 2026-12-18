@@ -76,6 +76,18 @@ describe('pedido do QC escolhe o fluxo', () => {
     const d = (await call<CompetitionDetailDTO>('GET', `/competitions/${target!.competition.id}`)).data
     expect([d.competition.requestKind, d.competition.origin, d.competition.directorName]).toEqual(['labor', 'work', 'Diretor RT'])
 
+    // Sem fluxo de contratação que sirva ao pedido, o QC não é enviado (não há mais etapas gerais)
+    const active = (await config()).flows.filter((f) => f.kind === 'competition' && f.active)
+    const toggle = (on: boolean) =>
+      Promise.all(active.map((f) => call('PUT', `/approval-flows/${f.id}`, { kind: f.kind, name: f.name, origin: f.origin, requestKind: f.requestKind, directorId: f.directorId, active: on, steps: f.steps }, ADMIN)))
+    for (const r of await toggle(false)) expect(r.status).toBe(200)
+    const blocked = await call<{ error: { code: string } }>('POST', `/revisions/${rid}/submit`)
+    expect(blocked.data.error.code).toBe('FLOW_NOT_FOUND')
+    for (const r of await toggle(true)) expect(r.status).toBe(200)
+    // Fluxo escolhido no envio precisa existir e estar ativo
+    const gone = await call<{ error: { code: string } }>('POST', `/revisions/${rid}/submit`, { flowId: '00000000-0000-4000-8000-0000000000ff' })
+    expect(gone.data.error.code).toBe('FLOW_NOT_AVAILABLE')
+
     const sub = await call<{ steps: number }>('POST', `/revisions/${rid}/submit`)
     expect(sub.status, JSON.stringify(sub.data)).toBe(200)
     const sent = (await call<CompetitionDetailDTO>('GET', `/competitions/${target!.competition.id}`)).data

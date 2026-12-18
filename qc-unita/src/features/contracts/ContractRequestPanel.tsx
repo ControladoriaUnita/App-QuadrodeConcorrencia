@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Ban, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, Server, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCheck, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, Server, ShieldCheck } from 'lucide-react'
 import { Decimal } from '@shared/domain/decimal'
 import { globalMaterials } from '@shared/domain/contract/global-materials'
 import { Alert, Badge, Button, Card, CardBody, ConfirmDialog, Dialog, EmptyState, Field, KpiStrip, SegmentedControl, Skeleton, Textarea, toneClasses } from '@/components/ui'
@@ -160,7 +160,7 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
     update(next)
   }
   const allHidden = CONTRACT_FORM_SECTIONS.every((k) => hidden.has(k))
-  const anyError = [m.update, m.updateItem, m.setAllocations, m.sync, m.submit, m.cancel, m.sendToErp].map((x) => x.error).find(Boolean) as ApiError | undefined
+  const anyError = [m.update, m.updateItem, m.setAllocations, m.sync, m.submit, m.cancel, m.sendToErp, m.approvePlanning].map((x) => x.error).find(Boolean) as ApiError | undefined
 
   if (q.error) return <Alert tone="error" title="Não foi possível carregar a solicitação">{(q.error as Error).message}</Alert>
   const c = q.data
@@ -188,6 +188,14 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             <Badge tone={st.tone}>{st.label}</Badge>
             {!c.qcApproved && c.status === 'draft' && <Badge tone="warning">QC ainda não aprovado</Badge>}
             {c.erpContractId && <Badge tone="info" icon={<Server className="size-3" />}>UAU nº {c.erpContractId}</Badge>}
+            {!c.erpContractId && c.status !== 'cancelled' &&
+              (c.planningApproval ? (
+                <Badge tone="success" icon={<CheckCheck className="size-3" />}>
+                  Planejamento aprovou{c.planningApproval.approvedByName && ` (${c.planningApproval.approvedByName}, ${formatDateTime(c.planningApproval.approvedAt)})`}
+                </Badge>
+              ) : (
+                <Badge tone="warning">Aguardando aprovação do Planejamento para ir ao UAU</Badge>
+              ))}
             {/(material|servico):/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Adiantamento: pedido {c.erpAdvanceOrders!.split(',').filter((p) => !p.startsWith('anexos:')).join(' · ').replace(/material:/, '').replace(/servico:/, 'serviço ')}</Badge>}
             {c.advanceAmount && c.erpContractId && !/(material|servico):/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Adiantamento no contrato: até {formatBRL(c.advanceAmount)}</Badge>}
             {/anexos:/.test(c.erpAdvanceOrders ?? '') && <Badge tone="info">Anexos no UAU</Badge>}
@@ -213,6 +221,17 @@ function ContractRequestView({ id, workId }: { id: string; workId: string }) {
             {c.can.cancel && (
               <Button size="sm" variant="ghost" icon={<Ban className="size-4" />} onClick={() => setDialog('cancel')}>
                 Cancelar solicitação
+              </Button>
+            )}
+            {c.can.approvePlanning && (
+              <Button
+                size="sm"
+                icon={<CheckCheck className="size-4" />}
+                loading={m.approvePlanning.isPending}
+                title="Aprovação dos vínculos de planejamento, à parte do fluxo do QC; se os vínculos mudarem, é preciso aprovar de novo"
+                onClick={() => m.approvePlanning.mutate()}
+              >
+                Aprovar vínculos de planejamento
               </Button>
             )}
             {c.can.sendToErp && (

@@ -15,6 +15,7 @@ import { ContractRequestPanel } from '@/features/contracts/ContractRequestPanel'
 import { formatBRL, formatDateTime, formatPercent, formatRevision } from '@/utils/format'
 import { DevActions } from '@/features/dev/DevActions'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
+import { FlowPicker } from '@/features/approvals/FlowPicker'
 import { useCompetition, useCreateRevision, useQcMutations } from './api'
 import { ApprovalsPanel } from './ApprovalsPanel'
 import { AuditPanel } from './AuditPanel'
@@ -47,6 +48,7 @@ export function CompetitionPage() {
   const activeContracts = contracts.data?.filter((x) => x.status !== 'cancelled') ?? []
 
   const [confirmSubmit, setConfirmSubmit] = useState(false)
+  const [flowId, setFlowId] = useState('')
   const [revisionDialog, setRevisionDialog] = useState(false)
   const [reason, setReason] = useState('')
 
@@ -309,19 +311,25 @@ export function CompetitionPage() {
       <ConfirmDialog
         open={confirmSubmit}
         title="Enviar para aprovação?"
-        description="A revisão fica bloqueada para edição enquanto estiver em aprovação. As etapas vêm do fluxo do pedido (tipo, origem e diretor) e da alçada do valor; com desvio de custo ou quantidade em alguma linha do mapa, entram também as etapas de desvio."
+        description="A revisão fica bloqueada para edição enquanto estiver em aprovação. As etapas vêm do fluxo escolhido e da alçada do valor; com desvio de custo ou quantidade em alguma linha do mapa, entram também as etapas de desvio."
         confirmLabel="Enviar"
+        confirmDisabled={!flowId}
         loading={m.submit.isPending}
-        onCancel={() => setConfirmSubmit(false)}
+        onCancel={() => {
+          setConfirmSubmit(false)
+          setFlowId('')
+        }}
         onConfirm={async () => {
           try {
-            await m.submit.mutateAsync()
+            await m.submit.mutateAsync(flowId)
             setTab('aprovacoes')
           } finally {
             setConfirmSubmit(false)
+            setFlowId('')
           }
         }}
       >
+        {confirmSubmit && <FlowPicker request={detail.competition} value={flowId} onChange={setFlowId} />}
         {map.issues.length > 0 && (
           <Alert tone="warning" title="Há pendências">
             O envio será recusado até que sejam resolvidas.

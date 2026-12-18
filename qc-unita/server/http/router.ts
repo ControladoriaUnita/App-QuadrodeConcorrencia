@@ -32,6 +32,8 @@ import {
   materialQuerySchema,
   updateItemSchema,
   updateRevisionSchema,
+  submitRevisionSchema,
+  createRoleSchema,
   updateSupplierTermsSchema,
   upsertPricesSchema,
   cancelContractSchema,
@@ -189,6 +191,7 @@ route('DELETE', '/access/users/:id', async ({ repos, ctx, params }) => {
 })
 route('POST', '/dev/:entity/:id/:action', async ({ repos, ctx, params, body }) =>
   dev.devAction(repos, ctx, parse(z.enum(DEV_ENTITIES), params.entity), parse(uuidParam, params.id), parse(z.enum(['reopen', 'delete']), params.action), parse(devActionSchema, await body())))
+route('POST', '/access/roles', async ({ repos, ctx, body }) => access.createRole(repos, ctx, parse(createRoleSchema, await body())), 201)
 route('PUT', '/access/roles/:id', async ({ repos, ctx, params, body }) => {
   await access.saveRolePermissions(repos, ctx, parse(uuidParam, params.id), parse(saveRolePermissionsSchema, await body()))
   return { ok: true }
@@ -297,7 +300,9 @@ route('PUT', '/revisions/:rid/overrides', async ({ repos, ctx, params, body }) =
 })
 route('POST', '/revisions/:rid/submit', async ({ repos, ctx, params, ...r }) => {
   const rid = parse(uuidParam, params.rid)
-  const result = await qc.submitRevision(repos, ctx, rid)
+  // Corpo opcional: sem ele, vale o fluxo que combina com o pedido
+  const { flowId } = parse(submitRevisionSchema, await r.body().catch(() => ({})))
+  const result = await qc.submitRevision(repos, ctx, rid, flowId ?? null)
   await notify({ ...r, ctx }, (d) => notices.qcSubmitted(d, rid))
   return result
 })
@@ -326,6 +331,10 @@ route('PATCH', '/contracts/:id', async ({ repos, ctx, params, body }) => {
 })
 route('PATCH', '/contracts/:id/items/:itemId', async ({ repos, ctx, params, body }) => {
   await contracts.updateContractItem(repos, ctx, parse(uuidParam, params.id), parse(uuidParam, params.itemId), parse(updateContractItemSchema, await body()))
+  return { ok: true }
+})
+route('POST', '/contracts/:id/planning-approval', async ({ repos, ctx, params }) => {
+  await contracts.approveContractPlanning(repos, ctx, parse(uuidParam, params.id))
   return { ok: true }
 })
 route('PUT', '/contracts/:id/items/:itemId/allocations', async ({ repos, ctx, params, body }) => {

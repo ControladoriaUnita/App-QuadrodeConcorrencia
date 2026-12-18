@@ -20,7 +20,7 @@ import type {
 } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import { budgetReadiness, missingSummary } from '../../../shared/domain/budget/readiness'
-import { buildApprovalPlan, decide, directorStepAccess, type ApprovalInstance } from '../../../shared/domain/approval/approval-flow'
+import { decide, directorStepAccess, type ApprovalInstance } from '../../../shared/domain/approval/approval-flow'
 import { planFromFlows, stepsForOrigin } from '../../../shared/domain/approval/flows'
 import { computeScope } from '../../../shared/domain/competition/scope'
 import { lineTotal } from '../../../shared/domain/competition/best-condition'
@@ -666,7 +666,7 @@ export async function createRevision(repos: Repositories, ctx: RequestContext, c
   return { revisionId }
 }
 
-export async function submitRevision(repos: Repositories, ctx: RequestContext, revisionId: string) {
+export async function submitRevision(repos: Repositories, ctx: RequestContext, revisionId: string, flowId: string | null = null) {
   const ref = await loadEditable(repos, ctx, revisionId, 'competition.submit')
   const data = (await repos.competitions.getData(ref.competitionId, revisionId))!
   const map = buildQcMap(data, { today: today(ctx) })
@@ -677,14 +677,15 @@ export async function submitRevision(repos: Repositories, ctx: RequestContext, r
   const split = map.chosen.lines.some((l) => l.competitionSupplierId)
   const amount = approvalAmount(map.winner?.summary.total ?? null, map.mixTotal, split ? map.chosen.total : null)
   // Fluxo do pedido (origem, tipo, diretor); com desvio em alguma linha, somam-se as etapas de desvio.
-  // Sem fluxo de contratação configurado, valem as etapas gerais (approval_steps).
+  // Sem fluxo de contratação que sirva ao pedido, o QC não é enviado.
   const deviation = computeScope(data, map).deviationItems > 0
   const { origin } = data.competition
   const [roles, allFlows] = await Promise.all([repos.approvalFlows.listRoles(), repos.approvalFlows.listFlows()])
   const flows = allFlows.map((f) => ({ ...f, steps: stepsForOrigin(f.steps, origin, roles) }))
-  const plan =
-    planFromFlows(flows, 'competition', flowContextOf(data.competition), amount, { deviation })?.approvals ??
-    buildApprovalPlan(stepsForOrigin(await repos.approvals.listSteps(), origin, roles), amount)
+  const plan = planFromFlows(flows, 'competition', flowContextOf(data.competition), amount, { deviation, flowId })?.approvals
+  if (!plan) {
+    throw new AppError('FLOW_NOT_FOUND', 'Nenhum fluxo de aprovação de contratação serve para este pedido (origem, tipo e diretor). Peça ao administrador para cadastrar o fluxo na tela Aprovações.', 422)
+  }
   await repos.approvals.createPlan(revisionId, plan)
   await repos.competitions.setRevisionStatus(revisionId, {
     status: 'in_approval',

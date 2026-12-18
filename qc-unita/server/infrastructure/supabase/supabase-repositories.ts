@@ -367,6 +367,11 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         must(await db.from('user_roles').delete().eq('user_id', userId))
         must(await db.from('profiles').update({ active: false, email: null }).eq('id', userId).select('id').single())
       },
+      async createRole(key, name, permissionIds) {
+        const { id } = must(await db.from('roles').insert({ key, name }).select('id').single()) as { id: string }
+        if (permissionIds.length) must(await db.from('role_permissions').insert(permissionIds.map((p) => ({ role_id: id, permission_id: p }))))
+        return id
+      },
       async saveRolePermissions(roleId, permissionIds) {
         const current = (must(await db.from('role_permissions').select('permission_id').eq('role_id', roleId)) as unknown as { permission_id: string }[]).map((x) => x.permission_id)
         const add = permissionIds.filter((id) => !current.includes(id))

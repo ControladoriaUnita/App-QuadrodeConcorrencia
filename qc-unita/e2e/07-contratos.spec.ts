@@ -55,6 +55,10 @@ test('o Planejamento edita os vínculos de planejamento do contrato concluído',
   await dialog.getByRole('button', { name: 'Remover vínculo' }).last().click()
   await dialog.getByRole('button', { name: 'Salvar vínculos' }).click()
   await expect(dialog).toHaveCount(0)
+  // Vínculo salvo: a aprovação do Planejamento cai e é dada de novo, à parte do fluxo do QC
+  await expect(page.getByText('Aguardando aprovação do Planejamento para ir ao UAU')).toBeVisible()
+  await page.getByRole('button', { name: 'Aprovar vínculos de planejamento' }).click()
+  await expect(page.getByText(/^Planejamento aprovou/)).toBeVisible()
 })
 
 test('a Gerência aprova o aditivo e ele entra no novo total do contrato', async ({ page }) => {

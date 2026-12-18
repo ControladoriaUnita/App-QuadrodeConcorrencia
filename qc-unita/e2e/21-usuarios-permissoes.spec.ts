@@ -28,6 +28,12 @@ test('o administrador inclui e tira um cargo e vê as permissões; os demais nã
   await page.getByRole('button', { name: 'Editar permissões de Engenharia' }).click()
   await expect(page.getByLabel('Editar itens, fornecedores e revisões')).toBeChecked()
   await page.getByRole('button', { name: 'Cancelar' }).click()
+  // Cargo novo, com as permissões marcadas na criação
+  await page.getByRole('button', { name: 'Novo cargo' }).click()
+  await page.getByLabel('Nome do cargo').fill('Qualidade')
+  await page.getByLabel('Aprovar ou reprovar etapas').check()
+  await page.getByRole('button', { name: 'Criar cargo' }).click()
+  await expect(page.getByRole('listitem', { name: 'Cargo Qualidade' })).toContainText('1 de')
 
   // Quem não é administrador não tem o item no menu nem consulta os dados pelo endereço direto
   await nav(page).getByRole('link', { name: 'Fluxos de aprovação' }).click()

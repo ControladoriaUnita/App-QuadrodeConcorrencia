@@ -1,5 +1,5 @@
 /** Administração de usuários, cargos (papéis) e permissões. Só o administrador global. */
-import type { AccessConfigDTO, SaveRolePermissionsInput, SaveUserAccessInput } from '../../../shared/contracts'
+import type { AccessConfigDTO, CreateRoleInput, SaveRolePermissionsInput, SaveUserAccessInput } from '../../../shared/contracts'
 import { AppError, notFound, requireDev, requireGlobalAdmin, type RequestContext } from '../context'
 import type { Repositories } from '../ports'
 
@@ -41,4 +41,17 @@ export async function saveRolePermissions(repos: Repositories, ctx: RequestConte
   if (role.key === 'admin') throw new AppError('ACCESS_ADMIN_ROLE', 'O Administrador sempre tem todas as permissões.', 422)
   if (input.permissionIds.some((id) => !permissions.some((p) => p.id === id))) throw new AppError('ACCESS_PERMISSION', 'Permissão inexistente.', 422)
   await repos.identity.saveRolePermissions(roleId, [...new Set(input.permissionIds)])
+}
+
+/** Cargo novo: nome único; a chave interna sai do nome (sem acento) e nunca repete uma existente */
+export async function createRole(repos: Repositories, ctx: RequestContext, input: CreateRoleInput) {
+  requireGlobalAdmin(ctx)
+  const { roles, permissions } = await repos.identity.loadAccess()
+  const same = (a: string, b: string) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }) === 0
+  if (roles.some((r) => same(r.name, input.name))) throw new AppError('ACCESS_ROLE_DUPLICATED', `Já existe o cargo ${input.name}.`, 409)
+  if (input.permissionIds.some((id) => !permissions.some((p) => p.id === id))) throw new AppError('ACCESS_PERMISSION', 'Permissão inexistente.', 422)
+  const base = `custom_${input.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')}`
+  let key = base
+  for (let n = 2; roles.some((r) => r.key === key); n++) key = `${base}_${n}`
+  return { id: await repos.identity.createRole(key, input.name, [...new Set(input.permissionIds)]) }
 }

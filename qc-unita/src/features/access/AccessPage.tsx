@@ -21,7 +21,7 @@ export function AccessPage() {
   const [tab, setTab] = useState<'users' | 'roles'>('users')
   const [search, setSearch] = useState('')
   const [user, setUser] = useState<AccessUserDTO | null>(null)
-  const [role, setRole] = useState<AccessRoleDTO | null>(null)
+  const [role, setRole] = useState<AccessRoleDTO | 'new' | null>(null)
   const [deleting, setDeleting] = useState<AccessUserDTO | null>(null)
   const data = isAdmin ? access.data : undefined
   const workLabel = (id: string | null) => {
@@ -81,7 +81,11 @@ export function AccessPage() {
             </Card>
           ) : (
             <Card>
-              <CardHeader title="Cargos" description="O que cada cargo pode fazer. Quem aprova cada etapa, e o usuário de cada diretor, ficam na tela Fluxos de aprovação." />
+              <CardHeader
+                title="Cargos"
+                description="O que cada cargo pode fazer. Quem aprova cada etapa, e o usuário de cada diretor, ficam na tela Fluxos de aprovação."
+                actions={<Button size="sm" icon={<Plus className="size-4" />} onClick={() => setRole('new')}>Novo cargo</Button>}
+              />
               <ul className="divide-y divide-border text-sm">
                 {data.roles.map((r) => (
                   <li key={r.id} aria-label={`Cargo ${r.name}`} className="flex flex-wrap items-center gap-3 px-4 py-2">
@@ -191,25 +195,37 @@ function UserDialog({ user, config, onClose }: { user: AccessUserDTO; config: Ac
   )
 }
 
-function RoleDialog({ role, config, onClose }: { role: AccessRoleDTO; config: AccessConfigDTO; onClose: () => void }) {
-  const { saveRole } = useAccessMutations()
-  const [ids, setIds] = useState(role.permissionIds)
+function RoleDialog({ role, config, onClose }: { role: AccessRoleDTO | 'new'; config: AccessConfigDTO; onClose: () => void }) {
+  const { saveRole, createRole } = useAccessMutations()
+  const isNew = role === 'new'
+  const [ids, setIds] = useState(isNew ? [] : role.permissionIds)
+  const [name, setName] = useState('')
+  const mutation = isNew ? createRole : saveRole
+  const save = () =>
+    isNew ? createRole.mutate({ name, permissionIds: ids }, { onSuccess: onClose }) : saveRole.mutate({ id: role.id, permissionIds: ids }, { onSuccess: onClose })
 
   return (
     <Dialog
       open
       onClose={onClose}
-      title={`Permissões — ${role.name}`}
-      description="Vale na hora para todos os usuários com este cargo."
+      title={isNew ? 'Novo cargo' : `Permissões — ${role.name}`}
+      description={isNew ? 'Depois de criado, dê o cargo às pessoas na aba Usuários e use-o nas etapas dos fluxos de aprovação.' : 'Vale na hora para todos os usuários com este cargo.'}
       footer={
         <>
           <Button variant="ghost" className="mr-auto" onClick={onClose}>Cancelar</Button>
-          <Button variant="primary" loading={saveRole.isPending} onClick={() => saveRole.mutate({ id: role.id, permissionIds: ids }, { onSuccess: onClose })}>Salvar</Button>
+          <Button variant="primary" loading={mutation.isPending} disabled={isNew && name.trim().length < 3} onClick={save}>
+            {isNew ? 'Criar cargo' : 'Salvar'}
+          </Button>
         </>
       }
     >
       <div className="grid gap-2">
-        {saveRole.error && <Alert tone="error" title={saveRole.error.message} />}
+        {mutation.error && <Alert tone="error" title={mutation.error.message} />}
+        {isNew && (
+          <Field label="Nome do cargo" required>
+            <Input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
+          </Field>
+        )}
         {config.permissions.map((p) => (
           <label key={p.id} className="flex items-center gap-2 text-sm">
             <input type="checkbox" className="size-4" checked={ids.includes(p.id)} onChange={(e) => setIds((x) => (e.target.checked ? [...x, p.id] : x.filter((i) => i !== p.id)))} />
