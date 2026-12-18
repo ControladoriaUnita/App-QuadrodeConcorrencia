@@ -20,10 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v65 |
-| dev | v66 |
+| produção | v67 |
+| dev | v67 |
 
-## v66 — dev (2026-12-18)
+## v67 — produção (2026-12-18)
+
+- **Ordem das abas do QC:** Anexos passa a vir antes de Solicitação de contrato.
+
+## v66 — produção (2026-12-18)
 
 - **Sem etapas gerais.** O QC só vai para aprovação por um fluxo de Contratação; sem fluxo ativo, o envio é recusado com aviso.
 - **Fluxo escolhido no envio do QC.** A janela de envio lista todos os fluxos de Contratação ativos, com o que combina com o pedido marcado como sugerido.

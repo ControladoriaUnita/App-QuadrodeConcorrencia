@@ -209,8 +209,8 @@ export function CompetitionPage() {
             { key: 'mapa', label: 'Mapa de cotação', icon: <Table2 className="size-4" />, count: detail.items.length || undefined },
             { key: 'fornecedores', label: 'Fornecedores e condições', icon: <Users className="size-4" />, count: detail.suppliers.length },
             { key: 'dados', label: 'Dados do QC', icon: <ClipboardList className="size-4" /> },
-            ...(can('contract.read') ? [{ key: 'contrato' as const, label: 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
             { key: 'anexos', label: 'Anexos', icon: <Paperclip className="size-4" /> },
+            ...(can('contract.read') ? [{ key: 'contrato' as const, label: 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
             { key: 'aprovacoes', label: 'Aprovações', icon: <ShieldCheck className="size-4" /> },
             { key: 'historico', label: 'Histórico', icon: <History className="size-4" /> },
           ]}

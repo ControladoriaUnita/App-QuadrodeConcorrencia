@@ -8,8 +8,8 @@ test('o QC abre com as abas na ordem do fluxo e os indicadores da cotação', as
     /^Mapa de cotação/,
     /^Fornecedores e condições/,
     'Dados do QC',
-    /^Solicitação de contrato/,
     'Anexos',
+    /^Solicitação de contrato/,
     'Aprovações',
     'Histórico',
   ])
