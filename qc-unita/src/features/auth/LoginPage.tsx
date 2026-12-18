@@ -19,7 +19,8 @@ export function LoginPage() {
   const entrar = async () => {
     setErro(null)
     try {
-      if (accessDenied) await signOut()
+      // Sem esperar o sair: dentro do portal a janela de login precisa abrir no próprio clique
+      if (accessDenied) void signOut()
       await signInWithMicrosoft()
       return true
     } catch (e) {

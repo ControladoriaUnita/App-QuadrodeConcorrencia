@@ -21,7 +21,11 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v67 |
-| dev | v67 |
+| dev | v68 |
+
+## v68 — dev (2026-12-18)
+
+- **Login com o app dentro do portal (iframe), no Chrome e no Safari.** A Microsoft não abre dentro de iframe: aberto assim, o botão Entrar abre o login numa janela à parte, no próprio clique, e a sessão volta ao app do portal. Fora do iframe, o login segue igual.
 
 ## v67 — produção (2026-12-18)
 
