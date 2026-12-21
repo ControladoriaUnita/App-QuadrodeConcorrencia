@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v75 |
+| produção | v76 |
 | dev | v76 |
 
-## v76 — dev (2026-12-21)
+## v76 — produção (2026-12-21)
 
 - **Indicadores do topo das telas:** texto longo (ex.: nome do fornecedor na Medição) corta com reticências e aparece inteiro ao passar o mouse, em vez de invadir o indicador ao lado.
 
