@@ -1,0 +1,100 @@
+/** Backup no SharePoint: o que sobe, quando sobe de novo e o que nunca é apagado (SharePoint simulado). */
+import { beforeEach, expect, it } from 'vitest'
+import { getMemoryDb } from '../../infrastructure/memory/memory-db'
+import { createMemoryRepositories } from '../../infrastructure/memory/memory-repositories'
+import { ensureSeeded } from '../../infrastructure/memory/seed'
+import type { BackupDrive, Repositories } from '../ports'
+import { runBackup, safeName, type QcSnapshot } from './backup'
+
+let repos: Repositories
+let files: Map<string, Uint8Array>
+let uploads: string[]
+const drive: BackupDrive = {
+  async resolveFolder() {
+    return { driveId: 'd', folderId: 'f', name: 'Backup', webUrl: 'https://x' }
+  },
+  async upload(_f, path, content) {
+    files.set(path, content)
+    uploads.push(path)
+  },
+  async move(_f, path, to) {
+    const bytes = files.get(path)
+    files.delete(path)
+    if (bytes) files.set(`${to}/${path.slice(path.lastIndexOf('/') + 1)}`, bytes)
+  },
+}
+const run = () => runBackup(repos, drive, { full: true })
+const json = (suffix: string) => JSON.parse(new TextDecoder().decode([...files].find(([p]) => p.endsWith(suffix))![1])) as QcSnapshot
+
+beforeEach(async () => {
+  // O seed só roda uma vez por processo: o banco é o compartilhado, e o backup começa do zero em cada teste
+  const db = getMemoryDb()
+  await ensureSeeded(db)
+  for (const t of ['backup_settings', 'backup_state']) db.tables.delete(t)
+  const base = createMemoryRepositories(db, { actorId: null, origin: 'system', correlationId: 't' })
+  repos = { ...base, storage: { ...base.storage, read: async () => new TextEncoder().encode('pdf') } }
+  files = new Map()
+  uploads = []
+})
+
+it('sem pasta escolhida não faz nada', async () => {
+  expect(await run()).toBeNull()
+})
+
+it('grava JSON, Excel e histórico de cada QC; sem mudança nada sobe de novo; mudança no QC sobe só ele', async () => {
+  await repos.backup.saveSettings({ driveId: 'd', folderId: 'f', folderUrl: 'u', folderName: 'Backup', enabled: true }, 'x')
+  const qcs = await repos.competitions.list({})
+  const first = await run()
+  expect(first).toMatchObject({ sent: qcs.length, failed: 0, remaining: 0 })
+
+  const qc = qcs[0]!
+  const folder = (await repos.backup.listStates()).find((s) => s.competitionId === qc.id)!.folderPath
+  expect(folder).toBe(`${safeName(`${qc.workCode} - ${qc.workName}`)}/${safeName(`${qc.code} - ${qc.title}`)}`)
+  for (const f of [`${safeName(qc.code)}.json`, `${safeName(qc.code)}.xlsx`, 'Historico.xlsx']) expect(files.has(`${folder}/${f}`)).toBe(true)
+  const snap = json(`${folder}/${safeName(qc.code)}.json`)
+  expect(snap.revisions.length).toBeGreaterThan(0)
+  expect(snap.history.length).toBeGreaterThan(0)
+
+  uploads = []
+  expect(await run()).toMatchObject({ sent: 0, unchanged: qcs.length })
+  expect(uploads).toEqual([])
+
+  const draft = qcs.find((c) => c.revisionStatus === 'draft')!
+  const draftData = (await repos.competitions.getData(draft.id))!
+  await repos.competitions.updateItem(draftData.items[0]!.id, { quantity: '123' })
+  expect(await run()).toMatchObject({ sent: 1 })
+  const draftFolder = (await repos.backup.listStates()).find((s) => s.competitionId === draft.id)!.folderPath
+  expect(uploads.length).toBeGreaterThan(0)
+  expect(uploads.every((p) => p.startsWith(draftFolder))).toBe(true)
+})
+
+it('anexo sobe uma vez; removido no app vai para Removidos; QC apagado recebe a marca e a pasta fica', async () => {
+  await repos.backup.saveSettings({ driveId: 'd', folderId: 'f', folderUrl: 'u', folderName: 'Backup', enabled: true }, 'x')
+  const qc = (await repos.competitions.list({}))[0]!
+  const attId = await repos.attachments.create(
+    { workId: qc.workId, entityType: 'competition', entityId: qc.id, category: 'other', fileName: 'Proposta: final.pdf', mimeType: 'application/pdf', sizeBytes: 3, description: null, competitionSupplierId: null, storagePath: 'p' } as never,
+    null,
+  )
+  await run()
+  const folder = (await repos.backup.listStates()).find((s) => s.competitionId === qc.id)!.folderPath
+  expect(files.has(`${folder}/Anexos/Proposta- final.pdf`)).toBe(true)
+
+  await repos.attachments.delete(attId)
+  await run()
+  expect(files.has(`${folder}/Anexos/Proposta- final.pdf`)).toBe(false)
+  expect(files.has(`${folder}/Anexos/Removidos/Proposta- final.pdf`)).toBe(true)
+
+  await repos.devAction('competition', qc.id, 'delete', 'x', 'teste')
+  await run()
+  expect(new TextDecoder().decode(files.get(`${folder}/APAGADO NO APP.txt`))).toMatch(/APAGADA NO APP/)
+  expect(files.has(`${folder}/${safeName(qc.code)}.json`)).toBe(true)
+  uploads = []
+  await run()
+  expect(uploads.some((p) => p.startsWith(folder))).toBe(false)
+})
+
+it('nome aceito pelo SharePoint', () => {
+  expect(safeName('QC-0001 - Aço: barras / 10mm?')).toBe('QC-0001 - Aço- barras - 10mm-')
+  expect(safeName('  fim com ponto. ')).toBe('fim com ponto')
+  expect(safeName('')).toBe('sem nome')
+})

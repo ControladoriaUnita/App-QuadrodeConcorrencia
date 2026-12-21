@@ -237,6 +237,85 @@ export class GraphClient {
     throw new GraphError(`O Microsoft 365 recusou o e-mail (Graph ${res.status}): ${detail}`, res.status)
   }
 
+  // --------------------------------------------------------------------------- backup (gravação de arquivos)
+  /** Pasta do SharePoint a partir do link copiado no navegador ("Copiar link" ou a barra de endereço) */
+  async resolveFolder(url: string): Promise<{ driveId: string; folderId: string; name: string; webUrl: string }> {
+    const share = 'u!' + Buffer.from(url.trim()).toString('base64url')
+    const res = await this.call('GET', `${GRAPH}/shares/${share}/driveItem?$select=id,name,webUrl,folder,parentReference`)
+    if (res.status === 404 || res.status === 400) throw new GraphError('O link não abriu nenhuma pasta do SharePoint. Copie o link da pasta pelo navegador e cole de novo.', res.status)
+    const item = (await this.ok(res, 'abrir a pasta de backup')) as { id: string; name: string; webUrl: string; folder?: unknown; parentReference?: { driveId?: string } }
+    if (!item.folder || !item.parentReference?.driveId) throw new GraphError(`"${item.name}" é um arquivo, não uma pasta. Cole o link de uma pasta.`, 400)
+    return { driveId: item.parentReference.driveId, folderId: item.id, name: item.name, webUrl: item.webUrl }
+  }
+
+  /** Grava o arquivo no caminho relativo à pasta, substituindo o anterior (o SharePoint guarda as versões) */
+  async upload(folder: { driveId: string; folderId: string }, path: string, content: Uint8Array): Promise<void> {
+    const url = `${pathUrl(folder, path)}`
+    if (content.length <= SIMPLE_UPLOAD_MAX) {
+      await this.ok(await this.call('PUT', `${url}:/content`, { body: content, headers: { 'content-type': 'application/octet-stream' } }), `gravar ${path}`)
+      return
+    }
+    // Acima de 4 MB o Graph exige sessão de envio em partes (múltiplos de 320 KiB)
+    const session = (await this.ok(
+      await this.call('POST', `${url}:/createUploadSession`, { json: { item: { '@microsoft.graph.conflictBehavior': 'replace' } } }),
+      `gravar ${path}`,
+    )) as { uploadUrl: string }
+    for (let start = 0; start < content.length; start += UPLOAD_CHUNK) {
+      const part = content.subarray(start, Math.min(start + UPLOAD_CHUNK, content.length))
+      // A URL da sessão já é autorizada: não leva o token
+      const res = await this.send(session.uploadUrl, {
+        method: 'PUT',
+        body: part as BodyInit,
+        headers: { 'content-range': `bytes ${start}-${start + part.length - 1}/${content.length}` },
+      })
+      if (!res.ok) throw new GraphError(`O SharePoint recusou parte do arquivo ${path} (Graph ${res.status}).`, res.status)
+    }
+  }
+
+  /** Move o arquivo para a subpasta `toFolderPath` (criada se faltar). Arquivo que já não existe: nada a fazer. */
+  async move(folder: { driveId: string; folderId: string }, path: string, toFolderPath: string): Promise<void> {
+    const cut = toFolderPath.lastIndexOf('/')
+    const parent = cut < 0 ? '' : toFolderPath.slice(0, cut)
+    const name = toFolderPath.slice(cut + 1)
+    const create = await this.call('POST', `${parent ? `${pathUrl(folder, parent)}:` : itemBase(folder)}/children`, {
+      json: { name, folder: {}, '@microsoft.graph.conflictBehavior': 'fail' },
+    })
+    if (create.status !== 409) await this.ok(create, `criar a pasta ${toFolderPath}`)
+    const target = (await this.ok(await this.call('GET', `${pathUrl(folder, toFolderPath)}?$select=id`), `abrir a pasta ${toFolderPath}`)) as { id: string }
+    const res = await this.call('PATCH', `${pathUrl(folder, path)}?@microsoft.graph.conflictBehavior=rename`, { json: { parentReference: { id: target.id } } })
+    if (res.status === 404) return
+    await this.ok(res, `mover ${path}`)
+  }
+
+  /** Chamada autenticada ao Graph; 429/503/504 esperam e tentam de novo */
+  private async call(method: string, url: string, opts: { json?: unknown; body?: Uint8Array; headers?: Record<string, string> } = {}): Promise<Response> {
+    for (let attempt = 0; ; attempt++) {
+      const res = await this.send(url, {
+        method,
+        headers: { authorization: `Bearer ${await this.accessToken()}`, ...(opts.json ? { 'content-type': 'application/json' } : {}), ...opts.headers },
+        body: opts.json ? JSON.stringify(opts.json) : (opts.body as BodyInit | undefined),
+      })
+      if ((res.status === 429 || res.status === 503 || res.status === 504) && attempt < MAX_RETRIES) {
+        await sleep(Math.min(Number(res.headers.get('retry-after') ?? 1) || 0, 10) * 1000)
+        continue
+      }
+      return res
+    }
+  }
+
+  private async ok(res: Response, what: string): Promise<unknown> {
+    if (res.ok) return res.status === 204 ? null : res.json().catch(() => null)
+    const detail = ((await res.json().catch(() => ({}))) as { error?: { message?: string } }).error?.message ?? res.statusText
+    if (res.status === 401 || res.status === 403) {
+      this.token = null
+      throw new GraphError(
+        `A Microsoft recusou ${what} (Graph ${res.status}: ${detail}). Confira se o registro do app no Entra tem Sites.Selected com escrita liberada para o site da pasta de backup.`,
+        res.status,
+      )
+    }
+    throw new GraphError(`O SharePoint respondeu ${res.status} ao ${what}: ${detail}`, res.status)
+  }
+
   // --------------------------------------------------------------------------- HTTP
   private async get(url: string, ref: SheetRef): Promise<unknown> {
     for (let attempt = 0; ; attempt++) {
@@ -344,6 +423,14 @@ const itemUrl = (ref: SheetRef) =>
   ref.itemId.startsWith('/')
     ? `${GRAPH}/drives/${encodeURIComponent(ref.driveId)}/root:${ref.itemId.split('/').map(encodeURIComponent).join('/')}:`
     : `${GRAPH}/drives/${encodeURIComponent(ref.driveId)}/items/${encodeURIComponent(ref.itemId)}`
+
+/** Até 4 MB o arquivo vai num PUT só; acima, em partes de 10 MiB (múltiplo de 320 KiB, como o Graph pede) */
+const SIMPLE_UPLOAD_MAX = 4 * 1024 * 1024
+const UPLOAD_CHUNK = 32 * 320 * 1024
+
+const itemBase = (f: { driveId: string; folderId: string }) => `${GRAPH}/drives/${encodeURIComponent(f.driveId)}/items/${encodeURIComponent(f.folderId)}`
+/** Item pelo caminho relativo à pasta (sem o ":" final) */
+const pathUrl = (f: { driveId: string; folderId: string }, path: string) => `${itemBase(f)}:/${path.split('/').map(encodeURIComponent).join('/')}`
 
 const sheetUrl = (ref: SheetRef) => `${itemUrl(ref)}/workbook/worksheets('${encodeURIComponent(ref.sheet.replace(/'/g, "''"))}')`
 

@@ -35,6 +35,7 @@ import { createSupabaseApprovalFlows } from './supabase-approval-flows'
 import { createSupabaseOutOfScope } from './supabase-out-of-scope'
 import { createSupabaseContracts } from './supabase-contracts'
 import { createSupabaseQuotes } from './supabase-quotes'
+import { createSupabaseBackup } from './supabase-backup'
 import { createSupabaseMeasurements, createSupabaseStructures } from './supabase-measurements'
 import { allPages, inParallel } from './pages'
 
@@ -288,6 +289,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
   }
 
   return {
+    backup: createSupabaseBackup(service),
     contracts: createSupabaseContracts(db),
     attachments: createSupabaseAttachments(db),
     storage: createSupabaseStorage(db),

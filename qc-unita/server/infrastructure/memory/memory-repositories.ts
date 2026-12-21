@@ -27,6 +27,7 @@ import { assignLineKeys } from '../../../shared/domain/budget/excel-import'
 import { createMemoryDevAction } from './memory-dev'
 import { createMemoryAttachments, createMemoryStorage } from './memory-attachments'
 import { createMemoryQuotes } from './memory-quotes'
+import { createMemoryBackup } from './memory-backup'
 import { createMemoryBudgetMappings, createMemoryIndirect } from './memory-budget-mappings'
 import { createMemoryApprovalFlows } from './memory-approval-flows'
 import { formatTaxId } from '../../../shared/format'
@@ -227,6 +228,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
       }))
 
   return {
+    backup: createMemoryBackup(db),
     contracts: createMemoryContracts(db, audit),
     attachments: createMemoryAttachments(db, audit),
     storage: createMemoryStorage(),

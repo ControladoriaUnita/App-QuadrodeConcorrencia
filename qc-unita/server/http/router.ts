@@ -57,11 +57,14 @@ import {
   saveRolePermissionsSchema,
   createQuoteInviteSchema,
   quoteDeadlineSchema,
+  saveBackupSettingsSchema,
 } from '../../shared/contracts'
 import { AppError, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
 import type { Repositories } from '../application/ports'
 import * as notices from '../application/notifications'
 import * as dev from '../application/use-cases/dev'
+import * as backup from '../application/use-cases/backup'
+import { getBackupDrive } from '../infrastructure/backup-drive'
 import * as access from '../application/use-cases/access'
 import * as addenda from '../application/use-cases/addenda'
 import * as attachments from '../application/use-cases/attachments'
@@ -86,7 +89,7 @@ import { getErpProvider } from '../infrastructure/erp'
 import { envValue } from '../infrastructure/env'
 import { handleDevStorage } from '../infrastructure/memory/memory-attachments'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
-import { dataSource, openSession } from '../infrastructure/repositories'
+import { dataSource, openSession, openSystemRepos } from '../infrastructure/repositories'
 
 type Params = Record<string, string>
 type Handler = (a: {
@@ -428,6 +431,52 @@ route('DELETE', '/attachments/:id', async ({ repos, ctx, params }) => {
   return { ok: true }
 })
 
+// ----------------------------------------------------------------------------- backup no SharePoint (administrador)
+// A tela e o botão usam o client de serviço: as tabelas do backup não têm acesso por linha
+route('GET', '/backup', async ({ elevated, ctx }) => backup.getBackupStatus(elevated(), ctx, getBackupDrive()))
+route('PUT', '/backup/settings', async ({ elevated, ctx, body }) =>
+  backup.saveBackupSettings(elevated(), ctx, getBackupDrive(), parse(saveBackupSettingsSchema, await body())))
+route('POST', '/backup/run', async ({ elevated, ctx }) => {
+  requireGlobalAdmin(ctx)
+  const result = await backup.runBackup(elevated(), getBackupDrive(), { full: true })
+  if (!result) throw new AppError('BACKUP_OFF', 'Escolha a pasta do SharePoint e ligue o backup antes de enviar.', 409)
+  return result
+})
+
+/**
+ * Depois de cada gravação: envia os QCs da fila sem segurar a resposta (waitUntil da Vercel).
+ * Uma rodada por instância; pedido no meio de uma rodada pede outra ao final.
+ */
+let backupRun: Promise<void> | null = null
+let backupAgain = false
+function kickBackup() {
+  if (dataSource() !== 'supabase') return
+  if (backupRun) {
+    backupAgain = true
+    return
+  }
+  backupRun = (async () => {
+    do {
+      backupAgain = false
+      const repos = await openSystemRepos({ correlationId: `backup-${Date.now()}` })
+      await backup.runBackup(repos, getBackupDrive(), { full: false })
+    } while (backupAgain)
+  })()
+    .catch((e) => console.error('[backup]', (e as Error).message))
+    .finally(() => (backupRun = null))
+  // shortcut: o mesmo que waitUntil() de @vercel/functions, sem a dependência; fora da Vercel a promessa segue sozinha
+  const vercel = (globalThis as Record<symbol, { get?: () => { waitUntil?: (p: Promise<unknown>) => void } }>)[Symbol.for('@vercel/request-context')]
+  vercel?.get?.()?.waitUntil?.(backupRun)
+}
+
+/** Rotina diária (vercel.json → crons): a Vercel chama com Authorization: Bearer CRON_SECRET */
+async function backupCron(req: Request, correlationId: string): Promise<Response> {
+  const secret = envValue('CRON_SECRET')
+  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) throw new AppError('UNAUTHENTICATED', 'Rotina não autorizada.', 401)
+  const result = await backup.runBackup(await openSystemRepos({ correlationId }), getBackupDrive(), { full: true })
+  return json(result ?? { off: true }, 200, correlationId)
+}
+
 // ----------------------------------------------------------------------------- link de cotação (equipe)
 route('GET', '/competitions/:id/quote-invites', async ({ repos, ctx, params }) => quotes.listQuoteInvites(repos, ctx, { mailer: getMailer() }, parse(uuidParam, params.id)))
 route(
@@ -467,6 +516,12 @@ function resolvePath(url: URL): string {
 }
 
 export async function handle(req: Request): Promise<Response> {
+  const res = await dispatch(req)
+  if (req.method !== 'GET' && res.status < 400) kickBackup()
+  return res
+}
+
+async function dispatch(req: Request): Promise<Response> {
   const correlationId = req.headers.get('x-correlation-id')?.slice(0, 64) || globalThis.crypto.randomUUID()
   const url = new URL(req.url)
   const path = resolvePath(url)
@@ -487,6 +542,7 @@ export async function handle(req: Request): Promise<Response> {
     // de cotação, que envia o código por e-mail pelo mesmo registro do Entra)
     rememberOidcToken(req.headers.get('x-vercel-oidc-token'))
     if (path.startsWith('/cotacao/')) return await handleQuotePortal(req, path, correlationId)
+    if (path === '/backup/cron') return await backupCron(req, correlationId)
     // E-mails "enviados" no modo demonstração (os testes de tela leem o código de acesso daqui)
     if (path === '/dev-outbox') {
       if (dataSource() !== 'memory') throw new AppError('NOT_FOUND', 'Rota inexistente.', 404)

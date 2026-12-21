@@ -176,3 +176,48 @@ describe('Excel na web recusa o arquivo (WAC)', () => {
     expect(state.downloads).toBe(2)
   })
 })
+
+describe('GraphClient: gravação do backup', () => {
+  /** Graph de mentira só para escrita: guarda cada chamada (método, URL sem o host, cabeçalho de faixa) */
+  function writer(respond: (method: string, url: string) => Response | null = () => null) {
+    const calls: string[] = []
+    const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('login.microsoftonline.com')) return json(200, { access_token: 't', expires_in: 3600 })
+      const method = init?.method ?? 'GET'
+      const range = (init?.headers as Record<string, string> | undefined)?.['content-range']
+      calls.push(`${method} ${url.replace('https://graph.microsoft.com/v1.0', '')}${range ? ` [${range}]` : ''}`)
+      return respond(method, url) ?? (url.includes('createUploadSession') ? json(200, { uploadUrl: 'https://upload.example/s' }) : json(200, { id: 'NEW' }))
+    }
+    return { client: new GraphClient(credentials, { fetch: fetch as typeof globalThis.fetch }), calls }
+  }
+  const folder = { driveId: 'D', folderId: 'F' }
+
+  it('arquivo pequeno vai num PUT; grande vai em partes de 10 MiB pela sessão de envio, sem o token', async () => {
+    const { client, calls } = writer()
+    await client.upload(folder, 'Obra 1/QC-0001 - Aço/QC-0001.json', new Uint8Array(10))
+    expect(calls).toEqual(['PUT /drives/D/items/F:/Obra%201/QC-0001%20-%20A%C3%A7o/QC-0001.json:/content'])
+    calls.length = 0
+    await client.upload(folder, 'a/grande.pdf', new Uint8Array(12 * 1024 * 1024))
+    expect(calls).toEqual([
+      'POST /drives/D/items/F:/a/grande.pdf:/createUploadSession',
+      'PUT https://upload.example/s [bytes 0-10485759/12582912]',
+      'PUT https://upload.example/s [bytes 10485760-12582911/12582912]',
+    ])
+  })
+
+  it('move para Removidos: pasta que já existe (409) segue, arquivo sumido (404) não é erro', async () => {
+    const { client, calls } = writer((method) => (method === 'POST' ? json(409, {}) : method === 'PATCH' ? json(404, {}) : null))
+    await client.move(folder, 'qc/Anexos/x.pdf', 'qc/Anexos/Removidos')
+    expect(calls).toEqual([
+      'POST /drives/D/items/F:/qc/Anexos:/children',
+      'GET /drives/D/items/F:/qc/Anexos/Removidos?$select=id',
+      'PATCH /drives/D/items/F:/qc/Anexos/x.pdf?@microsoft.graph.conflictBehavior=rename',
+    ])
+  })
+
+  it('sem permissão de escrita explica o Sites.Selected', async () => {
+    const { client } = writer(() => json(403, { error: { message: 'Access denied' } }))
+    await expect(client.upload(folder, 'LEIA-ME.txt', new Uint8Array(1))).rejects.toThrow(/Sites\.Selected/)
+  })
+})

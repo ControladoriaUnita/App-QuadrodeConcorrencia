@@ -3,6 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run verificar:vercel",
   "outputDirectory": "dist",
+  "crons": [{ "path": "/api/backup/cron", "schedule": "0 6 * * *" }],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api/router?__path=:path*" },
     { "source": "/((?!api/).*)", "destination": "/index.html" }

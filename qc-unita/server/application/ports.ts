@@ -598,7 +598,62 @@ export interface MeasurementRepository {
   delete(id: string): Promise<void>
 }
 
+// ----------------------------------------------------------------------------- backup no SharePoint (migration 038)
+export interface BackupSettings {
+  driveId: string
+  folderId: string
+  folderUrl: string
+  folderName: string
+  enabled: boolean
+  updatedAt: string
+}
+
+export interface BackupState {
+  competitionId: string
+  /** Caminho da pasta do QC dentro da pasta de backup (fixado no 1º envio) */
+  folderPath: string
+  contentHash: string | null
+  /** Anexos enviados, por id do anexo */
+  files: Record<string, { path: string; removed: boolean }>
+  backedUpAt: string | null
+  deletedAt: string | null
+  lastError: string | null
+  lastErrorAt: string | null
+  attempts: number
+}
+
+/** Tabelas do backup (só a API, com service_role) */
+export interface BackupRepository {
+  getSettings(): Promise<BackupSettings | null>
+  saveSettings(s: Omit<BackupSettings, 'updatedAt'>, actorId: string): Promise<void>
+  /** QCs alterados desde o último envio (marcados pelos gatilhos do banco) */
+  listDirty(): Promise<{ competitionId: string; dirtyAt: string; deletedBy: string | null }[]>
+  /** Tira o QC da fila, se nada mudou depois de `upTo` */
+  clearDirty(competitionId: string, upTo: string): Promise<void>
+  listStates(): Promise<BackupState[]>
+  saveState(state: BackupState): Promise<void>
+  /** Histórico completo de alterações do QC (auditoria), do mais antigo ao mais novo */
+  history(competitionId: string): Promise<AuditLogDTO[]>
+}
+
+/** Pasta no SharePoint/OneDrive onde o backup é gravado */
+export interface BackupFolder {
+  driveId: string
+  folderId: string
+}
+
+/** Gravação de arquivos no SharePoint (Microsoft Graph) */
+export interface BackupDrive {
+  /** Pasta a partir do link colado na tela (lança erro claro se não for pasta ou sem acesso) */
+  resolveFolder(url: string): Promise<{ driveId: string; folderId: string; name: string; webUrl: string }>
+  /** Grava (ou substitui) o arquivo no caminho relativo à pasta; as subpastas são criadas */
+  upload(folder: BackupFolder, path: string, content: Uint8Array): Promise<void>
+  /** Move o arquivo para outra subpasta (criada se faltar), mantendo o nome */
+  move(folder: BackupFolder, path: string, toFolderPath: string): Promise<void>
+}
+
 export interface Repositories {
+  backup: BackupRepository
   identity: IdentityRepository
   attachments: AttachmentRepository
   storage: FileStorage

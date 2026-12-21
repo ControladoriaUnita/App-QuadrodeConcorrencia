@@ -20,10 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v68 |
-| dev | v69 |
+| produção | v70 |
+| dev | v70 |
 
-## v69 — dev (2026-12-18)
+## v70 — produção (2026-12-21)
+
+- **Backup das concorrências no SharePoint**, independente do banco do app. Cada QC ganha uma pasta (obra › QC) com o JSON completo, o Excel para leitura, o histórico de alterações, os anexos e o PDF do fluxo de aprovação de cada contrato. Nada é apagado lá: anexo removido vai para `Removidos`, e QC apagado recebe `APAGADO NO APP.txt`.
+- Os gatilhos do banco colocam o QC na fila a cada alteração, e a API envia em seguida. Uma rotina diária confere tudo e reenvia o que falhou.
+- Tela nova **Backup SharePoint** (só o administrador), em Cadastros e configurações: link da pasta, teste de gravação, situação, erros e "Enviar tudo agora".
+- Migration 038. Antes de liberar: `Sites.Selected` com escrita no site intra-controladoria e `CRON_SECRET` na Vercel. Veja `qc-unita/docs/BACKUP_SHAREPOINT.md`.
+
+## v69 — produção (2026-12-18)
 
 - **Link "Solicitar cadastro" pela variável `SUPPLIER_SIGNUP_URL`.** O endereço do app de Cadastro de Fornecedores passa a ser lido pelo servidor (vale também o nome antigo `VITE_SUPPLIER_SIGNUP_URL`).
 

@@ -141,6 +141,7 @@ export function AppShell() {
         { label: 'De-para', to: '/de-para', match: /^\/de-para/, permission: 'catalog.manage' },
         { label: 'Fluxos de aprovação', to: '/aprovacoes', match: /^\/aprovacoes/, permission: 'competition.read' },
         ...(isAdmin ? [{ label: 'Usuários e permissões', to: '/usuarios', match: /^\/usuarios/ }] : []),
+        ...(isAdmin ? [{ label: 'Backup SharePoint', to: '/backup', match: /^\/backup/ }] : []),
         { label: 'Integração ERP', to: '/integracao', match: /^\/integracao/, permission: 'integration.read' },
       ],
     },

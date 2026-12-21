@@ -1748,3 +1748,22 @@ export const saveMeasurementSchema = z
 export type SaveMeasurementInput = z.infer<typeof saveMeasurementSchema>
 
 export const setContractStructureSchema = z.object({ structureId: uuid.nullable() })
+
+// ----------------------------------------------------------------------------- backup no SharePoint
+export const saveBackupSettingsSchema = z.object({
+  folderUrl: z.string().trim().url('Cole o link da pasta do SharePoint').max(2000),
+  enabled: z.boolean(),
+})
+export type SaveBackupSettingsInput = z.infer<typeof saveBackupSettingsSchema>
+
+export interface BackupStatusDTO {
+  /** O servidor tem as credenciais da Microsoft (MS_GRAPH_*) */
+  configured: boolean
+  settings: { folderUrl: string; folderName: string; enabled: boolean; updatedAt: string } | null
+  defaultFolderUrl: string
+  /** QCs alterados esperando envio */
+  pending: number
+  backedUp: number
+  lastBackupAt: string | null
+  errors: { folderPath: string; message: string; at: string; attempts: number }[]
+}
