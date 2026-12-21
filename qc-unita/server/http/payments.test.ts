@@ -10,7 +10,7 @@ import type { ErpPaymentPayload, ERPProvider } from '../infrastructure/erp/erp-p
 import { getMemoryDb } from '../infrastructure/memory/memory-db'
 import { createMemoryRepositories } from '../infrastructure/memory/memory-repositories'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
-import { paymentErpAllowed, sendPaymentToErp } from '../application/use-cases/payments'
+import { sendPaymentToErp } from '../application/use-cases/payments'
 import { handle } from './router'
 
 const [ADMIN, PROC, , MGR, DIR] = DEMO_USERS.map((u) => u.id)
@@ -56,15 +56,6 @@ describe('assistente de pagamentos', () => {
     expect(paymentIssues(ok)).toEqual([])
     expect(paymentIssues({ ...ok, supplierId: null, trackDelivery: true })).toEqual(['Escolha o fornecedor.', 'Informe a data prevista de entrega.'])
     expect(paymentIssues({ ...ok, installments: [{ dueOn: '2027-01-01', amount: '9' }] })[0]).toMatch(/somam 9\.00 e os itens 10\.00/)
-  })
-
-  it('envio ao UAU liberado só nas obras de PAYMENT_UAU_OBRAS (sem a variável, só a CTEST)', () => {
-    expect(paymentErpAllowed('2:CTEST', undefined)).toBe(true)
-    expect(paymentErpAllowed('71:P071C', undefined)).toBe(false)
-    expect(paymentErpAllowed('71:P071C', 'ctest, p071c')).toBe(true)
-    expect(paymentErpAllowed('71:P071C', '*')).toBe(true)
-    expect(paymentErpAllowed(null, '*')).toBe(true)
-    expect(paymentErpAllowed(null, 'CTEST')).toBe(false)
   })
 
   it('lança com dados da linha do orçamento e o valor consome a verba da linha com o selo AP', async () => {
@@ -125,7 +116,7 @@ describe('assistente de pagamentos', () => {
     const base = createMemoryRepositories(db, { actorId: PROC!, origin: 'system', correlationId: 't' })
     // Obra e fornecedor com as chaves do UAU para o teste
     const w = db.get('works', work)!
-    db.put('works', { ...w, erpId: '2:CTEST' })
+    db.put('works', { ...w, erpId: '71:P071C' })
     const s = db.get('suppliers', supplierId)!
     db.put('suppliers', { ...s, erpId: '5030' })
     const repos = { ...base, storage: { ...base.storage, read: async () => new TextEncoder().encode('pdf') } }
@@ -136,7 +127,7 @@ describe('assistente de pagamentos', () => {
     const actor = { id: PROC!, fullName: 'x', email: null, roles: [], permissions: [{ key: 'payment.manage', workId: null }] }
     const ctx = { correlationId: 't', actor, origin: 'ui' as const, now: () => new Date('2026-12-21T12:00:00Z') }
     expect(await sendPaymentToErp(repos, erp, ctx, data.id)).toEqual({ erpNumber: 777 })
-    expect(sent).toMatchObject({ company: '2', work: 'CTEST', supplierCode: '5030', processType: 11, itemType: 0, controlStock: true })
+    expect(sent).toMatchObject({ company: '71', work: 'P071C', supplierCode: '5030', processType: 11, itemType: 0, controlStock: true })
     expect(sent!.items[0]).toMatchObject({ code: line.code, planningCode: line.packageCode, amount: '150.0000' })
     expect(sent!.installments[0]!.invoice).toMatchObject({ number: '123', kind: 'NF', scope: 0 })
     expect(sent!.files.map((f) => f.fileName)).toEqual(['NF 123.pdf'])

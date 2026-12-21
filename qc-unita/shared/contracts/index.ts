@@ -1839,8 +1839,6 @@ export interface PaymentDTO {
 export interface PaymentListDTO {
   items: PaymentDTO[]
   canManage: boolean
-  /** O envio ao UAU está liberado para esta obra (PAYMENT_UAU_OBRAS) */
-  erpAllowed: boolean
 }
 
 const paymentInvoiceSchema = z.object({

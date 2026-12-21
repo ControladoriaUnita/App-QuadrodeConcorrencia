@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v78 |
-| dev | v78 |
+| produção | v79 |
+| dev | v79 |
+
+## v79 — produção (2026-12-21)
+
+- **Assistente de pagamentos: envio ao UAU liberado em todas as obras.** Saiu a trava que deixava enviar só na obra CTEST (e a variável `PAYMENT_UAU_OBRAS`), junto com o aviso "Envio ao UAU em teste".
 
 ## v78 — produção (2026-12-21)
 

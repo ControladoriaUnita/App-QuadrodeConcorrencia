@@ -62,11 +62,6 @@ export function PaymentsPage() {
           )
         }
       />
-      {list.data && !list.data.erpAllowed && (
-        <Alert tone="info" className="mb-3" title="Envio ao UAU em teste">
-          Nesta obra o processo pode ser lançado e aprovado, mas o envio ao UAU ainda está liberado só para a obra de teste.
-        </Alert>
-      )}
       <KpiStrip
         className="mb-3"
         items={[
@@ -120,7 +115,7 @@ export function PaymentsPage() {
         )}
       </Card>
 
-      {open && <PaymentDetail key={open.id} workId={workId} payment={open} erpAllowed={!!list.data?.erpAllowed} onEdit={() => { m.update.reset(); setEditing(open) }} onClosed={() => setOpenId(null)} />}
+      {open && <PaymentDetail key={open.id} workId={workId} payment={open} onEdit={() => { m.update.reset(); setEditing(open) }} onClosed={() => setOpenId(null)} />}
 
       {editing && (
         <PaymentDialog
@@ -139,7 +134,7 @@ export function PaymentsPage() {
   )
 }
 
-function PaymentDetail({ workId, payment: p, erpAllowed, onEdit, onClosed }: { workId: string; payment: PaymentDTO; erpAllowed: boolean; onEdit: () => void; onClosed: () => void }) {
+function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: string; payment: PaymentDTO; onEdit: () => void; onClosed: () => void }) {
   const m = usePaymentMutations(workId)
   const [deciding, setDeciding] = useState<'approved' | 'rejected' | 'returned' | null>(null)
   const [comment, setComment] = useState('')
@@ -168,7 +163,7 @@ function PaymentDetail({ workId, payment: p, erpAllowed, onEdit, onClosed }: { w
               </>
             )}
             {p.can.send && (
-              <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={m.send.isPending} disabled={!erpAllowed} title={erpAllowed ? undefined : 'Envio ao UAU ainda não liberado para esta obra'} onClick={() => m.send.mutate(p.id)}>
+              <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={m.send.isPending} onClick={() => m.send.mutate(p.id)}>
                 Enviar ao UAU
               </Button>
             )}

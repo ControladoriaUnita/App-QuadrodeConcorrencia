@@ -8,9 +8,6 @@
  * Leitura com payment.read; lançar, editar, enviar à aprovação, cancelar e enviar ao UAU com
  * payment.manage; decidir a etapa com approval.decide e o cargo da etapa. Cada item consome, em R$,
  * a verba da sua linha do orçamento (ver listBudgetLinesUsage em works.ts).
- *
- * Envio ao UAU só nas obras de PAYMENT_UAU_OBRAS (código da obra no UAU, separados por vírgula;
- * "*" = todas). Sem a variável, só a obra de teste CTEST.
  */
 import type { ApprovalDTO, PaymentDTO, PaymentListDTO, SavePaymentInput } from '../../../shared/contracts'
 import { currentStep, decide } from '../../../shared/domain/approval/approval-flow'
@@ -22,13 +19,6 @@ import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { AppError, can, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
 import type { PaymentContent, PaymentRecord, Repositories } from '../ports'
 import { canDecideCurrent, directorUsers } from './approval-flows'
-
-/** Obras (código no UAU) liberadas para o envio ao UAU */
-export function paymentErpAllowed(workErpId: string | null, env: string | undefined = process.env.PAYMENT_UAU_OBRAS): boolean {
-  const list = (env?.trim() || 'CTEST').split(',').map((s) => s.trim().toUpperCase()).filter(Boolean)
-  const work = (workErpId ?? '').split(':')[1]?.toUpperCase()
-  return list.includes('*') || (!!work && list.includes(work))
-}
 
 async function loadWork(repos: Repositories, workId: string) {
   const work = await repos.catalog.getWork(workId)
@@ -48,12 +38,11 @@ const label = (p: PaymentRecord) => paymentCode(p.number)
 // ----------------------------------------------------------------------------- leitura
 export async function listPayments(repos: Repositories, ctx: RequestContext, workId: string): Promise<PaymentListDTO> {
   requirePermission(ctx, 'payment.read', workId)
-  const work = await loadWork(repos, workId)
+  await loadWork(repos, workId)
   const records = await repos.payments.list({ workId })
   return {
     items: await toDtos(repos, ctx, records),
     canManage: can(ctx.actor, 'payment.manage', workId),
-    erpAllowed: paymentErpAllowed(work.erpId),
   }
 }
 
@@ -214,7 +203,6 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
   const supplier = p.supplierId ? await repos.catalog.getSupplier(p.supplierId) : null
   const problems = [
     !(company && workCode) && `A obra ${work.code} não tem a chave do UAU (empresa e obra).`,
-    company && workCode && !paymentErpAllowed(work.erpId) && `O envio ao UAU do Assistente de Pagamentos ainda não está liberado para a obra ${workCode} (só ${process.env.PAYMENT_UAU_OBRAS?.trim() || 'CTEST'}).`,
     (!supplier || supplier.isPlaceholder || !/^\d+$/.test(supplier.erpId ?? '')) &&
       `O fornecedor ${supplier?.legalName ?? ''} não tem o código de pessoa do UAU: cadastre-o no UAU e sincronize os fornecedores.`.replace('  ', ' '),
     !erp.pushPayment && 'O ERP configurado não recebe processos de pagamento.',
