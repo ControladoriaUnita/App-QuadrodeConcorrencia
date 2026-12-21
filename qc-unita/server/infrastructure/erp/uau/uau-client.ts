@@ -53,6 +53,10 @@ export const WRITE_ROUTES: ReadonlySet<string> = new Set([
 const TOKEN_TTL_MS = 59 * 60 * 1000
 const DEFAULT_TIMEOUT_MS = 45_000
 
+/** HTTP 400 intermitente do UAU recusando o token de integração (a chamada não foi executada) */
+const authRefused = (res: { status: number; data: unknown }) =>
+  res.status === 400 && /token de integra..o n.o foi autorizado/i.test(typeof res.data === 'string' ? res.data : JSON.stringify(res.data ?? ''))
+
 export class UauClient {
   private token: string | null = null
   private tokenExpiresAt = 0
@@ -68,8 +72,9 @@ export class UauClient {
     if (!isReadRoute(route) && !WRITE_ROUTES.has(route)) throw uauError(`"${route}" grava no UAU; gravação não é permitida por este app.`)
     const started = Date.now()
     let res = await this.post(route, body, await this.getToken(), opts.timeoutMs)
-    if (res.status === 401) {
-      // O token pode ter sido invalidado no servidor antes dos 59 minutos
+    if (res.status === 401 || authRefused(res)) {
+      // O token pode ter sido invalidado no servidor antes dos 59 minutos; o UAU também recusa às vezes o
+      // token de integração ("não foi autorizado para acessar este cliente") sem executar nada: repetir é seguro
       this.token = null
       res = await this.post(route, body, await this.getToken(), opts.timeoutMs)
     }

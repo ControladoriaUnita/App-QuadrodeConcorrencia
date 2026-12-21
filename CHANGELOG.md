@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v77 |
-| dev | v77 |
+| produção | v78 |
+| dev | v78 |
+
+## v78 — produção (2026-12-21)
+
+- **UAU: recusa intermitente do token de integração.** Quando o UAU responde HTTP 400 "O token de integração não foi autorizado para acessar este cliente" (a chamada não é executada), o app faz login de novo e repete uma vez, em vez de mostrar o erro (ex.: no "Enviar ao UAU" da medição).
 
 ## v77 — produção (2026-12-21)
 

@@ -59,6 +59,16 @@ describe('UauClient', () => {
     expect(logins).toBe(2) // login inicial compartilhado + renovação após o 401
   })
 
+  it('repete uma vez quando o UAU recusa o token de integração (HTTP 400 intermitente)', async () => {
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
+      return ++calls === 1 ? json(400, 'O token de integração não foi autorizado para acessar este cliente.') : json(200, [{ Codigo: 1 }])
+    }))
+    expect((await new UauClient(config).call('Obras/ConsultarObras', {})).ok).toBe(true)
+    expect(calls).toBe(2)
+  })
+
   it('login recusado não repassa a resposta e sugere conferir as variáveis', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(401, { Descricao: 'Usuário inválido' })))
     await expect(new UauClient(config).call('Obras/ConsultarObras', {})).rejects.toThrow(/HTTP 401.*Usuário inválido.*UAU_LOGIN/)
