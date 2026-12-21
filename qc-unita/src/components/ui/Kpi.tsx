@@ -47,7 +47,8 @@ export function KpiStrip({ items, className }: { items: KpiStripItem[]; classNam
         >
           <p className="truncate text-[11px] font-medium text-text-muted">{k.label}</p>
           <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <p className="tabular text-base font-semibold whitespace-nowrap text-text">{k.value}</p>
+            {/* Texto longo (ex.: nome do fornecedor) corta com reticências em vez de invadir a coluna vizinha */}
+            <p className="tabular max-w-full truncate text-base font-semibold text-text" title={typeof k.value === 'string' ? k.value : undefined}>{k.value}</p>
             {k.hint && (
               <p
                 className={cn(

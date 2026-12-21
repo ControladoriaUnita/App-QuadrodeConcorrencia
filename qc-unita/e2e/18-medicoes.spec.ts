@@ -10,6 +10,11 @@ test('medição: engenheira lança por pavimento, gerente aprova e a medição v
   await nav(page).getByRole('link', { name: 'Medições de contratos' }).click()
   await expect(page.getByRole('combobox', { name: 'Contrato (UAU)' })).toContainText('nº 501')
 
+  // Nome longo do fornecedor não invade o indicador ao lado
+  const fornecedor = page.getByText('Construtora Horizonte Serviços Ltda', { exact: true })
+  const [valor, coluna] = await Promise.all([fornecedor.boundingBox(), fornecedor.locator('xpath=../..').boundingBox()])
+  expect(valor!.x + valor!.width).toBeLessThanOrEqual(coluna!.x + coluna!.width)
+
   await page.getByRole('button', { name: 'Nova medição' }).click()
   await page.getByRole('radiogroup', { name: 'Visão' }).getByText('Tabela').click()
   await page.getByLabel('IS00101 no pavimento 01.02').fill('10')
