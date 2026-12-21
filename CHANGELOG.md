@@ -21,7 +21,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v74 |
-| dev | v74 |
+| dev | v75 |
+
+## v75 — dev (2026-12-21)
+
+- **Medições de contratos do UAU** (menu Medições → Medições de contratos). O app lista os contratos de serviço da obra direto do UAU, com itens, preços e o que já foi medido lá.
+  - O engenheiro lança a medição em quantidade ou em % do contratado, por item e por pavimento, vendo o saldo. O app não deixa passar do contratado (UAU + medições do app ainda fora dele).
+  - A estrutura (torres e pavimentos) vem do UAU, onde é ligada ao contrato, por uma Consulta Geral (variável `UAU_CONSULTA_ESTRUTURA_ID`). Sem ela, mede no total.
+  - Anexos (fotos, planilha de medição) vão ao UAU, no contrato, junto com a medição.
+- **Aprovação.** Alçada nova "Medição de contrato" em Fluxos de aprovação (padrão: Gerente / Coordenador de Obra); a medição aparece em "Minhas aprovações". Aprovada, "Enviar ao UAU" grava os acompanhamentos e a medição em aberto; aprovação final e pagamento seguem no UAU.
+- **Saiu** a criação de estrutura pelo app (tela Estruturas).
+- **Banco.** Migração `040_measurements_uau.sql` (já rodada): medição por obra + nº do contrato no UAU, permissão `measurement.manage` (administrador, Suprimentos e Engenharia), anexo da medição.
 
 ## v74 — produção (2026-12-21)
 

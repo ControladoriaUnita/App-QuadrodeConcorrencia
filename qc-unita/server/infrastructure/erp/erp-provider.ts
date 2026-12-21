@@ -107,14 +107,22 @@ export interface ErpAttachmentsPayload {
   files: { fileName: string; read: () => Promise<Uint8Array> }[]
 }
 
-/** Estrutura (torres e pavimentos) a gravar no ERP; retoma de onde parou */
-export interface ErpStructurePayload {
-  description: string
-  erpCode: number | null
-  entries: { sequence: string; kind: 'level' | 'item'; itemCode: string; itemDescription: string; sent?: boolean }[]
+/** Contrato de serviço da obra no ERP, só com os itens de serviço (IS) */
+export interface ErpServiceContract {
+  number: number
+  object: string
+  supplierCode: string
+  supplierName: string
+  items: { item: number; code: string; description: string; unit: string; quantity: string; unitPrice: string }[]
 }
 
-/** Medição de um contrato já gravado no ERP: acompanhamento de cada item e a medição em cima deles */
+/** Estrutura ligada ao contrato no ERP: código e linhas (nível = torre, item = pavimento) */
+export interface ErpContractStructure {
+  code: number
+  entries: { sequence: string; kind: 'level' | 'item'; itemCode: string; itemDescription: string }[]
+}
+
+/** Medição de um contrato do ERP: acompanhamento de cada linha e a medição em aberto em cima deles */
 export interface ErpMeasurementPayload {
   company: string
   work: string
@@ -124,9 +132,8 @@ export interface ErpMeasurementPayload {
   periodEnd: string
   notes: string | null
   structureCode: number | null
-  /** Todos os itens do contrato, na ordem do app (a mesma da gravação no ERP) */
-  contractItemCodes: string[]
-  lines: { itemIndex: number; code: string; quantity: string; sequence: string | null; trackingCode: number | null }[]
+  /** item = número do item do contrato no ERP */
+  lines: { item: number; code: string; quantity: string; sequence: string | null; trackingCode: number | null }[]
 }
 
 /** Processo de pagamento do Assistente de Pagamentos (ProcessoPagamento/GerarProcesso no UAU) */
@@ -186,8 +193,12 @@ export interface ERPProvider {
   pushContract(payload: ErpContractPayload): Promise<{ erpContractId: string }>
   /** Anexa ao contrato os arquivos que ainda não estão nele no ERP (pelo nome) */
   pushAttachments(payload: ErpAttachmentsPayload): Promise<void>
-  /** Grava a estrutura e as linhas que faltam, avisando cada passo para a retomada. */
-  pushStructure(payload: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void>
+  /** Contratos da obra com itens de serviço (IS), para medir */
+  listServiceContracts(key: { company: string; work: string }): Promise<ErpServiceContract[]>
+  /** Quantidade já medida no ERP por item do contrato */
+  measuredQuantities(key: { company: string; contract: number }): Promise<Map<number, string>>
+  /** Estrutura ligada a cada contrato da obra (chave = número do contrato) */
+  listContractStructures(key: { company: string; work: string }): Promise<Map<number, ErpContractStructure>>
   /** Grava os acompanhamentos que faltam (onTracking) e a medição; retorna o número da medição. */
   pushMeasurement(payload: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }>
   /** Listas para o seletor de "Nova obra" (empresas e obras ativas), ordenadas */

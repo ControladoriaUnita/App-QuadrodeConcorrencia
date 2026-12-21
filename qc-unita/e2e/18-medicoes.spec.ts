@@ -1,0 +1,38 @@
+import { MODULO_MEDICOES } from '../src/lib/modules'
+import { abrirAlpha, entrarComo, expect, nav, test } from './fixtures'
+
+// Contratos e estrutura vêm do UAU simulado (contrato 501 com a Torre A; 502 sem estrutura).
+
+test('medição: engenheira lança por pavimento, gerente aprova e a medição vai ao UAU', async ({ page }) => {
+  test.skip(!MODULO_MEDICOES, 'Medições fora do menu')
+  await abrirAlpha(page)
+  await entrarComo(page, 'Marina Costa')
+  await nav(page).getByRole('link', { name: 'Medições de contratos' }).click()
+  await expect(page.getByRole('combobox', { name: 'Contrato (UAU)' })).toContainText('nº 501')
+
+  await page.getByRole('button', { name: 'Nova medição' }).click()
+  await page.getByRole('radiogroup', { name: 'Visão' }).getByText('Tabela').click()
+  await page.getByLabel('IS00101 no pavimento 01.02').fill('10')
+  await page.getByRole('button', { name: 'Salvar e enviar para aprovação' }).click()
+  const linha = page.getByRole('row').filter({ hasText: 'IS00101' })
+  await expect(linha).toContainText('Em aprovação')
+  await expect(linha).toContainText('2º pavimento')
+
+  await entrarComo(page, 'Roberto Lima')
+  await linha.getByRole('button', { name: 'Aprovar' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Aprovar' }).click()
+  await expect(linha).toContainText('Aprovada')
+
+  await entrarComo(page, 'Marina Costa')
+  await linha.getByRole('button', { name: 'Enviar ao UAU' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Enviar ao UAU' }).click()
+  await expect(linha).toContainText('No UAU · nº')
+  await expect(linha.getByRole('button', { name: 'Excluir' })).toHaveCount(0)
+})
+
+test('sem o módulo, Medições não aparece no menu', async ({ page }) => {
+  test.skip(MODULO_MEDICOES, 'módulo liberado')
+  await abrirAlpha(page)
+  await entrarComo(page, 'Lucas · Controladoria')
+  await expect(nav(page).getByRole('link', { name: 'Medições de contratos' })).toHaveCount(0)
+})

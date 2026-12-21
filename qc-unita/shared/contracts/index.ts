@@ -661,7 +661,7 @@ export interface WorkListDTO<T> {
 export type RequestKind = 'material' | 'labor'
 export type RequestOrigin = 'work' | 'procurement'
 /** competition = contratação; deviation = desvio (somado à contratação); addendum = aditivo/distrato; deadline = só prazo */
-export type ApprovalFlowKind = 'competition' | 'deviation' | 'addendum' | 'deadline' | 'payment'
+export type ApprovalFlowKind = 'competition' | 'deviation' | 'addendum' | 'deadline' | 'payment' | 'measurement'
 
 export interface ApprovalDirectorDTO {
   id: string
@@ -704,7 +704,7 @@ export interface ApprovalConfigDTO {
 }
 
 export const saveApprovalFlowSchema = z.object({
-  kind: z.enum(['competition', 'deviation', 'addendum', 'deadline', 'payment']),
+  kind: z.enum(['competition', 'deviation', 'addendum', 'deadline', 'payment', 'measurement']),
   name: z.string().trim().min(3, 'Dê um nome ao fluxo').max(120),
   origin: z.enum(['work', 'procurement']).nullable(),
   requestKind: z.enum(['material', 'labor']).nullable(),
@@ -1282,8 +1282,6 @@ export interface ContractListItemDTO {
   startOn: string
   endOn: string
   erpContractId: string | null
-  /** Estrutura (torres e pavimentos) usada nas medições do contrato */
-  structureId?: string | null
   updatedAt: string
 }
 
@@ -1295,6 +1293,8 @@ export interface ApprovalInboxDTO {
   contracts: ContractListItemDTO[]
   /** Processos do Assistente de Pagamentos em que é a vez do usuário decidir */
   payments: { id: string; workId: string; workCode: string; code: string; supplierName: string | null; total: string; stepName: string }[]
+  /** Medições de contrato em que é a vez do usuário decidir */
+  measurements: { id: string; workId: string; workCode: string; contractNumber: number; number: number; total: string; stepName: string }[]
 }
 
 export interface ContractRequestDTO {
@@ -1330,8 +1330,6 @@ export interface ContractRequestDTO {
   advanceCap: string | null
   /** Pedidos de adiantamento gravados no UAU ("material:123,servico:456") */
   erpAdvanceOrders: string | null
-  /** Estrutura da obra (torres e pavimentos) usada nas medições deste contrato */
-  structureId: string | null
   submittedAt: string | null
   submittedByName: string | null
   sentToErpAt: string | null
@@ -1469,7 +1467,7 @@ export interface ApiErrorBody {
 
 // ----------------------------------------------------------------------------- anexos
 /** Onde o anexo está pendurado (mesma lista do check em public.attachments) */
-export const ATTACHMENT_ENTITIES = ['work', 'budget', 'competition', 'competition_revision', 'supplier_proposal', 'supplier', 'contract_request', 'contract_addendum', 'payment_request'] as const
+export const ATTACHMENT_ENTITIES = ['work', 'budget', 'competition', 'competition_revision', 'supplier_proposal', 'supplier', 'contract_request', 'contract_addendum', 'payment_request', 'contract_measurement'] as const
 export type AttachmentEntity = (typeof ATTACHMENT_ENTITIES)[number]
 export const ATTACHMENT_CATEGORIES = ['proposal', 'memorial', 'addendum', 'supplier_document', 'contract', 'other'] as const
 export type AttachmentCategory = (typeof ATTACHMENT_CATEGORIES)[number]
@@ -1658,48 +1656,49 @@ const quoteFile = {
 export const quoteUploadSchema = z.object(quoteFile)
 export const quoteConfirmUploadSchema = z.object({ ...quoteFile, storagePath: z.string().min(10).max(600) })
 
-// ----------------------------------------------------------------------------- estruturas e medições
-/** Linha de estrutura do UAU: nível (torre) ou item (pavimento), com o código do item de estrutura */
+// ----------------------------------------------------------------------------- medições
+/** Linha da estrutura do contrato no UAU: nível (torre) ou item (pavimento) */
 export interface StructureEntryDTO {
   sequence: string
   kind: 'level' | 'item'
   itemCode: string
   itemDescription: string
-  /** Já gravada na estrutura do UAU */
-  sent?: boolean
 }
 
-export interface WorkStructureDTO {
-  id: string
-  workId: string
+/** Contrato de serviço da obra lido do UAU (lista para escolher) */
+export interface MeasurementContractSummaryDTO {
+  number: number
+  object: string
+  supplierName: string
+}
+
+/** Item de serviço (IS) do contrato no UAU; measured = já medido no UAU */
+export interface MeasurementContractItemDTO {
+  item: number
+  code: string
   description: string
-  entries: StructureEntryDTO[]
-  /** Código da estrutura no UAU */
-  erpCode: number | null
-  sentAt: string | null
-  updatedAt: string
+  unit: string
+  quantity: string
+  unitPrice: string
+  measured: string
 }
 
-export const saveStructureSchema = z.object({
-  description: z.string().trim().min(1, 'Informe a descrição').max(120),
-  entries: z
-    .array(
-      z.object({
-        sequence: z.string().trim().regex(/^\d{1,3}(\.\d{1,3})*$/, 'Sequência como 01, 01.01…'),
-        kind: z.enum(['level', 'item']),
-        itemCode: z.string().trim().min(1, 'Informe o código do item').max(20),
-        itemDescription: z.string().trim().min(1, 'Informe a descrição do item').max(120),
-      }),
-    )
-    .min(1, 'Inclua ao menos uma linha')
-    .max(500)
-    .refine((e) => new Set(e.map((x) => x.sequence)).size === e.length, 'Sequência repetida'),
-})
-export type SaveStructureInput = z.infer<typeof saveStructureSchema>
+export interface MeasurementContractDTO extends MeasurementContractSummaryDTO {
+  supplierCode: string
+  items: MeasurementContractItemDTO[]
+  /** Estrutura ligada ao contrato no UAU (Consulta Geral); null = mede no total */
+  structure: { code: number; entries: StructureEntryDTO[] } | null
+  /** Contrato do app com múltiplos fornecedores: quem pode receber a medição; vazio = o contratado */
+  suppliers: { id: string; name: string; erpId: string | null }[]
+}
 
-/** Linha da medição: item do contrato, quantidade medida (e o % do contratado, se foi por %) */
+export type MeasurementStatus = 'draft' | 'submitted' | 'approved' | 'rejected'
+
+/** Linha da medição: item do contrato no UAU, quantidade medida (e o % do contratado, se foi por %) */
 export interface MeasurementLineDTO {
-  contractItemId: string
+  item: number
+  code: string
+  unitPrice: string
   quantity: string
   /** 0 a 1, quando a quantidade veio de um percentual do contratado */
   percent: string | null
@@ -1711,20 +1710,30 @@ export interface MeasurementLineDTO {
 
 export interface MeasurementDTO {
   id: string
-  contractRequestId: string
+  workId: string
+  contractNumber: number
   number: number
+  status: MeasurementStatus
   periodStart: string
   periodEnd: string
   /** Fornecedor da medição em contrato com múltiplos (null = o contratado principal) */
   supplierId: string | null
-  structureId: string | null
   notes: string | null
   lines: MeasurementLineDTO[]
+  total: string
+  approvals: ApprovalDTO[]
   /** Número da medição no UAU */
   erpNumber: number | null
   sentAt: string | null
   createdAt: string
   createdByName: string | null
+  can: { edit: boolean; remove: boolean; submit: boolean; decide: boolean; send: boolean }
+}
+
+export interface MeasurementContractDetailDTO {
+  contract: MeasurementContractDTO
+  measurements: MeasurementDTO[]
+  canManage: boolean
 }
 
 export const saveMeasurementSchema = z
@@ -1732,13 +1741,11 @@ export const saveMeasurementSchema = z
     periodStart: isoDate,
     periodEnd: isoDate,
     supplierId: uuid.nullable().optional(),
-    /** Ignorado: a medição usa a estrutura do contrato (mantido para clientes antigos) */
-    structureId: uuid.nullable().optional(),
     notes: z.string().trim().max(2000).nullable(),
     lines: z
       .array(
         z.object({
-          contractItemId: uuid,
+          item: z.number().int().positive(),
           quantity: decimalString.refine((v) => Number(v) > 0, 'Quantidade deve ser maior que zero'),
           percent: ratioString.nullable(),
           sequence: z.string().trim().max(40).nullable(),
@@ -1749,8 +1756,6 @@ export const saveMeasurementSchema = z
   })
   .refine((d) => d.periodEnd >= d.periodStart, { message: 'O fim do período vem antes do início', path: ['periodEnd'] })
 export type SaveMeasurementInput = z.infer<typeof saveMeasurementSchema>
-
-export const setContractStructureSchema = z.object({ structureId: uuid.nullable() })
 
 // ----------------------------------------------------------------------------- backup no SharePoint
 export const saveBackupSettingsSchema = z.object({

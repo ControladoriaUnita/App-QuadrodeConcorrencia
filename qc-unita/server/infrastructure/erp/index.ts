@@ -20,7 +20,10 @@ export function createUauProvider(env: NodeJS.ProcessEnv = process.env): UauERPP
     integrationToken: envValue('UAU_INTEGRATION_TOKEN', env)!,
     login: envValue('UAU_LOGIN', env)!,
     password: envValue('UAU_PASSWORD', env)!,
-  }, { retentionDiscountCode: envValue('UAU_RETENTION_DISCOUNT_CODE', env) || undefined })
+  }, {
+    retentionDiscountCode: envValue('UAU_RETENTION_DISCOUNT_CODE', env) || undefined,
+    structureQueryId: envValue('UAU_CONSULTA_ESTRUTURA_ID', env) || undefined,
+  })
 }
 
 let cached: ERPProvider | null = null

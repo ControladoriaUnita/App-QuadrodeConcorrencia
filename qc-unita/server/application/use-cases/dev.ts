@@ -32,10 +32,8 @@ async function check(repos: Repositories, entity: DevEntity, id: string, action:
     if (!c) throw notFound('Solicitação de contrato')
     if (!reopen) return
     draft(c.status)
-    // Editar refaz os itens do contrato, e aditivos e medições apontam para eles
-    if (c.addenda.length || (await repos.measurements.list(id)).length) {
-      throw blocked('Este contrato tem aditivo, distrato ou medição ligados aos itens. Exclua-os antes de reabrir o contrato.')
-    }
+    // Editar refaz os itens do contrato, e aditivos apontam para eles
+    if (c.addenda.length) throw blocked('Este contrato tem aditivo ou distrato ligado aos itens. Exclua-os antes de reabrir o contrato.')
     const others = (await repos.contracts.list({ competitionId: c.competition.id })).filter((x) => x.id !== id && x.status !== 'cancelled')
     if (c.status === 'cancelled' && others.some((x) => x.supplierId === c.supplier.id)) throw blocked('Já existe outra solicitação ativa desta empresa neste QC.')
   } else if (entity === 'addendum') {

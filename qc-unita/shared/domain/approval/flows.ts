@@ -21,7 +21,7 @@ import { Decimal } from '../decimal'
 import { DomainError } from '../competition/revision'
 import type { ApprovalInstance } from './approval-flow'
 
-export type FlowKind = 'competition' | 'deviation' | 'addendum' | 'deadline' | 'payment'
+export type FlowKind = 'competition' | 'deviation' | 'addendum' | 'deadline' | 'payment' | 'measurement'
 export type RequestKind = 'material' | 'labor'
 export type RequestOrigin = 'work' | 'procurement'
 
@@ -33,6 +33,7 @@ export const FLOW_KIND_LABEL: Record<FlowKind, string> = {
   addendum: 'Aditivo / distrato',
   deadline: 'Aditivo de prazo contratual',
   payment: 'Assistente de pagamento',
+  measurement: 'Medição de contrato',
 }
 
 export interface FlowStepLike {

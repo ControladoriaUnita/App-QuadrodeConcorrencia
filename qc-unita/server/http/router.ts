@@ -50,8 +50,6 @@ import {
   saveOutOfScopeSchema,
   saveMeasurementSchema,
   savePaymentSchema,
-  setContractStructureSchema,
-  saveStructureSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
   saveUserAccessSchema,
@@ -122,6 +120,7 @@ function route(method: string, path: string, handler: Handler, status = 200) {
 
 const parse = <S extends ZodTypeAny>(schema: S, data: unknown): z.infer<S> => schema.parse(data)
 const uuidParam = z.string().uuid()
+const contractNumberParam = z.coerce.number().int().positive()
 
 /** Avisa por e-mail depois da operação gravada (ver notifications.ts); não derruba a resposta */
 const notify = (r: Pick<Parameters<Handler>[0], 'req' | 'elevated' | 'ctx'>, build: Parameters<typeof notices.deliver>[1]) =>
@@ -219,18 +218,6 @@ route('DELETE', '/works/:id/out-of-scope/:costId', async ({ repos, ctx, params }
   await outOfScope.deleteOutOfScope(repos, ctx, parse(uuidParam, params.id), parse(uuidParam, params.costId))
   return { ok: true }
 })
-route('GET', '/works/:id/structures', async ({ repos, ctx, params }) => measurements.listStructures(repos, ctx, parse(uuidParam, params.id)))
-route('POST', '/works/:id/structures', async ({ repos, ctx, params, body }) =>
-  measurements.createStructure(repos, ctx, parse(uuidParam, params.id), parse(saveStructureSchema, await body())), 201)
-route('PUT', '/structures/:id', async ({ repos, ctx, params, body }) => {
-  await measurements.updateStructure(repos, ctx, parse(uuidParam, params.id), parse(saveStructureSchema, await body()))
-  return { ok: true }
-})
-route('DELETE', '/structures/:id', async ({ repos, ctx, params }) => {
-  await measurements.deleteStructure(repos, ctx, parse(uuidParam, params.id))
-  return { ok: true }
-})
-route('POST', '/structures/:id/erp', async ({ repos, ctx, params }) => measurements.sendStructureToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('GET', '/works/:id/overview', async ({ repos, ctx, params }) => works.getWorkOverview(repos, ctx, parse(uuidParam, params.id)))
 route('GET', '/works/:id/packages', async ({ repos, ctx, params }) => catalog.listPackages(repos, ctx, parse(uuidParam, params.id)))
 // IPs (vínculos de planejamento) e insumos da obra: UAU, ou o orçamento importado como alternativa
@@ -365,21 +352,23 @@ route('POST', '/contracts/:id/erp', async ({ repos, ctx, params, ...r }) => {
   await notify({ ...r, ctx }, (d) => notices.contractChanged(d, id, 'sent'))
   return result
 })
-route('PUT', '/contracts/:id/structure', async ({ repos, ctx, params, body }) => {
-  await measurements.setContractStructure(repos, ctx, parse(uuidParam, params.id), parse(setContractStructureSchema, await body()).structureId)
-  return { ok: true }
-})
-route('GET', '/contracts/:id/measurements', async ({ repos, ctx, params }) => measurements.listMeasurements(repos, ctx, parse(uuidParam, params.id)))
-route('POST', '/contracts/:id/measurements', async ({ repos, ctx, params, body }) =>
-  measurements.createMeasurement(repos, ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body())), 201)
+// Medições de contratos do UAU
+route('GET', '/works/:id/measurement-contracts', async ({ repos, ctx, params }) => measurements.listMeasurementContracts(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('GET', '/works/:id/measurement-contracts/:number', async ({ repos, ctx, params }) =>
+  measurements.getMeasurementContract(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(contractNumberParam, params.number)))
+route('POST', '/works/:id/measurement-contracts/:number/measurements', async ({ repos, ctx, params, body }) =>
+  measurements.createMeasurement(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(contractNumberParam, params.number), parse(saveMeasurementSchema, await body())), 201)
 route('PUT', '/measurements/:id', async ({ repos, ctx, params, body }) => {
-  await measurements.updateMeasurement(repos, ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body()))
+  await measurements.updateMeasurement(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body()))
   return { ok: true }
 })
 route('DELETE', '/measurements/:id', async ({ repos, ctx, params }) => {
   await measurements.deleteMeasurement(repos, ctx, parse(uuidParam, params.id))
   return { ok: true }
 })
+route('POST', '/measurements/:id/submit', async ({ repos, ctx, params }) => measurements.submitMeasurement(repos, ctx, parse(uuidParam, params.id)))
+route('POST', '/measurements/:id/decide', async ({ repos, ctx, params, body }) =>
+  measurements.decideMeasurement(repos, ctx, parse(uuidParam, params.id), parse(decideAddendumSchema, await body())))
 route('POST', '/measurements/:id/erp', async ({ repos, ctx, params }) => measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 // Assistente de Pagamentos
 route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))

@@ -62,13 +62,14 @@ const PERMISSIONS: Record<string, string> = {
   'contract.planning': 'Editar os vínculos de planejamento (IP) dos itens do contrato',
   'payment.read': 'Ver o Assistente de Pagamentos',
   'payment.manage': 'Lançar processos no Assistente de Pagamentos',
+  'measurement.manage': 'Lançar medições de contrato',
 }
 const ALL_PERMS = Object.keys(PERMISSIONS)
 
 const MATRIX: Record<string, string[]> = {
   admin: ALL_PERMS,
-  procurement: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'supplier.manage', 'competition.read', 'competition.create', 'competition.edit', 'proposal.edit', 'competition.submit', 'approval.decide', 'contract.read', 'contract.manage', 'attachment.upload', 'audit.read', 'payment.read', 'payment.manage'],
-  engineering: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'competition.read', 'competition.edit', 'approval.decide', 'contract.read', 'attachment.upload', 'payment.read', 'payment.manage'],
+  procurement: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'supplier.manage', 'competition.read', 'competition.create', 'competition.edit', 'proposal.edit', 'competition.submit', 'approval.decide', 'contract.read', 'contract.manage', 'attachment.upload', 'audit.read', 'payment.read', 'payment.manage', 'measurement.manage'],
+  engineering: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'competition.read', 'competition.edit', 'approval.decide', 'contract.read', 'attachment.upload', 'payment.read', 'payment.manage', 'measurement.manage'],
   manager: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read', 'payment.read'],
   director: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read', 'payment.read'],
   viewer: ['work.read', 'budget.read', 'competition.read'],
@@ -145,6 +146,7 @@ async function seed(db: MemoryDb) {
   flow('addendum', 'Aditivo / distrato', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   flow('deadline', 'Aditivo de prazo contratual', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   flow('payment', 'Assistente de pagamento (padrão)', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
+  flow('measurement', 'Medição de contrato (padrão)', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   for (const [code, name] of CONTRACT_TYPES) db.put('contract_types', { id: uid(), code, name, directBilling: code === 'CTD04' || code === 'CTD10' })
 
   // ------------------------------------------------------------------ ERP mock

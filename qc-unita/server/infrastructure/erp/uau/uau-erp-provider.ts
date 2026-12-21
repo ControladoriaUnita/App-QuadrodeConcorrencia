@@ -2,7 +2,7 @@
  * ERPProvider da UAU. Implementa a leitura de fornecedores e do cadastro de insumos (sincronização),
  * as listas de empresas e obras ativas (seletor de "Nova obra"), os insumos do orçamento de uma
  * obra e a criação do contrato da solicitação concluída (CriarContrato, com o vínculo de cada IP ao
- * serviço do planejamento), o adiantamento (pedido de compra), a estrutura e a medição; o resto lança ErpNotConfiguredError e fica fora da sincronização "Tudo".
+ * serviço do planejamento), o adiantamento (pedido de compra), a leitura dos contratos e da estrutura para medir e a medição; o resto lança ErpNotConfiguredError e fica fora da sincronização "Tudo".
  */
 import { Decimal } from '../../../../shared/domain/decimal'
 import { AppError } from '../../../application/context'
@@ -11,9 +11,10 @@ import {
   ErpNotConfiguredError,
   type ErpAttachmentsPayload,
   type ErpContractPayload,
+  type ErpContractStructure,
   type ErpMeasurementPayload,
   type ErpPaymentPayload,
-  type ErpStructurePayload,
+  type ErpServiceContract,
   type ERPProvider,
   type ErpCompany,
   type ErpMaterial,
@@ -28,6 +29,8 @@ import { selectUauSuppliers } from './uau-suppliers'
 export interface UauProviderOptions {
   /** Código do desconto de retenção técnica no cadastro do UAU (a API não lista os descontos); padrão 012 */
   retentionDiscountCode?: string
+  /** Id da Consulta Geral do UAU que devolve a estrutura de cada contrato da obra; sem ele, mede sem estrutura */
+  structureQueryId?: string
   /**
    * Códigos de pessoa por chamada (cod_pes). 500 ≈ 0,7 s na UAU; faixas de 1.000–2.000
    * (respostas de 2–4 MB) às vezes levam 15–45 s, então faixas menores saem bem mais rápidas.
@@ -50,15 +53,16 @@ const PLANNING_SERVICES_ROUTE = 'Planejamento/ConsultarServicoPlanejamentoPorObr
 /** Com só Empresa/Obra/Produto/Contrato devolve todos os IPs do planejamento, com Item e Serviço */
 const PLANNING_INPUTS_ROUTE = 'Planejamento/ConsultarSaldoSIPlanejada'
 const CREATE_CONTRACT_ROUTE = 'ContratoMaterialServico/CriarContrato'
-const CONTRACT_ITEMS_ROUTE = 'ContratoMaterialServico/ConsultarItensContrato'
 const ATTACHMENT_LIST_ROUTE = 'Anexo/ListaArquivoPorChave'
 const ATTACHMENT_DIRS_ROUTE = 'Anexo/ListarDiretorios'
 const ATTACHMENT_ROUTE = 'Anexo/AnexarArquivosBase64Request'
 /** Pasta quando a empresa não tem pasta própria nos anexos do UAU (a API só grava dentro das existentes) */
 const FALLBACK_ATTACHMENT_FOLDER = '1-UNITA\\UNITA\\3-Suprimentos\\QC Unita'
-const STRUCTURE_ITEM_ROUTE = 'Estrutura/InserirItemDeEstrutura'
-const STRUCTURE_ROUTE = 'Estrutura/InserirEstrutura'
-const STRUCTURE_ENTRY_ROUTE = 'Estrutura/InserirItemNaEstrutura'
+/** Com contratos vazio, todos os contratos da obra com itens, quantidades e preços */
+const WORK_CONTRACTS_ROUTE = 'ContratoMaterialServico/ConsultarSaldoReajustadoPorItemContrato'
+const MEASURED_ITEMS_ROUTE = 'Medicao/ConsultarItensMedicaoPorContrato'
+/** Consulta Geral salva no UAU (a API não lê a estrutura ligada ao contrato) */
+const SAVED_QUERY_ROUTE = 'RotinasGerais/ExecutarConsultaGeral'
 const TRACKING_ROUTE = 'AcompanhamentosServicos/AcompanharServicoContrato'
 const TRACKING_READ_ROUTE = 'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico'
 const MEASUREMENT_ROUTE = 'Medicao/ManterMedicao'
@@ -72,6 +76,7 @@ export class UauERPProvider implements ERPProvider {
   private readonly client: UauClient
   private readonly login: string
   private readonly retentionDiscountCode: string
+  private readonly structureQueryId: string | undefined
   private readonly rangeSize: number
   private readonly maxCode: number
   private readonly stopAfterEmptyCodes: number
@@ -82,6 +87,7 @@ export class UauERPProvider implements ERPProvider {
     this.client = new UauClient(config)
     this.login = config.login
     this.retentionDiscountCode = opts.retentionDiscountCode ?? '012'
+    this.structureQueryId = opts.structureQueryId
     this.rangeSize = opts.rangeSize ?? 500
     this.maxCode = opts.maxCode ?? 200_000
     this.stopAfterEmptyCodes = opts.stopAfterEmptyCodes ?? 4000
@@ -308,33 +314,65 @@ export class UauERPProvider implements ERPProvider {
     }
   }
 
+  /** Contratos da obra com itens de serviço (IS); os sem serviço ficam de fora */
+  async listServiceContracts(key: { company: string; work: string }): Promise<ErpServiceContract[]> {
+    const res = await this.client.call(WORK_CONTRACTS_ROUTE, { empresa: Number(key.company), obra: key.work, contratos: [], situacoes: [] }, { timeoutMs: 60_000 })
+    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler os contratos da obra ${key.work}.${describe(res.data)}`)
+    return extractRows(res.data)
+      .map((c) => ({
+        number: Number(c.Contrato),
+        object: str(c.Objeto),
+        supplierCode: str(c.CodContratado),
+        supplierName: str(c.Contratado),
+        items: (Array.isArray(c.Itens) ? (c.Itens as Record<string, unknown>[]) : [])
+          .filter((i) => /^IS/i.test(str(i.Codigo)))
+          .map((i) => ({
+            item: Number(i.Item),
+            code: str(i.Codigo).toUpperCase(),
+            description: str(i.Descricao),
+            unit: str(i.Unid),
+            quantity: Decimal.from(String(i.Qtde ?? 0)).toDb(),
+            unitPrice: Decimal.from(String(i.Preco_Unit ?? 0)).toDb(),
+          })),
+      }))
+      .filter((c) => c.number > 0 && c.items.length)
+      .sort((a, b) => b.number - a.number)
+  }
+
+  /** Quantidade já medida no UAU por item do contrato (todas as medições, abertas ou aprovadas) */
+  async measuredQuantities(key: { company: string; contract: number }): Promise<Map<number, string>> {
+    const res = await this.client.call(MEASURED_ITEMS_ROUTE, { empresa: Number(key.company), contrato: key.contract }, { timeoutMs: 30_000 })
+    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler as medições do contrato ${key.contract}.${describe(res.data)}`)
+    const out = new Map<number, Decimal>()
+    for (const r of extractRows(res.data)) {
+      const item = Number(r.ItensCont_Item)
+      out.set(item, (out.get(item) ?? Decimal.from(0)).plus(String(r.Qtde_Item ?? 0)))
+    }
+    return new Map([...out].map(([k, v]) => [k, v.toDb()]))
+  }
+
   /**
-   * Estrutura (torres e pavimentos): cadastra os itens de estrutura, cria a estrutura e grava as
-   * linhas (nível = 0, item = 1) na ordem da sequência. Item de estrutura já cadastrado segue.
+   * Estrutura de cada contrato da obra pela Consulta Geral do UAU (UAU_CONSULTA_ESTRUTURA_ID), com os
+   * parâmetros Empresa e Obra. Colunas esperadas: Contrato, Estrutura (código), Sequencia, Tipo
+   * (0 = nível, 1 = item), CodItem e Descricao (sem diferenciar maiúsculas).
    */
-  async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void> {
-    const pending = p.entries.filter((e) => !e.sent).sort((a, b) => a.sequence.localeCompare(b.sequence, 'pt-BR', { numeric: true }))
-    const items = new Map(pending.map((e) => [e.itemCode, e.itemDescription]))
-    for (const [codigoItem, descricaoItem] of items) {
-      const res = await this.client.call(STRUCTURE_ITEM_ROUTE, { codigoItem, descricaoItem }, { timeoutMs: 20_000 })
-      if (!res.ok && !/existe|cadastrad/i.test(describe(res.data))) {
-        throw uauError(`O UAU recusou o item de estrutura ${codigoItem} (HTTP ${res.status}).${describe(res.data)}`)
-      }
+  async listContractStructures(key: { company: string; work: string }): Promise<Map<number, ErpContractStructure>> {
+    const out = new Map<number, ErpContractStructure>()
+    if (!this.structureQueryId) return out
+    const body = { Id: Number(this.structureQueryId), Personalizado: 1, Parameters: ['Empresa', key.company, 'Obra', `'${key.work.replace(/'/g, '')}'`] }
+    const res = await this.client.call(SAVED_QUERY_ROUTE, body, { timeoutMs: 30_000 })
+    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} na Consulta Geral das estruturas (Id ${this.structureQueryId}).${describe(res.data)}`)
+    for (const raw of extractRows(res.data)) {
+      const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k.toLowerCase(), v]))
+      const contract = Number(r.contrato)
+      const code = Number(r.estrutura)
+      if (!(contract > 0 && code > 0) || !str(r.sequencia)) continue
+      const s = out.get(contract) ?? { code, entries: [] }
+      s.entries.push({ sequence: str(r.sequencia), kind: Number(r.tipo) === 0 ? 'level' : 'item', itemCode: str(r.coditem), itemDescription: str(r.descricao) || str(r.coditem) })
+      out.set(contract, s)
     }
-    let code = p.erpCode
-    if (code === null) {
-      const res = await this.client.call(STRUCTURE_ROUTE, { descricao: p.description }, { timeoutMs: 20_000 })
-      const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
-      code = Number(row?.codigoEstrutura)
-      if (!res.ok || !(code > 0)) throw uauError(`O UAU recusou a estrutura "${p.description}" (HTTP ${res.status}).${describe(res.data)}`)
-      await progress.onCreated(code)
-    }
-    for (const e of pending) {
-      const body = { codigoEstrutura: code, tipoEstrutura: e.kind === 'level' ? 0 : 1, sequencia: e.sequence, codigoItem: e.itemCode }
-      const res = await this.client.call(STRUCTURE_ENTRY_ROUTE, body, { timeoutMs: 20_000 })
-      if (!res.ok) throw uauError(`O UAU recusou a linha ${e.sequence} da estrutura (HTTP ${res.status}).${describe(res.data)}`)
-      await progress.onEntry(e.sequence)
-    }
+    for (const s of out.values()) s.entries.sort((a, b) => a.sequence.localeCompare(b.sequence, 'pt-BR', { numeric: true }))
+    return out
   }
 
   /**
@@ -342,7 +380,6 @@ export class UauERPProvider implements ERPProvider {
    * em aberto com esses acompanhamentos. O financeiro (aprovação e pagamento) segue no UAU.
    */
   async pushMeasurement(p: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }> {
-    const itemNumbers = await this.contractItemNumbers(p.company, p.erpContractId, p.contractItemCodes)
     const [ys, ms, ds] = p.periodStart.split('-')
     const [ye, me, de] = p.periodEnd.split('-')
     const codes: number[] = []
@@ -351,7 +388,7 @@ export class UauERPProvider implements ERPProvider {
         codes.push(l.trackingCode)
         continue
       }
-      const item = itemNumbers[l.itemIndex]!
+      const item = l.item
       const body = {
         empresa: Number(p.company),
         obra: p.work,
@@ -389,7 +426,7 @@ export class UauERPProvider implements ERPProvider {
       UltimaMedicao: 0,
       Status: 0,
       // Item = número do item do contrato no UAU (não a ordem da linha): o mesmo item pode vir em vários pavimentos
-      Itens: codes.map((CodigoAcompanhamento, i) => ({ Item: itemNumbers[p.lines[i]!.itemIndex]!, CodigoAcompanhamento })),
+      Itens: codes.map((CodigoAcompanhamento, i) => ({ Item: p.lines[i]!.item, CodigoAcompanhamento })),
     }
     const res = await this.client.call(MEASUREMENT_ROUTE, body, { timeoutMs: 45_000 })
     if (!res.ok) throw uauError(`O UAU recusou a medição (HTTP ${res.status}).${describe(res.data)} Os acompanhamentos ficaram gravados; envie de novo depois de corrigir.`)
@@ -397,17 +434,6 @@ export class UauERPProvider implements ERPProvider {
     const number = Number(row?.NumeroMedicao)
     if (!(number > 0)) throw uauError('O UAU respondeu sem o número da medição. Confira no UAU antes de enviar de novo.')
     return { erpNumber: number }
-  }
-
-  /** Números dos itens do contrato no UAU, na ordem do app (a mesma da gravação); confere os códigos. */
-  private async contractItemNumbers(company: string, contract: string, codes: string[]): Promise<number[]> {
-    const res = await this.client.call(CONTRACT_ITEMS_ROUTE, { empresa: Number(company), contrato: Number(contract) }, { timeoutMs: 30_000 })
-    if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} ao ler os itens do contrato ${contract}.${describe(res.data)}`)
-    const rows = extractRows(res.data).sort((a, b) => Number(a.Item_itens) - Number(b.Item_itens))
-    if (rows.length !== codes.length || rows.some((r, i) => str(r.Serv_itens).toUpperCase() !== codes[i]!.toUpperCase())) {
-      throw uauError(`Os itens do contrato ${contract} no UAU não batem com os do app (${rows.length} no UAU, ${codes.length} no app). Nada foi enviado.`)
-    }
-    return rows.map((r) => Number(r.Item_itens))
   }
 
   /** Acompanhamento recém-gravado: o maior código do item ainda sem medição e não usado nesta medição */

@@ -10,8 +10,8 @@
  * diária confere todos os QCs (o conteúdo é comparado pelo hash, só o que mudou sobe de novo).
  */
 import { createHash } from 'node:crypto'
-import type { AttachmentRecord, BackupDrive, BackupFolder, BackupState, CompetitionData, ContractData, Repositories } from '../ports'
-import type { BackupStatusDTO, MeasurementDTO, OutOfScopeCostDTO, AuditLogDTO } from '../../../shared/contracts'
+import type { AttachmentRecord, BackupDrive, BackupFolder, BackupState, CompetitionData, ContractData, MeasurementRecord, Repositories } from '../ports'
+import type { BackupStatusDTO, OutOfScopeCostDTO, AuditLogDTO } from '../../../shared/contracts'
 import { AppError, requireGlobalAdmin, type RequestContext } from '../context'
 import { approvalFlowPdf } from './approval-pdf'
 import { historyWorkbook, qcWorkbook } from './backup-workbook'
@@ -30,7 +30,7 @@ export interface QcSnapshot {
   currentRevisionId: string
   /** Cada revisão completa (mapa, referências, fornecedores, preços, aprovações, vínculos de IP) */
   revisions: Omit<CompetitionData, 'people' | 'contractTypes'>[]
-  contracts: (ContractData & { measurements: MeasurementDTO[] })[]
+  contracts: (ContractData & { measurements: MeasurementRecord[] })[]
   attachments: AttachmentRecord[]
   quoteInvites: Record<string, unknown>[]
   outOfScope: OutOfScopeCostDTO[]
@@ -50,7 +50,11 @@ export async function buildSnapshot(repos: Repositories, competitionId: string, 
     }),
   )
   const contracts = await Promise.all(
-    (await repos.contracts.list({ competitionId })).map(async (k) => ({ ...(await repos.contracts.get(k.id))!, measurements: await repos.measurements.list(k.id) })),
+    (await repos.contracts.list({ competitionId })).map(async (k) => ({
+      ...(await repos.contracts.get(k.id))!,
+      // Medições do contrato no UAU lançadas pelo app
+      measurements: k.erpContractId && /^\d+$/.test(k.erpContractId) ? await repos.measurements.list({ workId, contractNumber: Number(k.erpContractId) }) : [],
+    })),
   )
   const revisionIds = new Set(revisions.map((r) => r.revision.id))
   const supplierIds = new Set(revisions.flatMap((r) => r.suppliers.map((s) => s.id)))

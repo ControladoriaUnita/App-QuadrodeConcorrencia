@@ -15,6 +15,8 @@ import type {
   PaymentInstallmentDTO,
   PaymentItemDTO,
   PaymentStatus,
+  MeasurementLineDTO,
+  MeasurementStatus,
   BudgetLineDTO,
   BudgetImportInput,
   BudgetStructureDTO,
@@ -47,11 +49,7 @@ import type {
   UauWorkKeyDTO,
   UpdateItemInput,
   UpdateSupplierTermsInput,
-  MeasurementDTO,
-  SaveMeasurementInput,
-  SaveStructureInput,
   WorkDTO,
-  WorkStructureDTO,
 } from '../../shared/contracts'
 import type { ApprovalInstance, ApprovalStepConfig } from '../../shared/domain/approval/approval-flow'
 import type { BudgetSheetEntry, BudgetSheetKey, SheetBudget } from '../../shared/domain/budget/budget-sheet'
@@ -425,7 +423,6 @@ export interface ContractPatch {
   advanceOn?: string | null
   advanceCap?: string | null
   erpAdvanceOrders?: string | null
-  structureId?: string | null
   status?: ContractRequestStatus
   submittedAt?: string
   submittedBy?: string
@@ -621,21 +618,37 @@ export interface QuoteRepository {
   setDeadline(competitionId: string, deadline: string): Promise<void>
 }
 
-// ----------------------------------------------------------------------------- estruturas e medições
-export interface StructureRepository {
-  list(workId: string): Promise<WorkStructureDTO[]>
-  get(id: string): Promise<WorkStructureDTO | null>
-  create(workId: string, data: SaveStructureInput, actorId: string): Promise<string>
-  /** Conteúdo (rascunho) ou marcação do envio ao UAU */
-  update(id: string, patch: Partial<Pick<WorkStructureDTO, 'description' | 'entries' | 'erpCode' | 'sentAt'>>, actorId: string): Promise<void>
-  delete(id: string): Promise<void>
+// ----------------------------------------------------------------------------- medições (migration 040)
+/** Medição de um contrato do UAU como fica gravada; o plano de aprovação vai junto */
+export interface MeasurementRecord {
+  id: string
+  workId: string
+  contractNumber: number
+  number: number
+  status: MeasurementStatus
+  periodStart: string
+  periodEnd: string
+  supplierId: string | null
+  notes: string | null
+  lines: MeasurementLineDTO[]
+  total: string
+  approvals: ApprovalInstance[]
+  erpNumber: number | null
+  sentAt: string | null
+  submittedAt: string | null
+  createdAt: string
+  createdBy: string | null
 }
 
+export type MeasurementContent = Pick<MeasurementRecord, 'periodStart' | 'periodEnd' | 'supplierId' | 'notes' | 'lines' | 'total'>
+export type MeasurementPatch = Partial<MeasurementContent & Pick<MeasurementRecord, 'status' | 'approvals' | 'erpNumber' | 'sentAt' | 'submittedAt'> & { submittedBy: string }>
+
 export interface MeasurementRepository {
-  list(contractRequestId: string): Promise<MeasurementDTO[]>
-  get(id: string): Promise<MeasurementDTO | null>
-  create(contractRequestId: string, data: SaveMeasurementInput, actorId: string): Promise<string>
-  update(id: string, patch: Partial<Pick<MeasurementDTO, 'periodStart' | 'periodEnd' | 'supplierId' | 'structureId' | 'notes' | 'lines' | 'erpNumber' | 'sentAt'>>, actorId: string): Promise<void>
+  list(filter: { workId?: string; contractNumber?: number; status?: MeasurementStatus }): Promise<MeasurementRecord[]>
+  get(id: string): Promise<MeasurementRecord | null>
+  /** Número sequencial por contrato atribuído na gravação */
+  create(workId: string, contractNumber: number, data: MeasurementContent, actorId: string): Promise<string>
+  update(id: string, patch: MeasurementPatch, actorId: string): Promise<void>
   delete(id: string): Promise<void>
 }
 
@@ -711,7 +724,6 @@ export interface Repositories {
   outOfScope: OutOfScopeRepository
   approvalFlows: ApprovalFlowRepository
   quotes: QuoteRepository
-  structures: StructureRepository
   measurements: MeasurementRepository
   payments: PaymentRepository
   /** Correção do dev, sem as travas de situação (quem chama confere); devolve os arquivos dos anexos apagados */

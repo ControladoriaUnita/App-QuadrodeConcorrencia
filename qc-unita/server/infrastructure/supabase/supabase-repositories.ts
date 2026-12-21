@@ -36,7 +36,7 @@ import { createSupabaseOutOfScope } from './supabase-out-of-scope'
 import { createSupabaseContracts } from './supabase-contracts'
 import { createSupabaseQuotes } from './supabase-quotes'
 import { createSupabaseBackup } from './supabase-backup'
-import { createSupabaseMeasurements, createSupabaseStructures } from './supabase-measurements'
+import { createSupabaseMeasurements } from './supabase-measurements'
 import { createSupabasePayments } from './supabase-payments'
 import { allPages, inParallel } from './pages'
 
@@ -299,7 +299,6 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
     outOfScope: createSupabaseOutOfScope(db),
     approvalFlows: createSupabaseApprovalFlows(db),
     quotes: createSupabaseQuotes(db),
-    structures: createSupabaseStructures(db),
     measurements: createSupabaseMeasurements(db),
     payments: createSupabasePayments(db),
     async devAction(entity, id, action, actorId, reason) {

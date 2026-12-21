@@ -6,7 +6,7 @@
  *    chamadas simultâneas compartilham o mesmo login; HTTP 401 renova o token uma vez.
  *  - Toda rota é POST em <base>/api/v1.0/<Controller>/<Metodo> com X-INTEGRATION-Authorization.
  *  - Somente leitura, com as exceções de WRITE_ROUTES: criar o contrato, os anexos,
- *    a estrutura, a medição (acompanhamento + medição) e o processo de pagamento a partir do app.
+ *    a medição (acompanhamento + medição), o processo de pagamento e a Consulta Geral das estruturas.
  */
 import { AppError } from '../../../application/context'
 
@@ -42,11 +42,10 @@ export const WRITE_ROUTES: ReadonlySet<string> = new Set([
   // Anexos do contrato (a consulta "ListaArquivoPorChave" não começa com um prefixo de leitura)
   'Anexo/ListaArquivoPorChave',
   'Anexo/AnexarArquivosBase64Request',
-  'Estrutura/InserirItemDeEstrutura',
-  'Estrutura/InserirEstrutura',
-  'Estrutura/InserirItemNaEstrutura',
   'AcompanhamentosServicos/AcompanharServicoContrato',
   'Medicao/ManterMedicao',
+  // Executa uma Consulta Geral já salva no UAU (só leitura; o SQL fica no UAU): estrutura dos contratos
+  'RotinasGerais/ExecutarConsultaGeral',
   // Assistente de Pagamentos (processo aprovado no app)
   'ProcessoPagamento/GerarProcesso',
 ])

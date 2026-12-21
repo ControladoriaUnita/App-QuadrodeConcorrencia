@@ -119,6 +119,33 @@ export function ApprovalInboxPage() {
             </div>
           </Card>
         )}
+        {!!q.data?.measurements.length && (
+          <Card>
+            <CardHeader title="Medições de contratos" description="Medições na sua vez de decidir." />
+            <div className="overflow-auto">
+              <table className="tabular w-full border-separate border-spacing-0 text-sm">
+                <thead>
+                  <tr>
+                    <th className={th}>Medição</th>
+                    <th className={th}>Obra</th>
+                    <th className={th}>Etapa</th>
+                    <th className={cn(th, 'text-right')}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {q.data.measurements.map((m) => (
+                    <tr key={m.id} {...row(() => navigate(`${workPath.measurements(m.workId)}?contrato=${m.contractNumber}&m=${m.id}`))}>
+                      <td className={cn(td, 'font-semibold')}>Contrato {m.contractNumber} · medição {m.number}</td>
+                      <td className={td}>{m.workCode}</td>
+                      <td className={td}>{m.stepName}</td>
+                      <td className={cn(td, 'text-right')}>{formatBRL(m.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
       </div>
     </div>
   )

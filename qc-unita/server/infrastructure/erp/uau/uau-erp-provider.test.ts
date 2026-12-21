@@ -256,7 +256,7 @@ describe('UauERPProvider.pushContract', () => {
   })
 })
 
-describe('UauERPProvider: adiantamento, estrutura e medição', () => {
+describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
   /** UAU simulada por rota; guarda o corpo de cada chamada */
   function fakeRoutes(answers: Record<string, (body: Record<string, unknown>) => unknown>) {
     const sent: { route: string; body: Record<string, unknown> }[] = []
@@ -272,7 +272,6 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     }))
     return sent
   }
-  const contractItems = () => [{ Item_itens: 1, Serv_itens: 'IS00002' }, { Item_itens: 2, Serv_itens: 'IM00010' }]
 
   it('anexos: vão para a pasta de contratos da obra, com a chave "Contrato <nº>", sem repetir o que já está no contrato', async () => {
     const sent = fakeRoutes({
@@ -330,41 +329,43 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     expect(sent.map((s) => s.route)).toEqual(['Anexo/ListaArquivoPorChave'])
   })
 
-  it('medição: itens do contrato no UAU diferentes dos do app barram antes de gravar', async () => {
-    const sent = fakeRoutes({ 'ContratoMaterialServico/ConsultarItensContrato': () => [{ Item_itens: 1, Serv_itens: 'IS00099' }] })
-    const p = {
-      company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', notes: null,
-      structureCode: null, contractItemCodes: ['IS00002'], lines: [{ itemIndex: 0, code: 'IS00002', quantity: '1', sequence: null, trackingCode: null }],
-    }
-    await expect(new UauERPProvider(config).pushMeasurement(p, async () => {})).rejects.toThrow('não batem com os do app')
-    expect(sent.some((x) => x.route.startsWith('AcompanhamentosServicos/'))).toBe(false)
+  it('contratos da obra: só os com serviço (IS), só os itens IS; medido no UAU somado por item do contrato', async () => {
+    const sent = fakeRoutes({
+      'ContratoMaterialServico/ConsultarSaldoReajustadoPorItemContrato': () => [
+        { Contrato: 5, Objeto: 'TOPOGRAFIA', CodContratado: 77, Contratado: 'MENSURAR', Itens: [{ Item: 1, Codigo: 'IS00002', Descricao: 'Topografia', Unid: 'dia', Qtde: 3.5, Preco_Unit: 1000 }, { Item: 2, Codigo: 'IM00010', Descricao: 'Estaca', Unid: 'un', Qtde: 1, Preco_Unit: 5 }] },
+        { Contrato: 14, Objeto: 'CESTA BÁSICA', CodContratado: 8, Contratado: 'NUTRIFAZ', Itens: [{ Item: 1, Codigo: 'IM04899', Descricao: 'Cesta', Unid: 'un', Qtde: 7, Preco_Unit: 235.85 }] },
+      ],
+      'Medicao/ConsultarItensMedicaoPorContrato': () => [{ ItensCont_Item: 1, Qtde_Item: 0.5 }, { ItensCont_Item: 1, Qtde_Item: 0.25 }, { ItensCont_Item: 2, Qtde_Item: 1 }],
+    })
+    const uau = new UauERPProvider(config)
+    expect(await uau.listServiceContracts({ company: '35', work: 'U002C' })).toEqual([
+      { number: 5, object: 'TOPOGRAFIA', supplierCode: '77', supplierName: 'MENSURAR', items: [{ item: 1, code: 'IS00002', description: 'Topografia', unit: 'dia', quantity: '3.5000', unitPrice: '1000.0000' }] },
+    ])
+    expect(sent[0]!.body).toEqual({ empresa: 35, obra: 'U002C', contratos: [], situacoes: [] })
+    expect([...(await uau.measuredQuantities({ company: '35', contract: 5 }))]).toEqual([[1, '0.7500'], [2, '1.0000']])
   })
 
-  it('estrutura: cadastra os itens, cria a estrutura e grava as linhas na ordem da sequência', async () => {
+  it('estrutura: sem o Id da Consulta Geral não chama o UAU; com ele, agrupa por contrato e ordena pela sequência', async () => {
     const sent = fakeRoutes({
-      'Estrutura/InserirItemDeEstrutura': () => 'ok',
-      'Estrutura/InserirEstrutura': () => ({ codigoEstrutura: 12, descricaoEstrutura: 'Torre A' }),
-      'Estrutura/InserirItemNaEstrutura': () => 'ok',
+      'RotinasGerais/ExecutarConsultaGeral': () => [
+        { CONTRATO: 5, Estrutura: 12, Sequencia: '01.02', Tipo: 1, CodItem: 'P2', Descricao: '2º pav' },
+        { contrato: 5, estrutura: 12, sequencia: '01', tipo: 0, coditem: 'TA', descricao: 'Torre A' },
+        { Contrato: 9, Estrutura: 3, Sequencia: '01', Tipo: 1, CodItem: 'U', Descricao: '' },
+      ],
     })
-    const done: string[] = []
-    await new UauERPProvider(config).pushStructure(
-      { description: 'Torre A', erpCode: null, entries: [
-        { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pav' },
-        { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
-        { sequence: '01.01', kind: 'item', itemCode: 'P1', itemDescription: '1º pav', sent: true },
-      ] },
-      { onCreated: async (c) => { done.push(`estrutura ${c}`) }, onEntry: async (s) => { done.push(s) } },
-    )
-    expect(done).toEqual(['estrutura 12', '01', '01.02'])
-    expect(sent.filter((s) => s.route === 'Estrutura/InserirItemNaEstrutura').map((s) => s.body)).toEqual([
-      { codigoEstrutura: 12, tipoEstrutura: 0, sequencia: '01', codigoItem: 'TA' },
-      { codigoEstrutura: 12, tipoEstrutura: 1, sequencia: '01.02', codigoItem: 'P2' },
-    ])
+    expect((await new UauERPProvider(config).listContractStructures({ company: '2', work: 'CTEST' })).size).toBe(0)
+    expect(sent).toEqual([])
+    const all = await new UauERPProvider(config, { structureQueryId: '45' }).listContractStructures({ company: '2', work: 'CTEST' })
+    expect(all.get(5)).toEqual({ code: 12, entries: [
+      { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
+      { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pav' },
+    ] })
+    expect(all.get(9)!.entries[0]).toMatchObject({ kind: 'item', itemDescription: 'U' })
+    expect(sent[0]!.body).toEqual({ Id: 45, Personalizado: 1, Parameters: ['Empresa', '2', 'Obra', "'CTEST'"] })
   })
 
   it('medição: acompanhamento de cada item (código lido de volta no UAU) e a medição em aberto com eles', async () => {
     const sent = fakeRoutes({
-      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
       'AcompanhamentosServicos/AcompanharServicoContrato': () => 'Acompanhamento gravado',
       'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico': () => [
         { Cod_aec: 3, Item_aec: 1, CodMed_aec: 2 }, { Cod_aec: 7, Item_aec: 1, CodMed_aec: 0 }, { Cod_aec: 8, Item_aec: 2, CodMed_aec: 0 },
@@ -375,8 +376,8 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     const r = await new UauERPProvider(config).pushMeasurement(
       {
         company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', notes: null,
-        structureCode: 12, contractItemCodes: ['IS00002', 'IM00010'],
-        lines: [{ itemIndex: 0, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }, { itemIndex: 0, code: 'IS00002', quantity: '1', sequence: '01.02', trackingCode: 9 }],
+        structureCode: 12,
+        lines: [{ item: 1, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }, { item: 1, code: 'IS00002', quantity: '1', sequence: '01.02', trackingCode: 9 }],
       },
       async (i, c) => { tracked.push(`${i}:${c}`) },
     )
@@ -392,17 +393,15 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
   it('medição: contrato não aprovado no UAU explica que é preciso aprovar lá; erro 500 mostra a causa (Mensagem)', async () => {
     const payload = {
       company: '2', work: 'CTEST', erpContractId: '28', supplierCode: '5030', periodStart: '2026-12-01', periodEnd: '2026-12-15', notes: null,
-      structureCode: 41, contractItemCodes: ['IS00002', 'IM00010'],
-      lines: [{ itemIndex: 0, code: 'IS00002', quantity: '0.3', sequence: '01.01', trackingCode: null }],
+      structureCode: 41,
+      lines: [{ item: 1, code: 'IS00002', quantity: '0.3', sequence: '01.01', trackingCode: null }],
     }
     fakeRoutes({
-      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
       'AcompanhamentosServicos/AcompanharServicoContrato': () =>
         json(400, { Detalhe: '', Mensagem: '', Descricao: "Não é possível inserir o registro, pois o contrato não está com o Status de ''Aprovado''." }),
     })
     await expect(new UauERPProvider(config).pushMeasurement(payload, async () => {})).rejects.toThrow(/não está com o Status de ''Aprovado''\.[^]*Aprove o contrato no UAU e envie a medição de novo/)
     fakeRoutes({
-      'ContratoMaterialServico/ConsultarItensContrato': contractItems,
       'AcompanhamentosServicos/AcompanharServicoContrato': () =>
         json(500, { Detalhe: 'Erro interno do servidor.', Mensagem: "A conversão da cadeia de caracteres '12/15/2026' no tipo 'Date' não é válida.", Descricao: 'Ocorreu um erro ao processar sua requisição.' }),
     })

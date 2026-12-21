@@ -64,6 +64,12 @@ async function assertEntityInWork(repos: Repositories, workId: string, type: Att
       // Depois de enviado ao UAU, os anexos do processo ficam como foram
       return { frozen: p!.erpNumber !== null }
     }
+    case 'contract_measurement': {
+      const m = await repos.measurements.get(id)
+      if (!m || m.workId !== workId) fail()
+      // Depois de enviada ao UAU, os anexos da medição ficam como foram
+      return { frozen: m!.erpNumber !== null }
+    }
     default:
       throw new AppError('ATTACHMENT_TARGET', 'Tipo de anexo ainda não suportado.', 422)
   }

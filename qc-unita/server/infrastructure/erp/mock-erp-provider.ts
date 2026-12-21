@@ -5,7 +5,7 @@
  * revestimentos, esquadrias, pintura e grua).
  */
 import budgetFixture from './fixtures/budget-sample.json'
-import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpMeasurementPayload, type ErpStructurePayload, type ErpMaterial, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
+import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpContractStructure, type ErpMeasurementPayload, type ErpMaterial, type ErpServiceContract, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
 
 const WORKS: ErpWork[] = [
   { erpId: 'UAU-OBRA-2041', code: '2041', name: 'Residencial Alpha', clientName: 'SPE Alpha Empreendimentos', city: 'São Paulo', state: 'SP', status: 'active', costCenter: 'CC-2041' },
@@ -38,6 +38,36 @@ const SUPPLIERS: ErpSupplier[] = [
   { erpId: 'F-1007', legalName: 'Içar Locação de Equipamentos S.A.', tradeName: 'Içar Gruas', taxId: '78901234000156', contactName: 'Diego Alves', phone: '(11) 4002-1007', email: 'locacao@icar.example', cndValidUntil: inDays(117), city: 'Jundiaí', state: 'SP', active: true },
   { erpId: 'F-1008', legalName: 'Mineira Obras e Serviços Ltda', tradeName: 'Mineira Obras', taxId: '89012345000167', contactName: 'Tiago Rocha', phone: '(31) 4002-1008', email: 'obras@mineira.example', cndValidUntil: inDays(60), city: 'Belo Horizonte', state: 'MG', active: true },
 ]
+
+/** Contratos de serviço da obra no UAU simulado (os mesmos em qualquer obra): o 501 tem estrutura, o 502 não */
+const SERVICE_CONTRACTS: ErpServiceContract[] = [
+  {
+    number: 501,
+    object: 'ALVENARIA E REBOCO - TORRE A',
+    supplierCode: '1003',
+    supplierName: 'Construtora Horizonte Serviços Ltda',
+    items: [
+      { item: 1, code: 'IS00101', description: 'Alvenaria de vedação em bloco cerâmico', unit: 'm²', quantity: '1200', unitPrice: '42.5' },
+      { item: 2, code: 'IS00102', description: 'Reboco interno', unit: 'm²', quantity: '2400', unitPrice: '18' },
+    ],
+  },
+  {
+    number: 502,
+    object: 'PINTURA DAS ÁREAS COMUNS',
+    supplierCode: '1006',
+    supplierName: 'Cor & Arte Pinturas Ltda',
+    items: [{ item: 1, code: 'IS00201', description: 'Pintura acrílica em paredes', unit: 'm²', quantity: '800', unitPrice: '15' }],
+  },
+]
+const STRUCTURE_501: ErpContractStructure = {
+  code: 12,
+  entries: [
+    { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
+    { sequence: '01.01', kind: 'item', itemCode: 'P1', itemDescription: '1º pavimento' },
+    { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pavimento' },
+    { sequence: '01.03', kind: 'item', itemCode: 'P3', itemDescription: '3º pavimento' },
+  ],
+}
 
 export class MockERPProvider implements ERPProvider {
   readonly name = 'mock' as const
@@ -96,10 +126,19 @@ export class MockERPProvider implements ERPProvider {
     await this.delay()
   }
 
-  async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<void> }): Promise<void> {
+  async listServiceContracts(): Promise<ErpServiceContract[]> {
     await this.delay()
-    if (p.erpCode === null) await progress.onCreated(100 + p.description.length)
-    for (const e of p.entries.filter((x) => !x.sent)) await progress.onEntry(e.sequence)
+    return structuredClone(SERVICE_CONTRACTS)
+  }
+
+  async measuredQuantities(): Promise<Map<number, string>> {
+    await this.delay()
+    return new Map()
+  }
+
+  async listContractStructures(): Promise<Map<number, ErpContractStructure>> {
+    await this.delay()
+    return new Map([[501, structuredClone(STRUCTURE_501)]])
   }
 
   async pushMeasurement(p: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }> {

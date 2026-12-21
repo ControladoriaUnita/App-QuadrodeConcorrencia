@@ -1,7 +1,7 @@
 /**
  * Fila do aprovador ("Minhas aprovações"): os QCs em que é a vez dele decidir e os contratos
  * dos QCs em que ele decidiu a última etapa, ainda não enviados ao UAU; e os processos do Assistente
- * de Pagamentos em que é a vez dele.
+ * de Pagamentos e as medições de contrato em que é a vez dele.
  */
 import type { ApprovalInboxDTO } from '../../../shared/contracts'
 import { can, type RequestContext } from '../context'
@@ -9,6 +9,7 @@ import type { Repositories } from '../ports'
 import { directorUsers } from './approval-flows'
 import { withCapabilities } from './competitions'
 import { isLastApprover } from './contracts'
+import { toDtos as measurementDtos } from './measurements'
 import { toDtos } from './payments'
 
 export async function getApprovalInbox(repos: Repositories, ctx: RequestContext): Promise<ApprovalInboxDTO> {
@@ -47,5 +48,17 @@ export async function getApprovalInbox(repos: Repositories, ctx: RequestContext)
       total: p.total,
       stepName: p.approvals.find((a) => a.status === 'pending')?.stepName ?? '',
     }))
-  return { competitions: competitions.filter((c) => c !== null), contracts: toSend.filter((c) => c !== null), payments }
+  const toDecide = (await repos.measurements.list({ status: 'submitted' })).filter((m) => can(ctx.actor, 'contract.read', m.workId))
+  const measurements = (await measurementDtos(repos, ctx, toDecide))
+    .filter((m) => m.can.decide)
+    .map((m) => ({
+      id: m.id,
+      workId: m.workId,
+      workCode: works.get(m.workId) ?? '—',
+      contractNumber: m.contractNumber,
+      number: m.number,
+      total: m.total,
+      stepName: m.approvals.find((a) => a.status === 'pending')?.stepName ?? '',
+    }))
+  return { competitions: competitions.filter((c) => c !== null), contracts: toSend.filter((c) => c !== null), payments, measurements }
 }
