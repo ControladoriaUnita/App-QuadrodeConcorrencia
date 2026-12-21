@@ -61,6 +61,8 @@ export interface BudgetTreeSelection {
   onChange: (next: Map<string, string>) => void
   /** Insumos que não podem ser escolhidos (ex.: já estão no QC) */
   disabledIds?: Set<string>
+  /** Deixa escolher além do saldo livre, até 100% da linha (Assistente de pagamentos: estouro só é avisado) */
+  allowOver?: boolean
 }
 
 /** Escolha manual do IP de uma ou várias linhas (tela do orçamento) */
@@ -203,7 +205,8 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
   }, [tree, byKey, matched, visible, lines.length])
 
   // ------------------------------------------------------------------ seleção
-  const canPick = (l: BudgetLineUsageDTO) => !selection?.disabledIds?.has(l.id) && freeShare(l).isPositive()
+  const canPick = (l: BudgetLineUsageDTO) => !selection?.disabledIds?.has(l.id) && (!!selection?.allowOver || freeShare(l).isPositive())
+  const capOf = (l: BudgetLineUsageDTO) => (selection?.allowOver ? Decimal.from(1) : freeShare(l))
   const update = (fn: (m: Map<string, string>) => void) => {
     if (!selection) return
     const next = new Map(selection.value)
@@ -214,7 +217,7 @@ export function BudgetTree({ structure, lines, maxHeight = 'calc(100dvh - 15rem)
     update((m) => {
       for (const { line: l } of rows) {
         if (!on) m.delete(l.id)
-        else if (canPick(l)) m.set(l.id, share ? Decimal.min(Decimal.from(share), freeShare(l)).toFixed(6) : (m.get(l.id) ?? freeShare(l).toFixed(6)))
+        else if (canPick(l)) m.set(l.id, share ? Decimal.min(Decimal.from(share), capOf(l)).toFixed(6) : (m.get(l.id) ?? (freeShare(l).isPositive() ? freeShare(l) : capOf(l)).toFixed(6)))
       }
     })
   const selectedUnder = (key: string) => {

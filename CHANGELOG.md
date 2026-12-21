@@ -20,8 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v73 |
-| dev | v73 |
+| produção | v74 |
+| dev | v74 |
+
+## v74 — produção (2026-12-21)
+
+- **Assistente de pagamentos: escolher os insumos no orçamento completo.** O botão "Escolher no orçamento" abre a árvore da obra (Item → composição → insumo), com busca e filtros.
+  - O "% a consumir" digitado vira o valor do item (custo total da linha × %) e a quantidade proporcional. Os dois podem ser ajustados depois no processo.
+  - Linhas sem saldo também podem ser escolhidas, até 100%. O estouro aparece em vermelho, mas não bloqueia.
+  - Na nova concorrência a escolha continua limitada ao saldo livre.
 
 ## v73 — produção (2026-12-21)
 

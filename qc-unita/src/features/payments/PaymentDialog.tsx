@@ -5,7 +5,7 @@
  * dele (deixa salvar). Validação pelo mesmo schema da API.
  */
 import { useMemo, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { ListTree, Plus, Trash2 } from 'lucide-react'
 import type { PaymentDTO, PaymentInstallmentDTO, SavePaymentInput } from '@shared/contracts'
 import { PAYMENT_KINDS, savePaymentSchema } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
@@ -13,7 +13,9 @@ import { INVOICE_KINDS, INVOICE_SCOPES, PAYMENT_KIND, paymentCode } from '@share
 import { Alert, Button, Combobox, DecimalInput, Dialog, Field, Input, Select, Textarea } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { useSuppliers } from '@/features/competitions/api'
-import { useBudgetLines } from '@/features/works/api'
+import { pulledValue } from '@/features/works/BudgetLinesTable'
+import { BudgetTree } from '@/features/works/BudgetTree'
+import { useBudgetLines, useBudgetStructure } from '@/features/works/api'
 import { EMPTY, formatBRL } from '@/utils/format'
 
 interface Props {
@@ -45,6 +47,9 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const [items, setItems] = useState<ItemRow[]>(payment?.items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity, amount: i.amount })) ?? [])
   const [installments, setInstallments] = useState<PaymentInstallmentDTO[]>(payment?.installments ?? [newInstallment()])
   const [touched, setTouched] = useState(false)
+  /** Orçamento completo aberto para escolher os insumos: id da linha → % (0..1) */
+  const [picking, setPicking] = useState<Map<string, string> | null>(null)
+  const structure = useBudgetStructure(workId, picking !== null)
 
   const byKey = useMemo(() => new Map((lines.data ?? []).map((l) => [l.lineKey, l])), [lines.data])
   const lineOptions = useMemo(
@@ -80,6 +85,28 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const supplier = suppliers.data?.find((s) => s.id === supplierId)
   const setItem = (k: number, patch: Partial<ItemRow>) => setItems((list) => list.map((x, j) => (j === k ? { ...x, ...patch } : x)))
   const setParcel = (k: number, patch: Partial<PaymentInstallmentDTO>) => setInstallments((list) => list.map((x, j) => (j === k ? { ...x, ...patch } : x)))
+  // Itens ↔ seleção do orçamento: o "% a consumir" da árvore vira o valor (custo total × %) e a quantidade proporcional
+  const all = lines.data ?? []
+  const sharesOf = (list: ItemRow[]) =>
+    new Map(list.flatMap((i) => {
+      const l = byKey.get(i.lineKey)
+      return l && Decimal.from(l.total).isPositive() ? [[l.id, Decimal.from(i.amount || '0').div(l.total).toFixed(6)] as [string, string]] : []
+    }))
+  const applyPicked = (picked: Map<string, string>) => {
+    const before = sharesOf(items)
+    const kept = items.filter((i) => { const l = byKey.get(i.lineKey); return !l || picked.has(l.id) })
+    const next = kept.map((i) => {
+      const l = byKey.get(i.lineKey)
+      const share = l && picked.get(l.id)
+      // % mexido na árvore → recalcula; senão mantém o que foi digitado aqui
+      return l && share && share !== before.get(l.id) ? { ...i, amount: pulledValue(l, share).toFixed(2), quantity: Decimal.from(l.quantity).times(share).toFixed(4) } : i
+    })
+    for (const [id, share] of picked) {
+      const l = all.find((x) => x.id === id)
+      if (l?.lineKey && !next.some((i) => i.lineKey === l.lineKey)) next.push({ lineKey: l.lineKey, amount: pulledValue(l, share).toFixed(2), quantity: Decimal.from(l.quantity).times(share).toFixed(4) })
+    }
+    setItems(next)
+  }
 
   return (
     <Dialog
@@ -170,14 +197,20 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
               </div>
             )
           })}
-          <Combobox
-            options={lineOptions}
-            value={null}
-            onChange={(lineKey) => setItems((list) => [...list, { lineKey, quantity: '1', amount: null }])}
-            loading={lines.isLoading}
-            placeholder="Incluir linha do orçamento (código, IP ou EAP)"
-            aria-label="Incluir linha do orçamento"
-          />
+          <div className="flex flex-wrap gap-2">
+            <Button icon={<ListTree className="size-4" />} disabled={!lines.data} onClick={() => setPicking(sharesOf(items))}>
+              Escolher no orçamento
+            </Button>
+            <Combobox
+              className="min-w-64 flex-1"
+              options={lineOptions}
+              value={null}
+              onChange={(lineKey) => setItems((list) => [...list, { lineKey, quantity: '1', amount: null }])}
+              loading={lines.isLoading}
+              placeholder="Ou busque a linha (código, IP ou EAP)"
+              aria-label="Incluir linha do orçamento"
+            />
+          </div>
         </section>
 
         <section className="grid gap-2">
@@ -249,6 +282,32 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
         </Field>
         <p className="text-xs text-text-muted">Anexe a nota fiscal e o boleto no processo, depois de salvar. Os anexos vão ao UAU junto com o processo.</p>
       </div>
+      {picking && (
+        <Dialog
+          open
+          onClose={() => setPicking(null)}
+          width="min(98vw, 96rem)"
+          title="Escolher insumos no orçamento"
+          description="Digite o “% a consumir” na linha: o valor do item é o custo total da linha × %. Depois ajuste valor e quantidade no processo. Pode passar do saldo: o app só avisa."
+          footer={
+            <>
+              <Button variant="ghost" className="mr-auto" onClick={() => setPicking(null)}>Cancelar</Button>
+              <Button variant="primary" onClick={() => { applyPicked(picking); setPicking(null) }}>Usar {picking.size} insumo(s)</Button>
+            </>
+          }
+        >
+          {structure.isLoading || !lines.data ? (
+            <p className="p-4 text-sm text-text-muted">Carregando o orçamento…</p>
+          ) : (
+            <BudgetTree
+              structure={structure.data ?? { budgetId: '', groups: [], activities: [] }}
+              lines={lines.data}
+              selection={{ value: picking, onChange: setPicking, allowOver: true, disabledIds: new Set(lines.data.filter((l) => !l.lineKey).map((l) => l.id)) }}
+              maxHeight="calc(100dvh - 26rem)"
+            />
+          )}
+        </Dialog>
+      )}
     </Dialog>
   )
 }
