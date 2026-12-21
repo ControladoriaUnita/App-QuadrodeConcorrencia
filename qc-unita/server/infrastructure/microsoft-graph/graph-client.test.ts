@@ -216,8 +216,8 @@ describe('GraphClient: gravação do backup', () => {
     ])
   })
 
-  it('sem permissão de escrita explica o Sites.Selected', async () => {
+  it('sem permissão de escrita explica o Sites.ReadWrite.All', async () => {
     const { client } = writer(() => json(403, { error: { message: 'Access denied' } }))
-    await expect(client.upload(folder, 'LEIA-ME.txt', new Uint8Array(1))).rejects.toThrow(/Sites\.Selected/)
+    await expect(client.upload(folder, 'LEIA-ME.txt', new Uint8Array(1))).rejects.toThrow(/Sites\.ReadWrite\.All/)
   })
 })

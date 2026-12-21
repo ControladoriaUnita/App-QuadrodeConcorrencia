@@ -309,7 +309,7 @@ export class GraphClient {
     if (res.status === 401 || res.status === 403) {
       this.token = null
       throw new GraphError(
-        `A Microsoft recusou ${what} (Graph ${res.status}: ${detail}). Confira se o registro do app no Entra tem Sites.Selected com escrita liberada para o site da pasta de backup.`,
+        `A Microsoft recusou ${what} (Graph ${res.status}: ${detail}). Confira se o registro do app no Entra tem a permissão de aplicativo Sites.ReadWrite.All com consentimento do administrador (a permissão leva alguns minutos para valer).`,
         res.status,
       )
     }

@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v71 |
-| dev | v71 |
+| produção | v72 |
+| dev | v72 |
+
+## v72 — produção (2026-12-21)
+
+- **Backup no SharePoint com a permissão `Sites.ReadWrite.All`**, que se configura só no Entra, no lugar de `Sites.Selected`. A mensagem de erro de permissão e `qc-unita/docs/BACKUP_SHAREPOINT.md` foram atualizadas. O código do backup não mudou.
 
 ## v71 — produção (2026-12-21)
 
