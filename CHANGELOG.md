@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v72 |
-| dev | v73 (não liberada) |
+| produção | v73 |
+| dev | v73 |
 
-## v73 — dev (2026-12-21)
+## v73 — produção (2026-12-21)
 
 - **Módulo novo: Assistente de pagamentos** (menu Contratos → Assistente de pagamentos). A obra lança um processo de pagamento com:
   - o tipo do processo, o fornecedor (o mesmo cadastro dos contratos), estoque e entrega;
