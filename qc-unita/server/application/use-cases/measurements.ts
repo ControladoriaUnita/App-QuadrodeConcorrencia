@@ -225,7 +225,7 @@ export async function decideMeasurement(repos: Repositories, ctx: RequestContext
 
 // ----------------------------------------------------------------------------- UAU
 /** Grava no UAU os anexos (no contrato), os acompanhamentos e a medição em aberto */
-export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string) {
+export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string, planningMonth: string) {
   const m = await loadMeasurement(repos, ctx, id, 'measurement.manage')
   if (m.erpNumber !== null) throw new DomainError('MEASUREMENT_IN_ERP', `A medição já foi gravada no UAU (nº ${m.erpNumber}).`)
   if (m.status !== 'approved') throw new DomainError('MEASUREMENT_NOT_APPROVED', 'Só a medição aprovada vai ao UAU.')
@@ -254,6 +254,7 @@ export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider
       supplierCode: supplierCode!,
       periodStart: m.periodStart,
       periodEnd: m.periodEnd,
+      planningMonth,
       notes: m.notes,
       structureCode: c.structure?.code ?? null,
       lines: lines.map((l) => ({ item: l.item, code: l.code, quantity: l.quantity, sequence: l.sequence, trackingCode: l.trackingCode ?? null })),

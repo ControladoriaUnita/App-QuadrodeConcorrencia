@@ -71,7 +71,7 @@ describe('medições de contratos do UAU', () => {
     const id = created.data.id
     const find = async (user = ENG) => (await detail(501, user)).measurements.find((x) => x.id === id)!
     expect(await find()).toMatchObject({ status: 'draft', total: '785.0000', can: { edit: true, submit: true, send: false } })
-    expect((await call('POST', `/measurements/${id}/erp`)).status).toBe(409)
+    expect((await call('POST', `/measurements/${id}/erp`, { planningMonth: '2026-12' })).status).toBe(409)
 
     expect((await call('POST', `/measurements/${id}/submit`)).status).toBe(200)
     expect((await call<{ error: { code: string } }>('DELETE', `/measurements/${id}`)).data.error.code).toBe('MEASUREMENT_LOCKED')
@@ -86,16 +86,17 @@ describe('medições de contratos do UAU', () => {
     const erp = getErpProvider()
     const files = vi.spyOn(erp, 'pushAttachments')
     const push = vi.spyOn(erp, 'pushMeasurement')
-    const sent = await call<{ erpNumber: number }>('POST', `/measurements/${id}/erp`)
+    expect((await call('POST', `/measurements/${id}/erp`, { planningMonth: '2026-13' })).status).toBe(422)
+    const sent = await call<{ erpNumber: number }>('POST', `/measurements/${id}/erp`, { planningMonth: '2027-01' })
     expect(sent.status, JSON.stringify(sent.data)).toBe(200)
     expect(files.mock.calls[0]![0]).toMatchObject({ erpContractId: '501', title: 'ALVENARIA E REBOCO - TORRE A' })
-    expect(push.mock.calls[0]![0]).toMatchObject({ erpContractId: '501', supplierCode: '1003', structureCode: 12, lines: [{ item: 1, sequence: '01.01' }, { item: 2, sequence: '01.02', quantity: '20.0000' }] })
+    expect(push.mock.calls[0]![0]).toMatchObject({ erpContractId: '501', supplierCode: '1003', planningMonth: '2027-01', structureCode: 12, lines: [{ item: 1, sequence: '01.01' }, { item: 2, sequence: '01.02', quantity: '20.0000' }] })
     files.mockRestore()
     push.mockRestore()
     const m = await find()
     expect(m.erpNumber).toBe(sent.data.erpNumber)
     expect(m.lines.every((l) => l.trackingCode)).toBe(true)
-    expect((await call<{ error: { code: string } }>('POST', `/measurements/${id}/erp`)).data.error.code).toBe('MEASUREMENT_IN_ERP')
+    expect((await call<{ error: { code: string } }>('POST', `/measurements/${id}/erp`, { planningMonth: '2027-01' })).data.error.code).toBe('MEASUREMENT_IN_ERP')
     expect((await call<{ error: { code: string } }>('DELETE', `/measurements/${id}`)).data.error.code).toBe('MEASUREMENT_IN_ERP')
   })
 

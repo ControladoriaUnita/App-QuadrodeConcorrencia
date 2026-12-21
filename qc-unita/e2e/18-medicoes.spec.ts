@@ -30,6 +30,7 @@ test('medição: engenheira lança por pavimento, gerente aprova e a medição v
 
   await entrarComo(page, 'Marina Costa')
   await linha.getByRole('button', { name: 'Enviar ao UAU' }).click()
+  await page.getByRole('dialog').getByLabel('Mês PL (planejamento)').fill('2027-01')
   await page.getByRole('dialog').getByRole('button', { name: 'Enviar ao UAU' }).click()
   await expect(linha).toContainText('No UAU · nº')
   await expect(linha.getByRole('button', { name: 'Excluir' })).toHaveCount(0)

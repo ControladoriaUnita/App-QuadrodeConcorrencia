@@ -1,6 +1,6 @@
 /** Hooks de dados (TanStack Query) das medições de contratos do UAU. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { MeasurementContractDetailDTO, MeasurementContractSummaryDTO, SaveMeasurementInput } from '@shared/contracts'
+import type { MeasurementContractDetailDTO, MeasurementContractSummaryDTO, SaveMeasurementInput, SendMeasurementInput } from '@shared/contracts'
 import { api } from '@/lib/api'
 
 export const useMeasurementContracts = (workId: string) =>
@@ -28,6 +28,6 @@ export function useMeasurementMutations(workId: string, number: number) {
       onSettled,
     }),
     // Envio que falha no meio também grava o que foi feito: recarrega nos dois casos
-    send: useMutation({ mutationFn: (id: string) => api<{ erpNumber: number }>(`/measurements/${id}/erp`, { method: 'POST' }), onSettled }),
+    send: useMutation({ mutationFn: ({ id, ...b }: SendMeasurementInput & { id: string }) => api<{ erpNumber: number }>(`/measurements/${id}/erp`, { method: 'POST', body: b }), onSettled }),
   }
 }

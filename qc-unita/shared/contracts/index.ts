@@ -1736,6 +1736,10 @@ export interface MeasurementContractDetailDTO {
   canManage: boolean
 }
 
+/** Envio ao UAU: mês do planejamento (mes_pl) dos acompanhamentos, aaaa-mm */
+export const sendMeasurementSchema = z.object({ planningMonth: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Mês PL inválido') })
+export type SendMeasurementInput = z.infer<typeof sendMeasurementSchema>
+
 export const saveMeasurementSchema = z
   .object({
     periodStart: isoDate,

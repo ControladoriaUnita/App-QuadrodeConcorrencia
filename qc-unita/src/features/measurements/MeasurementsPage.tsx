@@ -112,6 +112,7 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
   const [confirm, setConfirm] = useState<{ kind: 'send' | 'remove'; m: MeasurementDTO } | null>(null)
   const [deciding, setDeciding] = useState<{ decision: 'approved' | 'rejected' | 'returned'; m: MeasurementDTO } | null>(null)
   const [comment, setComment] = useState('')
+  const [planningMonth, setPlanningMonth] = useState('')
   const [selected, setSelected] = useState<string | null>(openId)
 
   if (q.error) return <Alert tone="error" className="whitespace-pre-line">{(q.error as Error).message}</Alert>
@@ -213,7 +214,7 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
                               <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setDeciding({ decision: 'rejected', m: x })}>Reprovar</Button>
                             </>
                           )}
-                          {x.can.send && <Button size="sm" variant="primary" icon={<Send className="size-4" />} onClick={() => setConfirm({ kind: 'send', m: x })}>{started ? 'Terminar envio' : 'Enviar ao UAU'}</Button>}
+                          {x.can.send && <Button size="sm" variant="primary" icon={<Send className="size-4" />} onClick={() => { setPlanningMonth(x.periodEnd.slice(0, 7)); setConfirm({ kind: 'send', m: x }) }}>{started ? 'Terminar envio' : 'Enviar ao UAU'}</Button>}
                           {x.can.remove && <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setConfirm({ kind: 'remove', m: x })}>Excluir</Button>}
                         </div>
                       </td>
@@ -263,9 +264,14 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
         description={confirm ? `Grava os anexos, ${confirm.m.lines.length} acompanhamento(s) e a medição em aberto no contrato nº ${c.number}, total de ${formatBRL(confirm.m.total)}. Depois disso ela não muda pelo app.` : undefined}
         confirmLabel="Enviar ao UAU"
         loading={m.send.isPending}
+        confirmDisabled={!/^\d{4}-\d{2}$/.test(planningMonth)}
         onCancel={() => setConfirm(null)}
-        onConfirm={() => void m.send.mutateAsync(confirm!.m.id).finally(() => setConfirm(null)).catch(() => {})}
-      />
+        onConfirm={() => void m.send.mutateAsync({ id: confirm!.m.id, planningMonth }).finally(() => setConfirm(null)).catch(() => {})}
+      >
+        <Field label="Mês PL (planejamento)" required hint="Mês do planejamento em que os acompanhamentos entram no UAU.">
+          <Input type="month" value={planningMonth} onChange={(e) => setPlanningMonth(e.target.value)} />
+        </Field>
+      </ConfirmDialog>
       <ConfirmDialog
         open={confirm?.kind === 'remove'}
         title="Excluir a medição?"

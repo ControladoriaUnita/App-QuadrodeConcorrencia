@@ -130,6 +130,8 @@ export interface ErpMeasurementPayload {
   supplierCode: string
   periodStart: string
   periodEnd: string
+  /** Mês do planejamento (mes_pl) dos acompanhamentos, aaaa-mm */
+  planningMonth: string
   notes: string | null
   structureCode: number | null
   /** item = número do item do contrato no ERP */

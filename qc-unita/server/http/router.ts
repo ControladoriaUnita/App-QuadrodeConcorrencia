@@ -49,6 +49,7 @@ import {
   type ApiErrorBody,
   saveOutOfScopeSchema,
   saveMeasurementSchema,
+  sendMeasurementSchema,
   savePaymentSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
@@ -369,7 +370,8 @@ route('DELETE', '/measurements/:id', async ({ repos, ctx, params }) => {
 route('POST', '/measurements/:id/submit', async ({ repos, ctx, params }) => measurements.submitMeasurement(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/measurements/:id/decide', async ({ repos, ctx, params, body }) =>
   measurements.decideMeasurement(repos, ctx, parse(uuidParam, params.id), parse(decideAddendumSchema, await body())))
-route('POST', '/measurements/:id/erp', async ({ repos, ctx, params }) => measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('POST', '/measurements/:id/erp', async ({ repos, ctx, params, body }) =>
+  measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(sendMeasurementSchema, await body()).planningMonth))
 // Assistente de Pagamentos
 route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))
 route('POST', '/works/:id/payments', async ({ repos, ctx, params, body }) =>

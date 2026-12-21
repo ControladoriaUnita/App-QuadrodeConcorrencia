@@ -375,7 +375,7 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
     const tracked: string[] = []
     const r = await new UauERPProvider(config).pushMeasurement(
       {
-        company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', notes: null,
+        company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', planningMonth: '2027-01', notes: null,
         structureCode: 12,
         lines: [{ item: 1, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }, { item: 1, code: 'IS00002', quantity: '1', sequence: '01.02', trackingCode: 9 }],
       },
@@ -384,7 +384,7 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
     expect(r).toEqual({ erpNumber: 4 })
     expect(tracked).toEqual(['0:7'])
     expect(sent.find((s) => s.route === 'AcompanhamentosServicos/AcompanharServicoContrato')!.body).toMatchObject({
-      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '01/12/2026', data_fim: '10/12/2026', mes_pl: '12/2026', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
+      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '01/12/2026', data_fim: '10/12/2026', mes_pl: '01/2027', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
     })
     // Item = número do item do contrato no UAU, repetido quando o mesmo serviço vem em dois pavimentos
     expect(sent.find((s) => s.route === 'Medicao/ManterMedicao')!.body).toMatchObject({ Empresa: 2, NumeroContrato: 77, CodigoFornecedor: 6528, Status: 0, Itens: [{ Item: 1, CodigoAcompanhamento: 7 }, { Item: 1, CodigoAcompanhamento: 9 }] })
@@ -392,7 +392,7 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
 
   it('medição: contrato não aprovado no UAU explica que é preciso aprovar lá; erro 500 mostra a causa (Mensagem)', async () => {
     const payload = {
-      company: '2', work: 'CTEST', erpContractId: '28', supplierCode: '5030', periodStart: '2026-12-01', periodEnd: '2026-12-15', notes: null,
+      company: '2', work: 'CTEST', erpContractId: '28', supplierCode: '5030', periodStart: '2026-12-01', periodEnd: '2026-12-15', planningMonth: '2026-12', notes: null,
       structureCode: 41,
       lines: [{ item: 1, code: 'IS00002', quantity: '0.3', sequence: '01.01', trackingCode: null }],
     }

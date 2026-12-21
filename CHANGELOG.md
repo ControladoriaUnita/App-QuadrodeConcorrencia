@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v76 |
-| dev | v76 |
+| produção | v77 |
+| dev | v77 |
+
+## v77 — produção (2026-12-21)
+
+- **Medição: escolher o mês PL no envio ao UAU.** Ao clicar em "Enviar ao UAU", o mês do planejamento (`mes_pl` dos acompanhamentos) pode ser trocado. Ele vem preenchido com o mês do fim do período, que era o valor fixo até aqui.
 
 ## v76 — produção (2026-12-21)
 

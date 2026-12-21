@@ -382,6 +382,7 @@ export class UauERPProvider implements ERPProvider {
   async pushMeasurement(p: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }> {
     const [ys, ms, ds] = p.periodStart.split('-')
     const [ye, me, de] = p.periodEnd.split('-')
+    const [yp, mp] = p.planningMonth.split('-')
     const codes: number[] = []
     for (const [i, l] of p.lines.entries()) {
       if (l.trackingCode !== null) {
@@ -398,7 +399,7 @@ export class UauERPProvider implements ERPProvider {
         // O UAU lê a data como dd/MM/aaaa (MM/dd volta HTTP 500 "conversão ... no tipo 'Date' não é válida")
         data_inicio: `${ds}/${ms}/${ys}`,
         data_fim: `${de}/${me}/${ye}`,
-        mes_pl: `${me}/${ye}`,
+        mes_pl: `${mp}/${yp}`,
         quantidade: Number(l.quantity),
         porcentagem_acomp: 100,
         observacoes: p.notes ?? '',
