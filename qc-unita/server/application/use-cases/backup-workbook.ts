@@ -2,9 +2,14 @@
  * Versão legível do backup de um QC (Excel): quem abrir a pasta no SharePoint lê sem o app.
  * O que vale para restaurar é o JSON; aqui vai o essencial de cada parte, uma aba por assunto.
  */
-import writeXlsxFile from 'write-excel-file/node'
 import type { AuditLogDTO } from '../../../shared/contracts'
 import type { QcSnapshot } from './backup'
+
+/**
+ * Carregada só ao gerar o Excel: a biblioteca depende de pacote só-ESM, e o Node da Vercel não faz
+ * require() de ESM. No topo do arquivo, ela derrubava a função inteira ao iniciar (v70).
+ */
+const excel = async () => (await import('write-excel-file/node')).default
 
 type Cell = string | number | null
 type Row = Cell[]
@@ -17,6 +22,7 @@ function sheet(name: string, header: string[], rows: Row[]) {
 }
 
 export async function qcWorkbook(s: QcSnapshot): Promise<Uint8Array> {
+  const writeXlsxFile = await excel()
   const cur = s.revisions.find((r) => r.revision.id === s.currentRevisionId) ?? s.revisions.at(-1)!
   const c = cur.competition
   const supplierName = new Map(s.revisions.flatMap((r) => r.suppliers.map((x) => [x.id, x.tradeName || x.legalName] as const)))
@@ -88,6 +94,7 @@ export async function qcWorkbook(s: QcSnapshot): Promise<Uint8Array> {
 
 /** Todas as alterações do QC, campo a campo (auditoria do app) */
 export async function historyWorkbook(history: AuditLogDTO[]): Promise<Uint8Array> {
+  const writeXlsxFile = await excel()
   const text = (v: unknown) => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v).slice(0, 32_000))
   const action = { insert: 'inclusão', update: 'alteração', delete: 'exclusão' } as const
   return writeXlsxFile([

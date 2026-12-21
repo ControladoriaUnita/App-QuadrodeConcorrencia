@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v70 |
-| dev | v70 |
+| produção | v71 |
+| dev | v71 |
+
+## v71 — produção (2026-12-21)
+
+- **Correção urgente: a v70 derrubava a API na produção.** A biblioteca do Excel do backup depende de um pacote só-ESM, e o Node da Vercel não carrega esse pacote com `require()`. Importada no topo do arquivo, ela fazia a função falhar ao iniciar, e todas as telas mostravam "A server error has occurred". Agora ela só é carregada na hora de gerar o Excel.
+- Teste novo (`server/runtime-imports.test.ts`): todo pacote importado no topo do servidor precisa carregar com `require()` sem suporte a ESM.
 
 ## v70 — produção (2026-12-21)
 
