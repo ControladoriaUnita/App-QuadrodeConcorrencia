@@ -409,3 +409,56 @@ describe('UauERPProvider: adiantamento, estrutura e medição', () => {
     await expect(new UauERPProvider(config).pushMeasurement(payload, async () => {})).rejects.toThrow(/conversão da cadeia de caracteres/)
   })
 })
+
+describe('UauERPProvider.pushPayment', () => {
+  const payload = {
+    company: '2', work: 'CTEST', supplierCode: '5030', processType: 1, itemType: 0, controlStock: true, trackDelivery: true, deliveryOn: '2027-01-20', notes: 'AP-001',
+    items: [{ code: 'IM00012', description: 'Cimento CP II-32 - (NBR 11578)', unit: 'kg', quantity: '3', amount: '100.00', planningCode: 'IP00101' }],
+    installments: [{ dueOn: '2027-01-10', amount: '100.00', invoice: { number: '123', series: '1', kind: 'NF', scope: 0, electronic: true, key: null }, barcode: null }],
+    files: [{ fileName: 'NF 123.pdf', read: async () => new TextEncoder().encode('pdf') }],
+  }
+
+  function fakeUauPayment(opts: { cap?: string | null; ips?: string[] } = {}) {
+    const sent: { route: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
+      const route = url.split('/api/v1.0/')[1]!
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>
+      sent.push({ route, body })
+      if (route === 'Planejamento/ConsultarServicoPlanejamentoPorObra') return json(200, [{ Prod_plt: 37, Contrato_plt: 1 }])
+      if (route === 'Planejamento/ConsultarSaldoSIPlanejada') {
+        return json(200, (opts.ips ?? ['IP00101']).map((ip) => ({ Item: '01.01', Servico: 'CPL00101', Insumo: ip, Produto: 37, Contrato: 1 })))
+      }
+      if (route === 'InsumosGeral/ConsultarInsumosGeralPorDescricao') {
+        return json(200, [{ Cod_ins: 'IM00125', Cap_ins: 'X' }, { Cod_ins: 'IM00012', Cap_ins: opts.cap === undefined ? 'DES0001' : opts.cap }])
+      }
+      if (route === 'ProcessoPagamento/GerarProcesso') return json(200, { NumeroProcesso: 4321, MensagemAnexo: 'ok' })
+      throw new Error(`rota inesperada ${route}`)
+    }))
+    return sent
+  }
+
+  it('manda o processo com CAP do cadastro, vínculo ao serviço do planejamento, nota e anexo', async () => {
+    const sent = fakeUauPayment()
+    expect(await new UauERPProvider(config).pushPayment(payload)).toEqual({ erpNumber: 4321 })
+    expect(sent.find((s) => s.route === 'InsumosGeral/ConsultarInsumosGeralPorDescricao')!.body).toEqual({ Descricao: 'Cimento CP II-32 - (%' })
+    const body = sent.find((s) => s.route === 'ProcessoPagamento/GerarProcesso')!.body
+    expect(body).toMatchObject({
+      Empresa: 2, Obra: 'CTEST', CodigoFornecedor: 5030, TipoProcesso: 1, TipoItem: 0, ControlarEstoque: 1, AcompanhaEntrega: 1, DataPrevisaoEntrega: '2027-01-20T00:00:00',
+      Parcelas: [{ Datavencimento: '2027-01-10T00:00:00', Valor: 100, ObservacaoPagamento: 'AP-001', DocumentoFiscal: { NumeroNota: 123, SerieNota: '1', EspecieNota: 'NF', TipoNota: 0, NFEletronica: 1 } }],
+      Anexos: [{ Arquivo: 'cGRm', Nome: 'NF 123', Extensao: 'pdf' }],
+    })
+    const item = (body.Itens as Record<string, unknown>[])[0]!
+    expect(item).toMatchObject({ Item: 'IM00012', Quantidade: 3, Preco: 33.3333, Cap: 'DES0001', Unidade: 'kg' })
+    expect((item.VinculoPL as Record<string, unknown>[])[0]).toMatchObject({ Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', Quantidade: 3, Preco: 33.3333 })
+  })
+
+  it('IP fora do planejamento ou insumo sem CAP barram antes de gravar', async () => {
+    let sent = fakeUauPayment({ ips: ['IP00999'] })
+    await expect(new UauERPProvider(config).pushPayment(payload)).rejects.toThrow(/IP00101 não está no planejamento.*Nada foi enviado/)
+    expect(sent.some((s) => s.route === 'ProcessoPagamento/GerarProcesso')).toBe(false)
+    sent = fakeUauPayment({ cap: null })
+    await expect(new UauERPProvider(config).pushPayment(payload)).rejects.toThrow(/CAP do insumo IM00012/)
+    expect(sent.some((s) => s.route === 'ProcessoPagamento/GerarProcesso')).toBe(false)
+  })
+})

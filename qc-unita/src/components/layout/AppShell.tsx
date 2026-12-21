@@ -106,6 +106,7 @@ export function AppShell() {
       icon: FileText,
       items: [
         { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
+        { label: 'Assistente de pagamentos', to: wid && workPath.payments(wid), match: /^\/obras\/[^/]+\/assistente-de-pagamentos/, permission: 'payment.read' },
         ...(MODULO_MEDICOES
           ? [{ label: 'Estruturas', to: wid && workPath.structures(wid), match: /^\/obras\/[^/]+\/estruturas/, permission: 'contract.read' }]
           : []),

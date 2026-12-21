@@ -1,0 +1,254 @@
+/**
+ * Lançar / editar um processo do Assistente de Pagamentos: tipo, fornecedor, estoque e entrega,
+ * itens (linhas do orçamento vigente, com o IP da linha, quantidade e valor) e parcelas (vencimento,
+ * valor, nota fiscal e código de barras). Mostra o saldo de cada linha e avisa quando o valor passa
+ * dele (deixa salvar). Validação pelo mesmo schema da API.
+ */
+import { useMemo, useState } from 'react'
+import { Plus, Trash2 } from 'lucide-react'
+import type { PaymentDTO, PaymentInstallmentDTO, SavePaymentInput } from '@shared/contracts'
+import { PAYMENT_KINDS, savePaymentSchema } from '@shared/contracts'
+import { Decimal } from '@shared/domain/decimal'
+import { INVOICE_KINDS, INVOICE_SCOPES, PAYMENT_KIND, paymentCode } from '@shared/domain/payment/payment'
+import { Alert, Button, Combobox, DecimalInput, Dialog, Field, Input, Select, Textarea } from '@/components/ui'
+import type { ApiError } from '@/lib/api'
+import { useSuppliers } from '@/features/competitions/api'
+import { useBudgetLines } from '@/features/works/api'
+import { EMPTY, formatBRL } from '@/utils/format'
+
+interface Props {
+  workId: string
+  /** null = novo processo */
+  payment: PaymentDTO | null
+  saving: boolean
+  error: ApiError | null
+  onClose: () => void
+  onSave: (input: SavePaymentInput) => Promise<unknown>
+}
+
+interface ItemRow { lineKey: string; quantity: string | null; amount: string | null }
+
+const today = () => new Date().toISOString().slice(0, 10)
+const newInstallment = (amount: string | null = null): PaymentInstallmentDTO => ({ dueOn: today(), amount: amount ?? '', invoice: null, barcode: null })
+
+export function PaymentDialog({ workId, payment, saving, error, onClose, onSave }: Props) {
+  // O saldo das linhas sem o próprio processo (senão ele consumiria a verba duas vezes na tela)
+  const lines = useBudgetLines(workId, { excludeCompetitionId: payment?.id })
+  const suppliers = useSuppliers()
+
+  const [kind, setKind] = useState<SavePaymentInput['kind']>(payment?.kind ?? 'general')
+  const [supplierId, setSupplierId] = useState(payment?.supplier?.id ?? '')
+  const [controlStock, setControlStock] = useState(payment?.controlStock ?? false)
+  const [trackDelivery, setTrackDelivery] = useState(payment?.trackDelivery ?? false)
+  const [deliveryOn, setDeliveryOn] = useState(payment?.deliveryOn ?? '')
+  const [notes, setNotes] = useState(payment?.notes ?? '')
+  const [items, setItems] = useState<ItemRow[]>(payment?.items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity, amount: i.amount })) ?? [])
+  const [installments, setInstallments] = useState<PaymentInstallmentDTO[]>(payment?.installments ?? [newInstallment()])
+  const [touched, setTouched] = useState(false)
+
+  const byKey = useMemo(() => new Map((lines.data ?? []).map((l) => [l.lineKey, l])), [lines.data])
+  const lineOptions = useMemo(
+    () =>
+      (lines.data ?? [])
+        .filter((l) => !items.some((i) => i.lineKey === l.lineKey))
+        .map((l) => ({
+          value: l.lineKey,
+          label: `${l.code} — ${l.description}`,
+          hint: `${l.activityWbs} · ${l.packageCode ?? 'sem IP'} · saldo ${formatBRL(Decimal.from(l.total).minus(l.committedValue))}`,
+          keywords: `${l.code} ${l.packageCode ?? ''} ${l.activityWbs} ${l.activityDescription}`,
+        })),
+    [lines.data, items],
+  )
+  const supplierOptions = useMemo(
+    () => (suppliers.data ?? []).map((s) => ({ value: s.id, label: s.legalName, hint: s.erpId ? `UAU ${s.erpId}` : 'sem código no UAU', keywords: `${s.taxId} ${s.tradeName ?? ''}` })),
+    [suppliers.data],
+  )
+
+  const input = {
+    kind,
+    supplierId: supplierId || null,
+    controlStock,
+    trackDelivery,
+    deliveryOn: trackDelivery && deliveryOn ? deliveryOn : null,
+    notes: notes.trim() || null,
+    items: items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity ?? '', amount: i.amount ?? '' })),
+    installments: installments.map((i) => ({ ...i, amount: i.amount || '' })),
+  }
+  const parsed = savePaymentSchema.safeParse(input)
+  const total = Decimal.sum(items.map((i) => Decimal.from(i.amount || '0')))
+  const parcels = Decimal.sum(installments.map((i) => Decimal.from(i.amount || '0')))
+  const supplier = suppliers.data?.find((s) => s.id === supplierId)
+  const setItem = (k: number, patch: Partial<ItemRow>) => setItems((list) => list.map((x, j) => (j === k ? { ...x, ...patch } : x)))
+  const setParcel = (k: number, patch: Partial<PaymentInstallmentDTO>) => setInstallments((list) => list.map((x, j) => (j === k ? { ...x, ...patch } : x)))
+
+  return (
+    <Dialog
+      open
+      onClose={onClose}
+      width="min(96vw, 64rem)"
+      title={payment ? `Editar ${paymentCode(payment.number)}` : 'Novo processo de pagamento'}
+      description="Cada item consome a verba de uma linha do orçamento da obra. Salve como rascunho e envie para aprovação quando estiver completo."
+      footer={
+        <>
+          <Button variant="ghost" className="mr-auto" onClick={onClose}>Cancelar</Button>
+          <Button
+            variant="primary"
+            loading={saving}
+            onClick={async () => {
+              setTouched(true)
+              if (!parsed.success) return
+              try {
+                await onSave(parsed.data)
+                onClose()
+              } catch {
+                /* a recusa da API aparece no topo do diálogo */
+              }
+            }}
+          >
+            Salvar rascunho
+          </Button>
+        </>
+      }
+    >
+      <div className="grid gap-4">
+        {error && <Alert tone="error" title={error.message} />}
+        {touched && !parsed.success && <Alert tone="error" title="Confira os campos">{parsed.error.issues[0]?.message}</Alert>}
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Tipo do processo">
+            <Select value={kind} onChange={(e) => setKind(e.target.value as SavePaymentInput['kind'])}>
+              {PAYMENT_KINDS.map((k) => <option key={k} value={k}>{PAYMENT_KIND[k].label}</option>)}
+            </Select>
+          </Field>
+          <Field
+            label="Fornecedor"
+            hint={supplier && !supplier.erpId ? 'Sem código no UAU: o processo pode ser aprovado, mas só vai ao UAU depois do cadastro lá.' : undefined}
+          >
+            <Combobox options={supplierOptions} value={supplierId || null} onChange={setSupplierId} loading={suppliers.isLoading} placeholder="Busque pelo nome ou CNPJ" />
+          </Field>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={controlStock} onChange={(e) => setControlStock(e.target.checked)} /> Controlar estoque
+          </label>
+          <label className="inline-flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={trackDelivery} onChange={(e) => setTrackDelivery(e.target.checked)} /> Acompanha entrega
+          </label>
+          {trackDelivery && (
+            <Field label="Previsão de entrega" className="w-44">
+              <Input type="date" value={deliveryOn} onChange={(e) => setDeliveryOn(e.target.value)} />
+            </Field>
+          )}
+        </div>
+
+        <section className="grid gap-2">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-ink-700">Itens (linhas do orçamento)</p>
+            <span className="text-sm">Total <strong>{formatBRL(total)}</strong></span>
+          </div>
+          {items.map((it, k) => {
+            const l = byKey.get(it.lineKey)
+            const free = l ? Decimal.from(l.total).minus(l.committedValue) : null
+            const over = free && it.amount && Decimal.from(it.amount).gt(free)
+            return (
+              <div key={it.lineKey} className="grid items-end gap-2 rounded-control border border-border p-2 sm:grid-cols-[1fr_8rem_9rem_auto]">
+                <div className="text-sm">
+                  <p className="font-medium">{l ? `${l.code} — ${l.description}` : payment?.items.find((x) => x.lineKey === it.lineKey)?.description ?? it.lineKey}</p>
+                  <p className="text-xs text-text-muted">
+                    {l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · verba ${formatBRL(l.total)} · saldo ${formatBRL(free!)}` : 'Linha fora do orçamento vigente'}
+                  </p>
+                  {over && <p className="text-xs font-medium text-error">Passa do saldo da linha em {formatBRL(Decimal.from(it.amount!).minus(free!))}.</p>}
+                </div>
+                <Field label="Quantidade">
+                  <DecimalInput value={it.quantity} fractionDigits={4} trimZeros onCommit={(v) => setItem(k, { quantity: v })} placeholder="0" aria-label="Quantidade" className="border-border bg-surface" />
+                </Field>
+                <Field label="Valor (R$)">
+                  <DecimalInput value={it.amount} onCommit={(v) => setItem(k, { amount: v })} placeholder="0,00" aria-label="Valor" className="border-border bg-surface" />
+                </Field>
+                <Button variant="ghost" icon={<Trash2 className="size-4" />} aria-label="Remover item" onClick={() => setItems((list) => list.filter((_, j) => j !== k))} />
+              </div>
+            )
+          })}
+          <Combobox
+            options={lineOptions}
+            value={null}
+            onChange={(lineKey) => setItems((list) => [...list, { lineKey, quantity: '1', amount: null }])}
+            loading={lines.isLoading}
+            placeholder="Incluir linha do orçamento (código, IP ou EAP)"
+            aria-label="Incluir linha do orçamento"
+          />
+        </section>
+
+        <section className="grid gap-2">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium text-ink-700">Parcelas</p>
+            <span className={parcels.eq(total) ? 'text-sm' : 'text-sm font-medium text-error'}>
+              Soma {formatBRL(parcels)}{!parcels.eq(total) && ` · falta ${formatBRL(total.minus(parcels))}`}
+            </span>
+          </div>
+          {installments.map((p, k) => (
+            <div key={k} className="grid gap-2 rounded-control border border-border p-2">
+              <div className="grid items-end gap-2 sm:grid-cols-[10rem_9rem_1fr_auto]">
+                <Field label="Vencimento">
+                  <Input type="date" value={p.dueOn} onChange={(e) => setParcel(k, { dueOn: e.target.value })} />
+                </Field>
+                <Field label="Valor (R$)">
+                  <DecimalInput value={p.amount || null} onCommit={(v) => setParcel(k, { amount: v ?? '' })} placeholder="0,00" aria-label="Valor da parcela" className="border-border bg-surface" />
+                </Field>
+                <Field label="Código de barras (opcional)">
+                  <Input value={p.barcode ?? ''} onChange={(e) => setParcel(k, { barcode: e.target.value.trim() || null })} />
+                </Field>
+                <Button variant="ghost" icon={<Trash2 className="size-4" />} aria-label="Remover parcela" disabled={installments.length === 1} onClick={() => setInstallments((list) => list.filter((_, j) => j !== k))} />
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={!!p.invoice}
+                  onChange={(e) => setParcel(k, { invoice: e.target.checked ? { number: null, series: null, kind: 'NF', scope: 'state', electronic: true, key: null } : null })}
+                />
+                Nota fiscal nesta parcela
+              </label>
+              {p.invoice && (
+                <div className="grid gap-2 sm:grid-cols-[7rem_5rem_9rem_10rem_1fr]">
+                  <Field label="Número">
+                    <Input inputMode="numeric" value={p.invoice.number ?? ''} onChange={(e) => setParcel(k, { invoice: { ...p.invoice!, number: e.target.value.trim() || null } })} />
+                  </Field>
+                  <Field label="Série">
+                    <Input value={p.invoice.series ?? ''} onChange={(e) => setParcel(k, { invoice: { ...p.invoice!, series: e.target.value.trim() || null } })} />
+                  </Field>
+                  <Field label="Espécie">
+                    <Select value={p.invoice.kind} onChange={(e) => setParcel(k, { invoice: { ...p.invoice!, kind: e.target.value as keyof typeof INVOICE_KINDS } })}>
+                      {Object.entries(INVOICE_KINDS).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Tipo">
+                    <Select value={p.invoice.scope} onChange={(e) => setParcel(k, { invoice: { ...p.invoice!, scope: e.target.value as keyof typeof INVOICE_SCOPES } })}>
+                      {Object.entries(INVOICE_SCOPES).map(([v, t]) => <option key={v} value={v}>{t}</option>)}
+                    </Select>
+                  </Field>
+                  <Field label="Chave da NF-e (44 dígitos)">
+                    <Input inputMode="numeric" value={p.invoice.key ?? ''} onChange={(e) => setParcel(k, { invoice: { ...p.invoice!, key: e.target.value.replace(/\D/g, '') || null, electronic: true } })} />
+                  </Field>
+                </div>
+              )}
+            </div>
+          ))}
+          <Button
+            variant="ghost"
+            className="justify-self-start"
+            icon={<Plus className="size-4" />}
+            onClick={() => setInstallments((list) => [...list, newInstallment(total.minus(parcels).isPositive() ? total.minus(parcels).toFixed(2) : null)])}
+          >
+            Incluir parcela
+          </Button>
+        </section>
+
+        <Field label="Observação (opcional)">
+          <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
+        </Field>
+        <p className="text-xs text-text-muted">Anexe a nota fiscal e o boleto no processo, depois de salvar. Os anexos vão ao UAU junto com o processo.</p>
+      </div>
+    </Dialog>
+  )
+}

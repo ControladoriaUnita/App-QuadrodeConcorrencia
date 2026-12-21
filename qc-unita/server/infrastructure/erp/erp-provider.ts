@@ -129,6 +129,24 @@ export interface ErpMeasurementPayload {
   lines: { itemIndex: number; code: string; quantity: string; sequence: string | null; trackingCode: number | null }[]
 }
 
+/** Processo de pagamento do Assistente de Pagamentos (ProcessoPagamento/GerarProcesso no UAU) */
+export interface ErpPaymentPayload {
+  company: string
+  work: string
+  supplierCode: string
+  /** TipoProcesso e TipoItem do UAU (ver shared/domain/payment/payment.ts) */
+  processType: number
+  itemType: number
+  controlStock: boolean
+  trackDelivery: boolean
+  deliveryOn: string | null
+  notes: string | null
+  /** planningCode = IP da linha do orçamento (vínculo com o planejamento) */
+  items: { code: string; description: string; unit: string; quantity: string; amount: string; planningCode: string }[]
+  installments: { dueOn: string; amount: string; invoice: { number: string | null; series: string | null; kind: string; scope: number; electronic: boolean; key: string | null } | null; barcode: string | null }[]
+  files: { fileName: string; read: () => Promise<Uint8Array> }[]
+}
+
 /** Empresa do ERP (lista para escolher a obra) */
 export interface ErpCompany {
   code: string
@@ -175,6 +193,8 @@ export interface ERPProvider {
   /** Listas para o seletor de "Nova obra" (empresas e obras ativas), ordenadas */
   listCompanies(): Promise<ErpCompany[]>
   listWorkOptions(): Promise<ErpWorkOption[]>
+  /** Gera o processo de pagamento (com os anexos); ausente = o provider não oferece */
+  pushPayment?(payload: ErpPaymentPayload): Promise<{ erpNumber: number }>
   /** Insumos do orçamento da obra no ERP (inclui os IPs); ausente = o provider não oferece */
   listWorkMaterials?(key: { company: string; work: string; budget: string }): Promise<ErpWorkMaterial[]>
 }

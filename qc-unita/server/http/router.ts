@@ -49,6 +49,7 @@ import {
   type ApiErrorBody,
   saveOutOfScopeSchema,
   saveMeasurementSchema,
+  savePaymentSchema,
   setContractStructureSchema,
   saveStructureSchema,
   saveApprovalFlowSchema,
@@ -75,6 +76,7 @@ import * as catalog from '../application/use-cases/catalog'
 import * as contracts from '../application/use-cases/contracts'
 import * as inbox from '../application/use-cases/inbox'
 import * as measurements from '../application/use-cases/measurements'
+import * as payments from '../application/use-cases/payments'
 import * as simulation from '../application/use-cases/simulation'
 import * as qc from '../application/use-cases/competitions'
 import * as works from '../application/use-cases/works'
@@ -379,6 +381,26 @@ route('DELETE', '/measurements/:id', async ({ repos, ctx, params }) => {
   return { ok: true }
 })
 route('POST', '/measurements/:id/erp', async ({ repos, ctx, params }) => measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+// Assistente de Pagamentos
+route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))
+route('POST', '/works/:id/payments', async ({ repos, ctx, params, body }) =>
+  payments.createPayment(repos, ctx, parse(uuidParam, params.id), parse(savePaymentSchema, await body())), 201)
+route('PUT', '/payments/:id', async ({ repos, ctx, params, body }) => {
+  await payments.updatePayment(repos, ctx, parse(uuidParam, params.id), parse(savePaymentSchema, await body()))
+  return { ok: true }
+})
+route('DELETE', '/payments/:id', async ({ repos, ctx, params }) => {
+  await payments.deletePayment(repos, ctx, parse(uuidParam, params.id))
+  return { ok: true }
+})
+route('POST', '/payments/:id/submit', async ({ repos, ctx, params }) => payments.submitPayment(repos, ctx, parse(uuidParam, params.id)))
+route('POST', '/payments/:id/decide', async ({ repos, ctx, params, body }) =>
+  payments.decidePayment(repos, ctx, parse(uuidParam, params.id), parse(decideAddendumSchema, await body())))
+route('POST', '/payments/:id/cancel', async ({ repos, ctx, params, body }) => {
+  await payments.cancelPayment(repos, ctx, parse(uuidParam, params.id), parse(cancelContractSchema, await body()).reason)
+  return { ok: true }
+})
+route('POST', '/payments/:id/erp', async ({ repos, ctx, params }) => payments.sendPaymentToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('POST', '/contracts/:id/cancel', async ({ repos, ctx, params, body, ...r }) => {
   const id = parse(uuidParam, params.id)
   const result = await contracts.cancelContractRequest(repos, ctx, id, parse(cancelContractSchema, await body()).reason)

@@ -11,6 +11,10 @@ import type {
   AttachmentDTO,
   AttachmentEntity,
   OutOfScopeCostDTO,
+  PaymentDTO,
+  PaymentInstallmentDTO,
+  PaymentItemDTO,
+  PaymentStatus,
   BudgetLineDTO,
   BudgetImportInput,
   BudgetStructureDTO,
@@ -542,6 +546,43 @@ export interface OutOfScopeRepository {
   delete(id: string): Promise<void>
 }
 
+// ----------------------------------------------------------------------------- assistente de pagamentos
+/** Processo do Assistente de Pagamentos como fica gravado (migration 039); o plano de aprovação vai junto */
+export interface PaymentRecord {
+  id: string
+  workId: string
+  number: number
+  kind: PaymentDTO['kind']
+  status: PaymentStatus
+  supplierId: string | null
+  controlStock: boolean
+  trackDelivery: boolean
+  deliveryOn: string | null
+  notes: string | null
+  items: PaymentItemDTO[]
+  installments: PaymentInstallmentDTO[]
+  approvals: ApprovalInstance[]
+  total: string
+  erpNumber: number | null
+  sentAt: string | null
+  submittedAt: string | null
+  cancelReason: string | null
+  createdAt: string
+  createdBy: string | null
+}
+
+export type PaymentContent = Pick<PaymentRecord, 'kind' | 'supplierId' | 'controlStock' | 'trackDelivery' | 'deliveryOn' | 'notes' | 'items' | 'installments' | 'total'>
+export type PaymentPatch = Partial<PaymentContent & Pick<PaymentRecord, 'status' | 'approvals' | 'erpNumber' | 'sentAt' | 'submittedAt' | 'cancelReason'> & { submittedBy: string }>
+
+export interface PaymentRepository {
+  list(filter: { workId?: string; status?: PaymentStatus }): Promise<PaymentRecord[]>
+  get(id: string): Promise<PaymentRecord | null>
+  /** Número sequencial da obra atribuído na gravação */
+  create(workId: string, data: PaymentContent, actorId: string): Promise<{ id: string; number: number }>
+  update(id: string, patch: PaymentPatch, actorId: string): Promise<void>
+  delete(id: string): Promise<void>
+}
+
 // ----------------------------------------------------------------------------- link de cotação
 /** Convite do link de cotação (migration 030). Token e código só como hash. */
 export interface QuoteInviteRecord {
@@ -672,6 +713,7 @@ export interface Repositories {
   quotes: QuoteRepository
   structures: StructureRepository
   measurements: MeasurementRepository
+  payments: PaymentRepository
   /** Correção do dev, sem as travas de situação (quem chama confere); devolve os arquivos dos anexos apagados */
   devAction(entity: DevEntity, id: string, action: 'reopen' | 'delete', actorId: string, reason: string): Promise<string[]>
 }

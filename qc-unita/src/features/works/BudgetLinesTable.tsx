@@ -13,7 +13,7 @@ import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatPercent, formatQuantity } from '@/utils/format'
 
 const MAX_ROWS = 600
-const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary' } as const
+const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info' } as const
 const ONE = Decimal.from(1)
 
 /** Percentual ainda livre da linha (0..1). */
@@ -205,7 +205,7 @@ export function BudgetLinesTable({ lines, selectable, selection, onSelectionChan
                             key={u.competitionId}
                             tone={tone[u.category]}
                             className="tabular"
-                            title={`${formatQuantity(u.quantity)} ${l.unit} · verba ${formatBRL(u.budgetValue)}`}
+                            title={`${u.category === 'payment' ? 'Assistente de pagamento · ' : ''}${formatQuantity(u.quantity)} ${l.unit} · verba ${formatBRL(u.budgetValue)}`}
                           >
                             {u.competitionCode} · {formatPercent(u.share, 0)}
                           </Badge>

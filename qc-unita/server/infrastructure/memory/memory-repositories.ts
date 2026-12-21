@@ -34,6 +34,7 @@ import { formatTaxId } from '../../../shared/format'
 import { createMemoryOutOfScope } from './memory-out-of-scope'
 import { createMemoryContracts } from './memory-contracts'
 import { createMemoryMeasurements, createMemoryStructures } from './memory-measurements'
+import { createMemoryPayments } from './memory-payments'
 
 type R<T> = T & Row
 
@@ -239,6 +240,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
     quotes: createMemoryQuotes(db, audit),
     structures: createMemoryStructures(db, audit),
     measurements: createMemoryMeasurements(db, audit),
+    payments: createMemoryPayments(db, audit),
     devAction: createMemoryDevAction(db, audit),
 
     // ------------------------------------------------------------------ identidade

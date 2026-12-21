@@ -90,6 +90,35 @@ export function ApprovalInboxPage() {
             </div>
           )}
         </Card>
+        {!!q.data?.payments.length && (
+          <Card>
+            <CardHeader title="Assistente de pagamentos" description="Processos de pagamento na sua vez de decidir." />
+            <div className="overflow-auto">
+              <table className="tabular w-full border-separate border-spacing-0 text-sm">
+                <thead>
+                  <tr>
+                    <th className={th}>Processo</th>
+                    <th className={th}>Obra</th>
+                    <th className={th}>Fornecedor</th>
+                    <th className={th}>Etapa</th>
+                    <th className={cn(th, 'text-right')}>Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {q.data.payments.map((p) => (
+                    <tr key={p.id} {...row(() => navigate(`${workPath.payments(p.workId)}?p=${p.id}`))}>
+                      <td className={cn(td, 'font-semibold')}>{p.code}</td>
+                      <td className={td}>{p.workCode}</td>
+                      <td className={td}>{p.supplierName ?? EMPTY}</td>
+                      <td className={td}>{p.stepName}</td>
+                      <td className={cn(td, 'text-right')}>{formatBRL(p.total)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        )}
       </div>
     </div>
   )

@@ -25,6 +25,7 @@ import { AccessPage } from '@/features/access/AccessPage'
 import { BackupPage } from '@/features/backup/BackupPage'
 import { ApprovalInboxPage } from '@/features/approvals/ApprovalInboxPage'
 import { OutOfScopePage } from '@/features/out-of-scope/OutOfScopePage'
+import { PaymentsPage } from '@/features/payments/PaymentsPage'
 import { useAuth } from '@/lib/auth'
 
 const loading = (
@@ -78,6 +79,7 @@ export function App() {
         <Route path="/obras/:workId" element={<LegacyWorkRedirect />} />
         <Route path="/obras/:workId/orcamento" element={<BudgetPage />} />
         <Route path="/obras/:workId/fora-de-escopo" element={<OutOfScopePage />} />
+        <Route path="/obras/:workId/assistente-de-pagamentos" element={<PaymentsPage />} />
         <Route path="/obras/:workId/concorrencias" element={<CompetitionsBoardPage />} />
         <Route path="/obras/:workId/concorrencias/nova" element={<NewCompetitionPage />} />
         <Route path="/obras/:workId/qc/:id" element={<CompetitionPage />} />

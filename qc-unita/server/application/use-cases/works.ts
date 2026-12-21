@@ -4,6 +4,7 @@
 import type { BudgetImportInput, BudgetLineDTO, BudgetLineUsageDTO, BudgetStructureDTO, CreateWorkInput, PlanningCodeDTO, SetBudgetGroupNameInput, SetLinePlanningInput, WorkCompetitionDTO, WorkDTO, WorkListDTO, WorkMaterialDTO, WorkOverviewDTO } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import { summarizeWork } from '../../../shared/domain/work/overview'
+import { paymentCode } from '../../../shared/domain/payment/payment'
 import { mappingResolver, nameGroups } from '../../../shared/domain/budget/mappings'
 import { AppError, can, notFound, requireDev, requirePermission, type RequestContext } from '../context'
 import type { BudgetSheetKey } from '../../../shared/domain/budget/budget-sheet'
@@ -105,18 +106,21 @@ export async function listBudgetLinesUsage(
   const work = await repos.catalog.getWork(workId)
   if (!work) throw notFound('Obra')
   if (!work.currentBudgetId) return []
-  const [lines, commitments, comps] = await Promise.all([
+  const [lines, commitments, comps, payments] = await Promise.all([
     repos.catalog.listBudgetLines(work.currentBudgetId, filter.packages?.length ? filter.packages : undefined),
     repos.competitions.workCommitments(workId),
     repos.competitions.list({ workId }),
+    repos.payments.list({ workId }),
   ])
   const q = filter.search?.trim().toLowerCase()
   const codeOf = new Map(comps.map((c) => [c.id, c.code]))
   const links = commitments.links.filter((l) => l.competitionId !== filter.excludeCompetitionId)
+  // Assistente de Pagamentos: o valor do item consome a linha (rascunho também, para o saldo não enganar)
+  const paid = payments.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected' && p.id !== filter.excludeCompetitionId)
   return lines
     .filter((l) => !q || `${l.code} ${l.description} ${l.activityWbs} ${l.activityDescription} ${l.packageCode ?? ''}`.toLowerCase().includes(q))
     .map((l) => {
-      const usage = links
+      const usage: BudgetLineUsageDTO['usage'] = links
         .filter((c) => c.lineKey === l.lineKey)
         .map((c) => ({
           competitionId: c.competitionId,
@@ -126,6 +130,19 @@ export async function listBudgetLinesUsage(
           share: c.share,
           budgetValue: c.budgetValue,
         }))
+      const lineTotal = Decimal.from(l.total)
+      for (const p of paid) {
+        for (const i of p.items.filter((x) => x.lineKey === l.lineKey)) {
+          usage.push({
+            competitionId: p.id,
+            competitionCode: paymentCode(p.number),
+            category: 'payment' as const,
+            quantity: Decimal.from(l.unitCost).isPositive() ? Decimal.from(i.amount).div(l.unitCost, 4).toDb() : '0',
+            share: lineTotal.isPositive() ? Decimal.from(i.amount).div(lineTotal, 6).toFixed(6) : '0',
+            budgetValue: i.amount,
+          })
+        }
+      }
       const committed = Decimal.sum(usage.map((u) => u.quantity))
       const share = Decimal.sum(usage.map((u) => u.share))
       return {

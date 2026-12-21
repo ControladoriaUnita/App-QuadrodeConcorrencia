@@ -1,0 +1,306 @@
+/**
+ * Assistente de Pagamentos da obra: processos de pagamento ligados às linhas do orçamento, com o
+ * plano de aprovação (fluxo "Assistente de pagamento") e o envio ao UAU depois de aprovados.
+ * O valor de cada item aparece nas linhas do orçamento com o selo AP-… (consumo da verba).
+ */
+import { useState } from 'react'
+import { useParams, useSearchParams } from 'react-router-dom'
+import { Ban, Check, CornerUpLeft, Pencil, Plus, Send, Trash2, Upload, X } from 'lucide-react'
+import type { PaymentDTO, PaymentStatus } from '@shared/contracts'
+import { Decimal } from '@shared/domain/decimal'
+import { INVOICE_KINDS, PAYMENT_KIND } from '@shared/domain/payment/payment'
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, KpiStrip, Skeleton, Textarea, type Tone } from '@/components/ui'
+import type { ApiError } from '@/lib/api'
+import { cn } from '@/utils/cn'
+import { EMPTY, formatBRL, formatDate, formatQuantity } from '@/utils/format'
+import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
+import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
+import { usePaymentMutations, usePayments } from './api'
+import { PaymentDialog } from './PaymentDialog'
+
+const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
+  draft: { label: 'Rascunho', tone: 'neutral' },
+  submitted: { label: 'Em aprovação', tone: 'warning' },
+  approved: { label: 'Aprovado', tone: 'success' },
+  rejected: { label: 'Reprovado', tone: 'error' },
+  cancelled: { label: 'Cancelado', tone: 'neutral' },
+}
+
+const th = 'sticky top-0 z-10 border-b border-border bg-ink-50 px-3 py-2 text-left text-xs font-semibold text-text-muted whitespace-nowrap'
+const td = 'border-b border-border px-3 py-2 align-top'
+
+export function PaymentsPage() {
+  const { workId = '' } = useParams()
+  const { q, data, ov } = useWorkModel(workId)
+  const list = usePayments(workId)
+  const m = usePaymentMutations(workId)
+  const [editing, setEditing] = useState<PaymentDTO | 'new' | null>(null)
+  // ?p=<id> abre o processo direto (link de "Minhas aprovações")
+  const [openId, setOpenId] = useState<string | null>(useSearchParams()[0].get('p'))
+
+  if (q.error) return <Alert tone="error" title="Não foi possível carregar a obra">{(q.error as Error).message}</Alert>
+  if (!data || !ov) return <WorkPageSkeleton />
+
+  const items = list.data?.items ?? []
+  const active = items.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected')
+  const sum = (ps: PaymentDTO[]) => formatBRL(Decimal.sum(ps.map((p) => p.total)))
+  const open = items.find((p) => p.id === openId) ?? null
+  const saveError = ((editing === 'new' ? m.create.error : m.update.error) as ApiError | null) ?? null
+
+  return (
+    <div>
+      <WorkHeader
+        section="Assistente de pagamentos"
+        data={data}
+        ov={ov}
+        strip={false}
+        actions={
+          list.data?.canManage && (
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => { m.create.reset(); setEditing('new') }}>
+              Novo processo
+            </Button>
+          )
+        }
+      />
+      {list.data && !list.data.erpAllowed && (
+        <Alert tone="info" className="mb-3" title="Envio ao UAU em teste">
+          Nesta obra o processo pode ser lançado e aprovado, mas o envio ao UAU ainda está liberado só para a obra de teste.
+        </Alert>
+      )}
+      <KpiStrip
+        className="mb-3"
+        items={[
+          { label: 'Consumo das linhas', value: sum(active), hint: `${active.length} processo(s) que consomem verba` },
+          { label: 'Em aprovação', value: sum(items.filter((p) => p.status === 'submitted')) },
+          { label: 'Aprovados', value: sum(items.filter((p) => p.status === 'approved')) },
+          { label: 'No UAU', value: sum(items.filter((p) => p.erpNumber !== null)) },
+        ]}
+      />
+      {list.error && <Alert tone="error" title={(list.error as Error).message} />}
+      <Card>
+        <CardHeader title="Processos" description="Clique num processo para ver os itens, as parcelas, a aprovação e os anexos." />
+        {list.isLoading ? (
+          <div className="grid gap-2 p-5">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
+        ) : !items.length ? (
+          <EmptyState title="Nenhum processo" description="Lance o primeiro processo de pagamento da obra." />
+        ) : (
+          <div className="overflow-auto">
+            <table className="tabular w-full border-separate border-spacing-0 text-sm">
+              <thead>
+                <tr>
+                  <th className={th}>Processo</th>
+                  <th className={th}>Tipo</th>
+                  <th className={th}>Fornecedor</th>
+                  <th className={th}>Situação</th>
+                  <th className={cn(th, 'text-right')}>Total</th>
+                  <th className={th}>UAU</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((p) => (
+                  <tr
+                    key={p.id}
+                    tabIndex={0}
+                    aria-expanded={openId === p.id}
+                    onClick={() => setOpenId(openId === p.id ? null : p.id)}
+                    onKeyDown={(e) => e.key === 'Enter' && setOpenId(openId === p.id ? null : p.id)}
+                    className={cn('cursor-pointer hover:bg-primary-soft/40', openId === p.id && 'bg-primary-soft/30')}
+                  >
+                    <td className={cn(td, 'font-semibold')}>{p.code}</td>
+                    <td className={td}>{PAYMENT_KIND[p.kind].label}</td>
+                    <td className={td}>{p.supplier?.legalName ?? EMPTY}</td>
+                    <td className={td}><Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge></td>
+                    <td className={cn(td, 'text-right')}>{formatBRL(p.total)}</td>
+                    <td className={td}>{p.erpNumber ? `Processo nº ${p.erpNumber}` : EMPTY}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {open && <PaymentDetail key={open.id} workId={workId} payment={open} erpAllowed={!!list.data?.erpAllowed} onEdit={() => { m.update.reset(); setEditing(open) }} onClosed={() => setOpenId(null)} />}
+
+      {editing && (
+        <PaymentDialog
+          workId={workId}
+          payment={editing === 'new' ? null : editing}
+          saving={m.create.isPending || m.update.isPending}
+          error={saveError}
+          onClose={() => setEditing(null)}
+          onSave={async (input) => {
+            if (editing === 'new') setOpenId((await m.create.mutateAsync(input)).id)
+            else await m.update.mutateAsync({ id: editing.id, ...input })
+          }}
+        />
+      )}
+    </div>
+  )
+}
+
+function PaymentDetail({ workId, payment: p, erpAllowed, onEdit, onClosed }: { workId: string; payment: PaymentDTO; erpAllowed: boolean; onEdit: () => void; onClosed: () => void }) {
+  const m = usePaymentMutations(workId)
+  const [deciding, setDeciding] = useState<'approved' | 'rejected' | 'returned' | null>(null)
+  const [comment, setComment] = useState('')
+  const [cancelling, setCancelling] = useState(false)
+  const [reason, setReason] = useState('')
+  const [removing, setRemoving] = useState(false)
+  const errors = [m.submit.error, m.send.error, m.remove.error].filter(Boolean) as ApiError[]
+  const details = (e: ApiError) => (Array.isArray(e.details) ? (e.details as string[]) : [])
+
+  return (
+    <Card className="mt-3">
+      <CardHeader
+        title={`${p.code} · ${PAYMENT_KIND[p.kind].label}`}
+        description={`Lançado por ${p.createdByName ?? EMPTY} em ${formatDate(p.createdAt)}${p.erpNumber ? ` · no UAU como processo nº ${p.erpNumber}` : ''}`}
+        actions={
+          <span className="flex flex-wrap gap-1">
+            {p.can.edit && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={onEdit}>Editar</Button>}
+            {p.can.edit && p.status === 'draft' && (
+              <Button size="sm" variant="primary" icon={<Upload className="size-4" />} loading={m.submit.isPending} onClick={() => m.submit.mutate(p.id)}>Enviar para aprovação</Button>
+            )}
+            {p.can.decide && (
+              <>
+                <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={() => setDeciding('approved')}>Aprovar</Button>
+                <Button size="sm" variant="ghost" icon={<CornerUpLeft className="size-4" />} onClick={() => setDeciding('returned')}>Devolver</Button>
+                <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setDeciding('rejected')}>Reprovar</Button>
+              </>
+            )}
+            {p.can.send && (
+              <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={m.send.isPending} disabled={!erpAllowed} title={erpAllowed ? undefined : 'Envio ao UAU ainda não liberado para esta obra'} onClick={() => m.send.mutate(p.id)}>
+                Enviar ao UAU
+              </Button>
+            )}
+            {p.can.cancel && p.status !== 'draft' && <Button size="sm" variant="ghost" icon={<Ban className="size-4" />} onClick={() => setCancelling(true)}>Cancelar</Button>}
+            {p.can.edit && p.status === 'draft' && <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setRemoving(true)}>Excluir</Button>}
+          </span>
+        }
+      />
+      <div className="grid gap-4 p-4">
+        {errors.map((e, k) => (
+          <Alert key={k} tone="error" title={e.message}>
+            {details(e).length > 0 && <ul className="list-disc pl-5">{details(e).map((d) => <li key={d}>{d}</li>)}</ul>}
+          </Alert>
+        ))}
+        {m.send.data && <Alert tone="success" title={`Processo gravado no UAU com o nº ${m.send.data.erpNumber}.`} />}
+        {p.status === 'cancelled' && p.cancelReason && <Alert tone="info" title="Cancelado">{p.cancelReason}</Alert>}
+
+        <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
+          <div><dt className="text-xs text-text-muted">Fornecedor</dt><dd>{p.supplier ? `${p.supplier.legalName}${p.supplier.erpId ? ` · UAU ${p.supplier.erpId}` : ' · sem código no UAU'}` : EMPTY}</dd></div>
+          <div><dt className="text-xs text-text-muted">Estoque</dt><dd>{p.controlStock ? 'Controla estoque' : 'Não controla'}</dd></div>
+          <div><dt className="text-xs text-text-muted">Entrega</dt><dd>{p.trackDelivery ? `Acompanha · previsão ${p.deliveryOn ? formatDate(p.deliveryOn) : EMPTY}` : 'Não acompanha'}</dd></div>
+          {p.notes && <div className="sm:col-span-3"><dt className="text-xs text-text-muted">Observação</dt><dd>{p.notes}</dd></div>}
+        </dl>
+
+        <table className="tabular w-full border-separate border-spacing-0 text-sm">
+          <thead>
+            <tr>
+              <th className={th}>Insumo</th>
+              <th className={th}>IP</th>
+              <th className={cn(th, 'text-right')}>Quantidade</th>
+              <th className={cn(th, 'text-right')}>Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {p.items.map((i) => (
+              <tr key={i.lineKey}>
+                <td className={td}><span className="font-medium">{i.code}</span> {i.description}</td>
+                <td className={td}>{i.packageCode ?? EMPTY}</td>
+                <td className={cn(td, 'text-right')}>{formatQuantity(i.quantity)} {i.unit}</td>
+                <td className={cn(td, 'text-right')}>{formatBRL(i.amount)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        <ul className="grid gap-1 text-sm">
+          {p.installments.map((i, k) => (
+            <li key={k} className="flex flex-wrap gap-x-3">
+              <span className="font-medium">Parcela {k + 1}</span>
+              <span>{formatDate(i.dueOn)}</span>
+              <span>{formatBRL(i.amount)}</span>
+              {i.invoice && <span className="text-text-muted">{INVOICE_KINDS[i.invoice.kind]} {i.invoice.number ?? ''}{i.invoice.series ? ` série ${i.invoice.series}` : ''}</span>}
+              {i.barcode && <span className="text-text-muted">com código de barras</span>}
+            </li>
+          ))}
+        </ul>
+
+        {p.approvals.length > 0 && (
+          <ol className="grid gap-1 text-sm" aria-label="Aprovação">
+            {p.approvals.map((a) => (
+              <li key={a.stepOrder} className="flex flex-wrap items-center gap-2">
+                <span className="text-text-muted">{a.stepOrder}.</span>
+                <span className="font-medium">{a.stepName}</span>
+                <span className="text-text-muted">({a.roleName})</span>
+                <Badge tone={a.status === 'approved' ? 'success' : a.status === 'rejected' ? 'error' : 'neutral'}>
+                  {a.status === 'approved' ? 'Aprovado' : a.status === 'rejected' ? 'Reprovado' : a.status === 'skipped' ? 'Não se aplica' : 'Pendente'}
+                </Badge>
+                {a.decidedByName && <span className="text-text-muted">{a.decidedByName} · {a.decidedAt ? formatDate(a.decidedAt) : ''}</span>}
+                {a.comment && <span className="text-text-muted">“{a.comment}”</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+
+        <AttachmentsPanel
+          target={{ workId, entityType: 'payment_request', entityId: p.id }}
+          categories={['other']}
+          defaultCategory="other"
+          title="Anexos (nota fiscal, boleto)"
+          description="Vão ao UAU junto com o processo."
+        />
+      </div>
+
+      <ConfirmDialog
+        open={!!deciding}
+        title={deciding === 'approved' ? `Aprovar ${p.code}?` : deciding === 'returned' ? `Devolver ${p.code} à etapa anterior?` : `Reprovar ${p.code}?`}
+        confirmLabel={deciding === 'approved' ? 'Aprovar' : deciding === 'returned' ? 'Devolver' : 'Reprovar'}
+        tone={deciding === 'approved' ? 'primary' : 'danger'}
+        loading={m.decide.isPending}
+        confirmDisabled={deciding !== 'approved' && comment.trim().length < 3}
+        onCancel={() => setDeciding(null)}
+        onConfirm={async () => {
+          await m.decide.mutateAsync({ id: p.id, decision: deciding!, comment: comment.trim() || null })
+          setDeciding(null)
+          setComment('')
+        }}
+      >
+        {m.decide.error && <Alert tone="error" title={(m.decide.error as Error).message} />}
+        <Textarea rows={3} value={comment} onChange={(e) => setComment(e.target.value)} placeholder={deciding === 'approved' ? 'Comentário (opcional)' : 'Motivo (obrigatório)'} aria-label="Comentário" />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={cancelling}
+        title={`Cancelar ${p.code}?`}
+        description="O processo deixa de consumir a verba das linhas. Não há volta."
+        confirmLabel="Cancelar processo"
+        tone="danger"
+        loading={m.cancel.isPending}
+        confirmDisabled={reason.trim().length < 5}
+        onCancel={() => setCancelling(false)}
+        onConfirm={async () => {
+          await m.cancel.mutateAsync({ id: p.id, reason: reason.trim() })
+          setCancelling(false)
+        }}
+      >
+        {m.cancel.error && <Alert tone="error" title={(m.cancel.error as Error).message} />}
+        <Textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Motivo do cancelamento" aria-label="Motivo do cancelamento" />
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        open={removing}
+        title={`Excluir o rascunho ${p.code}?`}
+        confirmLabel="Excluir"
+        tone="danger"
+        loading={m.remove.isPending}
+        onCancel={() => setRemoving(false)}
+        onConfirm={async () => {
+          await m.remove.mutateAsync(p.id)
+          setRemoving(false)
+          onClosed()
+        }}
+      />
+    </Card>
+  )
+}

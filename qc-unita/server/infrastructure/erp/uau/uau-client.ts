@@ -6,7 +6,7 @@
  *    chamadas simultâneas compartilham o mesmo login; HTTP 401 renova o token uma vez.
  *  - Toda rota é POST em <base>/api/v1.0/<Controller>/<Metodo> com X-INTEGRATION-Authorization.
  *  - Somente leitura, com as exceções de WRITE_ROUTES: criar o contrato, os anexos,
- *    a estrutura e a medição (acompanhamento + medição) a partir do app.
+ *    a estrutura, a medição (acompanhamento + medição) e o processo de pagamento a partir do app.
  */
 import { AppError } from '../../../application/context'
 
@@ -47,6 +47,8 @@ export const WRITE_ROUTES: ReadonlySet<string> = new Set([
   'Estrutura/InserirItemNaEstrutura',
   'AcompanhamentosServicos/AcompanharServicoContrato',
   'Medicao/ManterMedicao',
+  // Assistente de Pagamentos (processo aprovado no app)
+  'ProcessoPagamento/GerarProcesso',
 ])
 
 const TOKEN_TTL_MS = 59 * 60 * 1000

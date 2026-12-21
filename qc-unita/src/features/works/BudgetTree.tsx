@@ -48,7 +48,7 @@ const COL_SIZES = ['8.75rem', '5.75rem', 'minmax(16rem,1fr)', '4rem', '6.5rem', 
 const SELECT_COL_SIZES = ['8.75rem', '5.75rem', 'minmax(14rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '8.5rem', '6.75rem', '6.5rem', '8.5rem']
 /** Recuo de cada nível da EAP na coluna Item */
 const indentOf = (level: number) => ({ paddingLeft: `${0.5 + level * 0.6}rem` })
-const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary' } as const
+const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info' } as const
 /** Coluna das caixas de marcação, antes das demais (só com "Selecionar" ligado) */
 const MARK_COL = '2.25rem'
 /** Colunas do seletor fixas à direita (como "congelar painéis"): sempre visíveis ao rolar para o lado */
@@ -580,7 +580,7 @@ function TreeRow({ r, cols, grid, top, open, onToggle, select, mark, onEditPlann
       <span className={cn(cell, 'flex gap-1')}>
         {l.usage.length ? (
           l.usage.map((u) => (
-            <Badge key={u.competitionId} tone={tone[u.category]} title={`${formatQuantity(u.quantity)} ${l.unit} · verba ${formatBRL(u.budgetValue)}`}>
+            <Badge key={u.competitionId} tone={tone[u.category]} title={`${u.category === 'payment' ? 'Assistente de pagamento · ' : ''}${formatQuantity(u.quantity)} ${l.unit} · verba ${formatBRL(u.budgetValue)}`}>
               {u.competitionCode} · {formatPercent(u.share, 0)}
             </Badge>
           ))

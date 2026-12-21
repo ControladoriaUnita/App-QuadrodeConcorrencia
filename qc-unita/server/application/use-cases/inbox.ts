@@ -1,6 +1,7 @@
 /**
  * Fila do aprovador ("Minhas aprovações"): os QCs em que é a vez dele decidir e os contratos
- * dos QCs em que ele decidiu a última etapa, ainda não enviados ao UAU.
+ * dos QCs em que ele decidiu a última etapa, ainda não enviados ao UAU; e os processos do Assistente
+ * de Pagamentos em que é a vez dele.
  */
 import type { ApprovalInboxDTO } from '../../../shared/contracts'
 import { can, type RequestContext } from '../context'
@@ -8,6 +9,7 @@ import type { Repositories } from '../ports'
 import { directorUsers } from './approval-flows'
 import { withCapabilities } from './competitions'
 import { isLastApprover } from './contracts'
+import { toDtos } from './payments'
 
 export async function getApprovalInbox(repos: Repositories, ctx: RequestContext): Promise<ApprovalInboxDTO> {
   const [inApproval, contracts, users] = await Promise.all([
@@ -32,5 +34,18 @@ export async function getApprovalInbox(repos: Repositories, ctx: RequestContext)
         return data && (await isLastApprover(repos, ctx, data)) ? c : null
       }),
   )
-  return { competitions: competitions.filter((c) => c !== null), contracts: toSend.filter((c) => c !== null) }
+  const submitted = (await repos.payments.list({ status: 'submitted' })).filter((p) => can(ctx.actor, 'payment.read', p.workId))
+  const works = new Map((await repos.catalog.listWorks()).map((w) => [w.id, w.code]))
+  const payments = (await toDtos(repos, ctx, submitted))
+    .filter((p) => p.can.decide)
+    .map((p) => ({
+      id: p.id,
+      workId: p.workId,
+      workCode: works.get(p.workId) ?? '—',
+      code: p.code,
+      supplierName: p.supplier?.legalName ?? null,
+      total: p.total,
+      stepName: p.approvals.find((a) => a.status === 'pending')?.stepName ?? '',
+    }))
+  return { competitions: competitions.filter((c) => c !== null), contracts: toSend.filter((c) => c !== null), payments }
 }

@@ -12,6 +12,7 @@ import {
   type ErpAttachmentsPayload,
   type ErpContractPayload,
   type ErpMeasurementPayload,
+  type ErpPaymentPayload,
   type ErpStructurePayload,
   type ERPProvider,
   type ErpCompany,
@@ -61,6 +62,7 @@ const STRUCTURE_ENTRY_ROUTE = 'Estrutura/InserirItemNaEstrutura'
 const TRACKING_ROUTE = 'AcompanhamentosServicos/AcompanharServicoContrato'
 const TRACKING_READ_ROUTE = 'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico'
 const MEASUREMENT_ROUTE = 'Medicao/ManterMedicao'
+const PAYMENT_ROUTE = 'ProcessoPagamento/GerarProcesso'
 /** As listas mudam pouco: guardadas por alguns minutos na instância */
 const LIST_TTL_MS = 5 * 60 * 1000
 
@@ -416,6 +418,106 @@ export class UauERPProvider implements ERPProvider {
       .map((r) => Number(r.Cod_aec))
     if (!res.ok || !open.length) throw uauError(`O acompanhamento do item ${service} foi enviado, mas o UAU não devolveu o código. Confira no UAU antes de enviar de novo.`)
     return Math.max(...open)
+  }
+
+  /**
+   * Gera o processo de pagamento aprovado no app. Cada item vai com o CAP do cadastro do insumo no
+   * UAU e o vínculo ao serviço do planejamento em que o IP da linha está (como no contrato). IP fora
+   * do planejamento, em mais de um serviço, ou insumo sem CAP barram o envio antes de gravar. Os
+   * anexos vão na mesma chamada: se o UAU não conseguir anexá-los, ele desfaz o processo.
+   */
+  async pushPayment(p: ErpPaymentPayload): Promise<{ erpNumber: number }> {
+    const ips = [...new Set(p.items.map((i) => i.planningCode.toUpperCase()))]
+    const planning = await this.planningByInput(p.company, p.work)
+    const caps = await this.materialCaps(p.items)
+    const problems = [
+      ...ips.filter((ip) => !planning.get(ip)?.length).map((ip) => `O IP ${ip} não está no planejamento da obra ${p.work} no UAU.`),
+      ...ips.filter((ip) => (planning.get(ip)?.length ?? 0) > 1).map((ip) => `O IP ${ip} está em mais de um serviço do planejamento.`),
+      ...p.items.filter((i) => !caps.get(i.code.toUpperCase())).map((i) => `Não achei o CAP do insumo ${i.code} no cadastro do UAU.`),
+    ]
+    if (problems.length) throw new AppError('ERP_PAYMENT', `${problems.join(' ')} Nada foi enviado ao UAU.`, 422)
+    const date = (d: string) => `${d}T00:00:00`
+    const now = new Date()
+    // O vínculo pede o mês do planejamento: o mês corrente, como no saldo do IP (MesPl)
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01T00:00:00`
+    const files = await Promise.all(p.files.map(async (f) => ({ name: fileParts(f.fileName), bytes: await f.read() })))
+    const used = new Set<string>()
+    const body = {
+      Empresa: Number(p.company),
+      Obra: p.work,
+      CodigoFornecedor: Number(p.supplierCode),
+      TipoProcesso: p.processType,
+      ControlarEstoque: p.controlStock ? 1 : 0,
+      AcompanhaEntrega: p.trackDelivery ? 1 : 0,
+      ...(p.trackDelivery && p.deliveryOn && { DataPrevisaoEntrega: date(p.deliveryOn) }),
+      TipoItem: p.itemType,
+      Parametro: {},
+      Parcelas: p.installments.map((i) => ({
+        Datavencimento: date(i.dueOn),
+        Valor: Number(i.amount),
+        ...(p.notes && { ObservacaoPagamento: p.notes.slice(0, 250) }),
+        ...(i.barcode && { CodigoDeBarras: i.barcode.replace(/\D/g, '') }),
+        ...(i.invoice && {
+          DocumentoFiscal: {
+            ...(i.invoice.number && { NumeroNota: Number(i.invoice.number) }),
+            ...(i.invoice.series && { SerieNota: i.invoice.series }),
+            EspecieNota: i.invoice.kind,
+            TipoNota: i.invoice.scope,
+            NFEletronica: i.invoice.electronic ? 1 : 0,
+            ...(i.invoice.key && { ChaveNFe: i.invoice.key }),
+          },
+        }),
+      })),
+      Itens: p.items.map((i) => {
+        const k = planning.get(i.planningCode.toUpperCase())![0]!
+        // shortcut: preço = valor ÷ quantidade com 4 casas; se o UAU recusar diferença de centavos, mandar quantidade 1
+        const price = Number(Decimal.from(i.amount).div(i.quantity, 4).toFixed())
+        const quantity = Number(i.quantity)
+        return {
+          // Insumos planejados (TipoItem 1): o item é o próprio IP
+          Item: p.itemType === 1 ? i.planningCode : i.code,
+          Quantidade: quantity,
+          Preco: price,
+          Cap: caps.get(i.code.toUpperCase()),
+          Unidade: i.unit,
+          VinculoPL: [{ Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: i.planningCode.toUpperCase(), MesPlanejamento: month, Quantidade: quantity, Preco: price }],
+        }
+      }),
+      ...(files.length && {
+        Anexos: files.map((f) => {
+          const name = uniqueName(f.name, used)
+          return { Arquivo: Buffer.from(f.bytes).toString('base64'), Nome: name.base, Extensao: name.ext || 'pdf' }
+        }),
+      }),
+    }
+    const res = await this.client.call(PAYMENT_ROUTE, body, { timeoutMs: 50_000 })
+    if (!res.ok) throw uauError(`O UAU recusou o processo de pagamento (HTTP ${res.status}).${describe(res.data)}`)
+    const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
+    const number = Number(row?.NumeroProcesso)
+    if (!Number.isInteger(number) || number <= 0) {
+      throw uauError('O UAU respondeu sem o número do processo. Confira no UAU se ele foi criado antes de enviar de novo.')
+    }
+    return { erpNumber: number }
+  }
+
+  /**
+   * CAP de cada insumo no cadastro geral do UAU. A consulta por código devolve lista vazia, então
+   * busca pelo começo da descrição e acha o código na resposta.
+   */
+  private async materialCaps(items: { code: string; description: string }[]): Promise<Map<string, string>> {
+    const caps = new Map<string, string>()
+    for (const i of items) {
+      const code = i.code.toUpperCase()
+      if (caps.has(code)) continue
+      const prefix = i.description.trim().slice(0, 20).replace(/[%_]/g, '')
+      if (!prefix) continue
+      const res = await this.client.call(MATERIALS_ROUTE, { Descricao: `${prefix}%` }, { timeoutMs: 30_000 })
+      if (!res.ok) continue
+      const row = extractRows(res.data).find((r) => str(r.Cod_ins).toUpperCase() === code)
+      const cap = str(row?.Cap_ins)
+      if (cap && cap !== 'null') caps.set(code, cap)
+    }
+    return caps
   }
 
   /** IP → serviços do planejamento da obra (todos os produtos/contratos do planejamento) */

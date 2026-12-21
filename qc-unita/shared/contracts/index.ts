@@ -296,7 +296,8 @@ export interface BudgetLineUsageDTO extends BudgetLineDTO {
   balanceShare: string
   /** Verba já puxada da linha */
   committedValue: string
-  usage: { competitionId: string; competitionCode: string; category: CommitmentCategory; quantity: string; share: string; budgetValue: string }[]
+  /** competitionId/competitionCode = processo do Assistente de Pagamentos quando category = 'payment' */
+  usage: { competitionId: string; competitionCode: string; category: CommitmentCategory | 'payment'; quantity: string; share: string; budgetValue: string }[]
 }
 
 /** Linha do orçamento puxada por um insumo referência (com seu IP) */
@@ -660,7 +661,7 @@ export interface WorkListDTO<T> {
 export type RequestKind = 'material' | 'labor'
 export type RequestOrigin = 'work' | 'procurement'
 /** competition = contratação; deviation = desvio (somado à contratação); addendum = aditivo/distrato; deadline = só prazo */
-export type ApprovalFlowKind = 'competition' | 'deviation' | 'addendum' | 'deadline'
+export type ApprovalFlowKind = 'competition' | 'deviation' | 'addendum' | 'deadline' | 'payment'
 
 export interface ApprovalDirectorDTO {
   id: string
@@ -703,7 +704,7 @@ export interface ApprovalConfigDTO {
 }
 
 export const saveApprovalFlowSchema = z.object({
-  kind: z.enum(['competition', 'deviation', 'addendum', 'deadline']),
+  kind: z.enum(['competition', 'deviation', 'addendum', 'deadline', 'payment']),
   name: z.string().trim().min(3, 'Dê um nome ao fluxo').max(120),
   origin: z.enum(['work', 'procurement']).nullable(),
   requestKind: z.enum(['material', 'labor']).nullable(),
@@ -1292,6 +1293,8 @@ export interface ApprovalInboxDTO {
   competitions: (CompetitionListItemDTO & { stepName: string })[]
   /** Contratos dos QCs em que o usuário decidiu a última etapa, ainda não enviados ao UAU */
   contracts: ContractListItemDTO[]
+  /** Processos do Assistente de Pagamentos em que é a vez do usuário decidir */
+  payments: { id: string; workId: string; workCode: string; code: string; supplierName: string | null; total: string; stepName: string }[]
 }
 
 export interface ContractRequestDTO {
@@ -1466,7 +1469,7 @@ export interface ApiErrorBody {
 
 // ----------------------------------------------------------------------------- anexos
 /** Onde o anexo está pendurado (mesma lista do check em public.attachments) */
-export const ATTACHMENT_ENTITIES = ['work', 'budget', 'competition', 'competition_revision', 'supplier_proposal', 'supplier', 'contract_request', 'contract_addendum'] as const
+export const ATTACHMENT_ENTITIES = ['work', 'budget', 'competition', 'competition_revision', 'supplier_proposal', 'supplier', 'contract_request', 'contract_addendum', 'payment_request'] as const
 export type AttachmentEntity = (typeof ATTACHMENT_ENTITIES)[number]
 export const ATTACHMENT_CATEGORIES = ['proposal', 'memorial', 'addendum', 'supplier_document', 'contract', 'other'] as const
 export type AttachmentCategory = (typeof ATTACHMENT_CATEGORIES)[number]
@@ -1767,3 +1770,104 @@ export interface BackupStatusDTO {
   lastBackupAt: string | null
   errors: { folderPath: string; message: string; at: string; attempts: number }[]
 }
+
+// ----------------------------------------------------------------------------- assistente de pagamentos
+export const PAYMENT_KINDS = ['general', 'planned', 'asset', 'site_cash'] as const
+export type PaymentStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled'
+
+/** Item do processo: uma linha do orçamento vigente (com seu IP) e o valor que ela consome */
+export interface PaymentItemDTO {
+  lineKey: string
+  code: string
+  description: string
+  unit: string
+  packageCode: string | null
+  quantity: string
+  amount: string
+}
+
+export interface PaymentInvoiceDTO {
+  number: string | null
+  series: string | null
+  kind: 'NF' | 'CT' | 'RE' | 'CF' | 'OU'
+  scope: 'state' | 'city' | 'mixed'
+  electronic: boolean
+  key: string | null
+}
+
+export interface PaymentInstallmentDTO {
+  dueOn: string
+  amount: string
+  invoice: PaymentInvoiceDTO | null
+  barcode: string | null
+}
+
+export interface PaymentDTO {
+  id: string
+  workId: string
+  number: number
+  code: string
+  kind: (typeof PAYMENT_KINDS)[number]
+  status: PaymentStatus
+  supplier: Pick<SupplierDTO, 'id' | 'legalName' | 'taxId' | 'erpId'> | null
+  controlStock: boolean
+  trackDelivery: boolean
+  deliveryOn: string | null
+  notes: string | null
+  items: PaymentItemDTO[]
+  installments: PaymentInstallmentDTO[]
+  total: string
+  approvals: ApprovalDTO[]
+  erpNumber: number | null
+  sentAt: string | null
+  submittedAt: string | null
+  cancelReason: string | null
+  createdAt: string
+  createdByName: string | null
+  can: { edit: boolean; decide: boolean; send: boolean; cancel: boolean }
+}
+
+export interface PaymentListDTO {
+  items: PaymentDTO[]
+  canManage: boolean
+  /** O envio ao UAU está liberado para esta obra (PAYMENT_UAU_OBRAS) */
+  erpAllowed: boolean
+}
+
+const paymentInvoiceSchema = z.object({
+  number: z.string().trim().regex(/^\d{1,9}$/, 'Número da nota: só dígitos').nullable(),
+  series: z.string().trim().max(5).nullable(),
+  kind: z.enum(['NF', 'CT', 'RE', 'CF', 'OU']),
+  scope: z.enum(['state', 'city', 'mixed']),
+  electronic: z.boolean(),
+  key: z.string().trim().regex(/^\d{44}$/, 'A chave da NF-e tem 44 dígitos').nullable(),
+})
+
+export const savePaymentSchema = z.object({
+  kind: z.enum(PAYMENT_KINDS),
+  supplierId: uuid.nullable(),
+  controlStock: z.boolean(),
+  trackDelivery: z.boolean(),
+  deliveryOn: isoDate.nullable(),
+  notes: z.string().trim().max(2000).nullable(),
+  items: z
+    .array(
+      z.object({
+        lineKey: z.string().trim().min(1).max(200),
+        quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
+        amount: nonNegativeDecimal('Valor não pode ser negativo'),
+      }),
+    )
+    .max(200),
+  installments: z
+    .array(
+      z.object({
+        dueOn: isoDate,
+        amount: nonNegativeDecimal('Valor não pode ser negativo'),
+        invoice: paymentInvoiceSchema.nullable(),
+        barcode: z.string().trim().regex(/^[\d .]{20,60}$/, 'Código de barras inválido').nullable(),
+      }),
+    )
+    .max(60),
+})
+export type SavePaymentInput = z.infer<typeof savePaymentSchema>

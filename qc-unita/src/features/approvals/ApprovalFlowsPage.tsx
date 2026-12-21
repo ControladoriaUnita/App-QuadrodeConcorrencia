@@ -17,12 +17,13 @@ import { cn } from '@/utils/cn'
 import { formatBRL } from '@/utils/format'
 import { useApprovalConfig, useApprovalConfigMutations } from './api'
 
-const KINDS: ApprovalFlowKind[] = ['competition', 'deviation', 'addendum', 'deadline']
+const KINDS: ApprovalFlowKind[] = ['competition', 'deviation', 'addendum', 'deadline', 'payment']
 const KIND_HINT: Record<ApprovalFlowKind, string> = {
   competition: 'Envio do QC para aprovação. Escolhido pela origem, pelo tipo e pelo diretor do pedido.',
   deviation: 'Entra no fim do fluxo da contratação quando alguma linha do mapa tem desvio de preço ou de quantidade.',
   addendum: 'Aditivos (inclusive com remanejamento) e distratos, na tela de Contratos.',
   deadline: 'Aditivo só de prazo (sem itens, com nova data de término).',
+  payment: 'Processos do Assistente de Pagamentos. Ligue cada etapa a um cargo e, se quiser, a uma alçada mínima em R$.',
 }
 
 export function ApprovalFlowsPage() {
@@ -89,9 +90,13 @@ export function ApprovalFlowsPage() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-semibold">{f.name}</span>
                           {!f.active && <Badge tone="neutral">inativo</Badge>}
-                          <Badge tone="neutral">Origem: {f.origin ? REQUEST_ORIGIN_LABEL[f.origin] : 'qualquer'}</Badge>
-                          <Badge tone="neutral">Tipo: {f.requestKind ? REQUEST_KIND_LABEL[f.requestKind] : 'qualquer'}</Badge>
-                          <Badge tone="neutral">Diretor: {directorName(f.directorId) ?? 'qualquer'}</Badge>
+                          {kind !== 'payment' && (
+                            <>
+                              <Badge tone="neutral">Origem: {f.origin ? REQUEST_ORIGIN_LABEL[f.origin] : 'qualquer'}</Badge>
+                              <Badge tone="neutral">Tipo: {f.requestKind ? REQUEST_KIND_LABEL[f.requestKind] : 'qualquer'}</Badge>
+                              <Badge tone="neutral">Diretor: {directorName(f.directorId) ?? 'qualquer'}</Badge>
+                            </>
+                          )}
                           {manage && (
                             <span className="ml-auto flex gap-1">
                               <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} aria-label={`Editar ${f.name}`} onClick={() => setEditing(f)}>Editar</Button>
@@ -241,7 +246,8 @@ function FlowDialog({ config, flow, kind, saving, error, onClose, onSave }: {
             </Select>
           </Field>
         </div>
-        <div className="grid gap-3 sm:grid-cols-3">
+        {/* O Assistente de Pagamentos não tem origem, tipo nem diretor: vale só a alçada das etapas */}
+        {kind !== 'payment' && <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Origem do pedido">
             <Select value={origin} onChange={(e) => setOrigin(e.target.value as RequestOrigin | '')}>
               <option value="">Qualquer</option>
@@ -260,7 +266,7 @@ function FlowDialog({ config, flow, kind, saving, error, onClose, onSave }: {
               {config.directors.map((d) => <option key={d.id} value={d.id}>{d.code} — {d.name}</option>)}
             </Select>
           </Field>
-        </div>
+        </div>}
 
         <div className="grid gap-2">
           <p className="text-sm font-medium text-ink-700">Etapas</p>

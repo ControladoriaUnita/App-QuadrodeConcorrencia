@@ -60,18 +60,20 @@ const PERMISSIONS: Record<string, string> = {
   'budget.import': 'Importar orçamento (Excel) da obra',
   'out_of_scope.manage': 'Lançar custos fora de escopo da obra',
   'contract.planning': 'Editar os vínculos de planejamento (IP) dos itens do contrato',
+  'payment.read': 'Ver o Assistente de Pagamentos',
+  'payment.manage': 'Lançar processos no Assistente de Pagamentos',
 }
 const ALL_PERMS = Object.keys(PERMISSIONS)
 
 const MATRIX: Record<string, string[]> = {
   admin: ALL_PERMS,
-  procurement: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'supplier.manage', 'competition.read', 'competition.create', 'competition.edit', 'proposal.edit', 'competition.submit', 'approval.decide', 'contract.read', 'contract.manage', 'attachment.upload', 'audit.read'],
-  engineering: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'competition.read', 'competition.edit', 'approval.decide', 'contract.read', 'attachment.upload'],
-  manager: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read'],
-  director: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read'],
+  procurement: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'supplier.manage', 'competition.read', 'competition.create', 'competition.edit', 'proposal.edit', 'competition.submit', 'approval.decide', 'contract.read', 'contract.manage', 'attachment.upload', 'audit.read', 'payment.read', 'payment.manage'],
+  engineering: ['work.read', 'budget.read', 'budget.import', 'out_of_scope.manage', 'supplier.read', 'competition.read', 'competition.edit', 'approval.decide', 'contract.read', 'attachment.upload', 'payment.read', 'payment.manage'],
+  manager: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read', 'payment.read'],
+  director: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read', 'payment.read'],
   viewer: ['work.read', 'budget.read', 'competition.read'],
-  planning: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'contract.read', 'contract.planning'],
-  budget: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read'],
+  planning: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'contract.read', 'contract.planning', 'payment.read'],
+  budget: ['work.read', 'budget.read', 'supplier.read', 'competition.read', 'approval.decide', 'contract.read', 'audit.read', 'payment.read'],
 }
 
 const CONTRACT_TYPES: [string, string][] = [
@@ -142,6 +144,7 @@ async function seed(db: MemoryDb) {
   flow('deviation', 'Desvio de custo ou quantidade', null, [['Diretor responsável (desvio)', 'director', null, true]])
   flow('addendum', 'Aditivo / distrato', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   flow('deadline', 'Aditivo de prazo contratual', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
+  flow('payment', 'Assistente de pagamento (padrão)', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   for (const [code, name] of CONTRACT_TYPES) db.put('contract_types', { id: uid(), code, name, directBilling: code === 'CTD04' || code === 'CTD10' })
 
   // ------------------------------------------------------------------ ERP mock

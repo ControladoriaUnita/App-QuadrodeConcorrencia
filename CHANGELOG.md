@@ -21,7 +21,19 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v72 |
-| dev | v72 |
+| dev | v73 (não liberada) |
+
+## v73 — dev (2026-12-21)
+
+- **Módulo novo: Assistente de pagamentos** (menu Contratos → Assistente de pagamentos). A obra lança um processo de pagamento com:
+  - o tipo do processo, o fornecedor (o mesmo cadastro dos contratos), estoque e entrega;
+  - um valor para cada linha do orçamento;
+  - parcelas com nota fiscal e código de barras;
+  - anexos (NF, boleto).
+- **Consumo da verba.** O valor de cada item consome a verba da linha e aparece no orçamento com o selo azul `AP-…`. Se a verba estourar, o app avisa, mas não impede o lançamento. Processos cancelados ou reprovados deixam de consumir.
+- **Aprovação.** Vai pela alçada nova "Assistente de pagamento", que se ajusta em Fluxos de aprovação (padrão: Gerente / Coordenador de Obra). O processo aparece em "Minhas aprovações".
+- **Envio ao UAU.** Depois de aprovado, o botão "Enviar ao UAU" grava o processo pelo `ProcessoPagamento/GerarProcesso`. O CAP vem do cadastro do insumo e o vínculo vem do planejamento do IP. Por enquanto o envio está liberado só para a obra CTEST; outras obras entram pela variável `PAYMENT_UAU_OBRAS` (lista de obras ou `*`).
+- **Banco.** A migração `039_payment_assistant.sql` só cria tabela e permissões novas: `payment.read` e `payment.manage`.
 
 ## v72 — produção (2026-12-21)
 
