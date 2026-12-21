@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v74 |
+| produção | v75 |
 | dev | v75 |
 
-## v75 — dev (2026-12-21)
+## v75 — produção (2026-12-21)
 
 - **Medições de contratos do UAU** (menu Medições → Medições de contratos). O app lista os contratos de serviço da obra direto do UAU, com itens, preços e o que já foi medido lá.
   - O engenheiro lança a medição em quantidade ou em % do contratado, por item e por pavimento, vendo o saldo. O app não deixa passar do contratado (UAU + medições do app ainda fora dele).
