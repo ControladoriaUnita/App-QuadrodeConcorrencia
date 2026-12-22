@@ -83,7 +83,7 @@ const payment: BackupSource = {
       workbook: () =>
         recordWorkbook(
           [
-            ['Processo', code], ['Obra', `${work.code} - ${work.name}`], ['Situação', status(p.status)], ['Tipo', PAYMENT_KIND[p.kind].label],
+            ['Processo', code], ['Concorrência', p.competitionCode], ['Obra', `${work.code} - ${work.name}`], ['Situação', status(p.status)], ['Tipo', PAYMENT_KIND[p.kind].label],
             ['Fornecedor', supplier?.legalName ?? null], ['CNPJ', supplier?.taxId ?? null], ['Total', num(p.total)], ['Previsão de entrega', p.deliveryOn],
             ['Controla estoque', p.controlStock ? 'sim' : 'não'], ['Acompanha entrega', p.trackDelivery ? 'sim' : 'não'], ['Observações', p.notes],
             ['Nº do processo no UAU', p.erpNumber], ['Enviado ao UAU em', p.sentAt], ['Enviado à aprovação em', p.submittedAt], ['Motivo do cancelamento', p.cancelReason],

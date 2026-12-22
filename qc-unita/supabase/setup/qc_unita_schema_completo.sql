@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Quadro de Concorrência · Unità Engenharia — schema completo
--- GERADO por scripts/build-db-setup.mjs a partir de 41 migrations
--- (001_initial_schema.sql … 041_backup_modules.sql). Não edite à mão: altere a migration e rode npm run db:bundle.
+-- GERADO por scripts/build-db-setup.mjs a partir de 42 migrations
+-- (001_initial_schema.sql … 042_payment_from_qc.sql). Não edite à mão: altere a migration e rode npm run db:bundle.
 --
 -- Como usar: Supabase → SQL Editor → New query → cole tudo → Run.
 -- Roda numa única transação: se algo falhar, nada fica pela metade.
@@ -5012,6 +5012,21 @@ union all select id, 'addendum' from public.contract_addenda
 union all select id, 'out_of_scope' from public.out_of_scope_costs
 on conflict do nothing;
 
+-- >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 042_payment_from_qc.sql
+-- =============================================================================
+-- 042_payment_from_qc.sql
+-- QC de material gera processos de pagamento (AP) em vez de contrato: o AP guarda o QC de origem.
+--   * O saldo (aprovado no QC menos os APs) é calculado pela API; o insumo do QC vai no JSON do item.
+--   * QC excluído: o AP fica, sem o vínculo.
+-- Idempotente. Não altera dados existentes. Rodar ANTES de publicar a versão que usa a coluna.
+-- =============================================================================
+
+alter table public.payment_requests
+  add column if not exists competition_id uuid references public.competitions (id) on delete set null;
+create index if not exists payment_requests_competition_idx on public.payment_requests (competition_id);
+
+notify pgrst, 'reload schema';
+
 -- Registro das migrations aplicadas (para o Supabase CLI não reaplicar com db push)
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
@@ -5056,7 +5071,8 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('038', 'backup_sharepoint'),
   ('039', 'payment_assistant'),
   ('040', 'measurements_uau'),
-  ('041', 'backup_modules')
+  ('041', 'backup_modules'),
+  ('042', 'payment_from_qc')
 on conflict (version) do nothing;
 
 commit;

@@ -52,10 +52,11 @@ beforeAll(async () => {
 
 describe('assistente de pagamentos', () => {
   it('pendências: fornecedor, itens, parcelas que fecham com o total e data de entrega', () => {
-    const ok = { supplierId: 's', trackDelivery: false, deliveryOn: '2027-01-05', items: [{ code: 'IM1', amount: '10', quantity: '1' }], installments: [{ dueOn: '2027-01-01', amount: '10' }] }
+    const ok = { supplierId: 's', controlStock: false, trackDelivery: false, deliveryOn: '2027-01-05', items: [{ code: 'IM1', amount: '10', quantity: '1' }], installments: [{ dueOn: '2027-01-01', amount: '10' }] }
     expect(paymentIssues(ok)).toEqual([])
     // O UAU exige a previsão de entrega mesmo sem acompanhar entrega
     expect(paymentIssues({ ...ok, supplierId: null, deliveryOn: null })).toEqual(['Escolha o fornecedor.', 'Informe a data prevista de entrega.'])
+    expect(paymentIssues({ ...ok, controlStock: true, trackDelivery: true })).toEqual(['Escolha só um: controlar estoque ou acompanhar entrega.'])
     expect(paymentIssues({ ...ok, installments: [{ dueOn: '2027-01-01', amount: '9' }] })[0]).toMatch(/somam 9\.00 e os itens 10\.00/)
   })
 
@@ -72,6 +73,22 @@ describe('assistente de pagamentos', () => {
     // O próprio processo sai do saldo quando é ele que está sendo editado
     const editing = (await call<BudgetLineUsageDTO[]>('GET', `/works/${work}/budget-lines?excludeCompetitionId=${r.data.id}`)).data.find((l) => l.lineKey === line.lineKey)!
     expect(editing.usage.some((u) => u.competitionId === r.data.id)).toBe(false)
+  })
+
+  it('IP trocado no orçamento depois do rascunho: o envio para aprovação leva o atual e depois não muda', async () => {
+    const setIp = async (code: string | null) => expect((await call('PUT', `/works/${work}/budget-lines/planning`, { lineKeys: [line.lineKey], code }, ADMIN)).status).toBe(200)
+    const { data } = await call<{ id: string }>('POST', `/works/${work}/payments`, input())
+    const ip = async () => (await list()).items.find((x) => x.id === data.id)!.items[0]!.packageCode
+    await setIp('IP99999')
+    expect(await ip()).toBe(line.packageCode)
+    expect((await call('POST', `/payments/${data.id}/submit`)).status).toBe(200)
+    expect(await ip()).toBe('IP99999')
+    await setIp(null)
+    expect(await ip()).toBe('IP99999')
+  })
+
+  it('estoque e entrega juntos são recusados', async () => {
+    expect((await call('POST', `/works/${work}/payments`, input({ controlStock: true, trackDelivery: true }))).status).toBe(422)
   })
 
   it('quem só vê não lança; linha fora do orçamento é recusada', async () => {

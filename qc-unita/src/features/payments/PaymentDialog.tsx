@@ -2,7 +2,8 @@
  * Lançar / editar um processo do Assistente de Pagamentos: tipo, fornecedor, estoque e entrega,
  * itens (linhas do orçamento vigente, com o IP da linha, quantidade e valor) e parcelas (vencimento,
  * valor, nota fiscal e código de barras). Mostra o saldo de cada linha e avisa quando o valor passa
- * dele (deixa salvar). Validação pelo mesmo schema da API.
+ * dele (deixa salvar). No AP gerado por um QC de material, fornecedor e insumos são os aprovados no
+ * quadro, com o saldo dele no lugar do saldo da linha. Validação pelo mesmo schema da API.
  */
 import { useMemo, useState } from 'react'
 import { ListTree, Plus, Trash2 } from 'lucide-react'
@@ -10,13 +11,16 @@ import type { PaymentDTO, PaymentInstallmentDTO, SavePaymentInput } from '@share
 import { PAYMENT_KINDS, savePaymentSchema } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
 import { INVOICE_KINDS, INVOICE_SCOPES, PAYMENT_KIND, paymentCode } from '@shared/domain/payment/payment'
+import { amountsByKey } from '@shared/domain/payment/qc-purchase'
 import { Alert, Button, Combobox, DecimalInput, Dialog, Field, Input, Select, Textarea } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { useSuppliers } from '@/features/competitions/api'
 import { pulledValue } from '@/features/works/BudgetLinesTable'
 import { BudgetTree } from '@/features/works/BudgetTree'
 import { useBudgetLines, useBudgetStructure } from '@/features/works/api'
-import { EMPTY, formatBRL } from '@/utils/format'
+import { cn } from '@/utils/cn'
+import { EMPTY, formatBRL, formatQuantity } from '@/utils/format'
+import { useQcPayments } from './api'
 
 interface Props {
   workId: string
@@ -37,6 +41,9 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   // O saldo das linhas sem o próprio processo (senão ele consumiria a verba duas vezes na tela)
   const lines = useBudgetLines(workId, { excludeCompetitionId: payment?.id })
   const suppliers = useSuppliers()
+  const fromQc = !!payment?.competition
+  const balance = useQcPayments(payment?.competition?.id ?? '', payment?.id)
+  const qcItems = balance.data?.suppliers.find((s) => s.id === payment?.supplier?.id)?.items ?? []
 
   const [kind, setKind] = useState<SavePaymentInput['kind']>(payment?.kind ?? 'general')
   const [supplierId, setSupplierId] = useState(payment?.supplier?.id ?? '')
@@ -44,7 +51,10 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const [trackDelivery, setTrackDelivery] = useState(payment?.trackDelivery ?? false)
   const [deliveryOn, setDeliveryOn] = useState(payment?.deliveryOn ?? '')
   const [notes, setNotes] = useState(payment?.notes ?? '')
-  const [items, setItems] = useState<ItemRow[]>(payment?.items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity, amount: i.amount })) ?? [])
+  const [items, setItems] = useState<ItemRow[]>(() =>
+    fromQc
+      ? [...amountsByKey(payment!.items)].map(([lineKey, a]) => ({ lineKey, quantity: a.quantity.toDb(), amount: a.amount.toDb() }))
+      : (payment?.items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity, amount: i.amount })) ?? []))
   const [installments, setInstallments] = useState<PaymentInstallmentDTO[]>(payment?.installments ?? [newInstallment()])
   const [touched, setTouched] = useState(false)
   /** Orçamento completo aberto para escolher os insumos: id da linha → % (0..1) */
@@ -114,7 +124,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
       onClose={onClose}
       width="min(96vw, 64rem)"
       title={payment ? `Editar ${paymentCode(payment.number)}` : 'Novo processo de pagamento'}
-      description="Cada item consome a verba de uma linha do orçamento da obra. Salve como rascunho e envie para aprovação quando estiver completo."
+      description={fromQc ? `Itens aprovados no ${payment!.competition!.code}. Ajuste as quantidades para a entrega ou nota da vez; o que ficar de fora continua no saldo do QC.` : 'Cada item consome a verba de uma linha do orçamento da obra. Salve como rascunho e envie para aprovação quando estiver completo.'}
       footer={
         <>
           <Button variant="ghost" className="mr-auto" onClick={onClose}>Cancelar</Button>
@@ -151,16 +161,17 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
             label="Fornecedor"
             hint={supplier && !supplier.erpId ? 'Sem código no UAU: o processo pode ser aprovado, mas só vai ao UAU depois do cadastro lá.' : undefined}
           >
-            <Combobox options={supplierOptions} value={supplierId || null} onChange={setSupplierId} loading={suppliers.isLoading} placeholder="Busque pelo nome ou CNPJ" />
+            <Combobox disabled={fromQc} options={supplierOptions} value={supplierId || null} onChange={setSupplierId} loading={suppliers.isLoading} placeholder="Busque pelo nome ou CNPJ" />
           </Field>
         </div>
 
         <div className="flex flex-wrap items-end gap-x-6 gap-y-2">
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={controlStock} onChange={(e) => setControlStock(e.target.checked)} /> Controlar estoque
+          {/* Um exclui o outro; processo antigo com os dois marcados deixa desmarcar qualquer um */}
+          <label className={cn('inline-flex items-center gap-2 text-sm', trackDelivery && !controlStock && 'text-text-muted')}>
+            <input type="checkbox" checked={controlStock} disabled={trackDelivery && !controlStock} onChange={(e) => setControlStock(e.target.checked)} /> Controlar estoque
           </label>
-          <label className="inline-flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={trackDelivery} onChange={(e) => setTrackDelivery(e.target.checked)} /> Acompanha entrega
+          <label className={cn('inline-flex items-center gap-2 text-sm', controlStock && !trackDelivery && 'text-text-muted')}>
+            <input type="checkbox" checked={trackDelivery} disabled={controlStock && !trackDelivery} onChange={(e) => setTrackDelivery(e.target.checked)} /> Acompanha entrega
           </label>
           <Field label="Previsão de entrega" required className="w-44">
             <Input type="date" value={deliveryOn} onChange={(e) => setDeliveryOn(e.target.value)} />
@@ -169,10 +180,41 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
 
         <section className="grid gap-2">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium text-ink-700">Itens (linhas do orçamento)</p>
+            <p className="text-sm font-medium text-ink-700">{fromQc ? 'Itens (insumos do QC)' : 'Itens (linhas do orçamento)'}</p>
             <span className="text-sm">Total <strong>{formatBRL(total)}</strong></span>
           </div>
-          {items.map((it, k) => {
+          {fromQc && items.map((it, k) => {
+            const i = qcItems.find((x) => x.key === it.lineKey)
+            const free = i && Decimal.from(i.quantity).minus(i.usedQuantity)
+            const over = i && (Decimal.from(it.quantity || '0').gt(free!) || Decimal.from(it.amount || '0').gt(Decimal.from(it.quantity || '0').times(i.unitPrice).round(2).plus('0.01')))
+            return (
+              <div key={it.lineKey} className="grid items-end gap-2 rounded-control border border-border p-2 sm:grid-cols-[1fr_8rem_9rem_auto]">
+                <div className="text-sm">
+                  <p className="font-medium">{it.lineKey.replace('|', ' — ')}</p>
+                  <p className="text-xs text-text-muted">{i ? `Aprovado a ${formatBRL(i.unitPrice)} · saldo ${formatQuantity(free!.toDb())} ${i.unit}` : balance.isLoading ? 'Carregando o saldo do QC…' : 'Fora do aprovado no QC'}</p>
+                  {over && <p className="text-xs font-medium text-warning">Passa do saldo ou do preço aprovado no QC: o AP irá para a alçada.</p>}
+                </div>
+                <Field label="Quantidade">
+                  <DecimalInput value={it.quantity} fractionDigits={4} trimZeros onCommit={(v) => setItem(k, { quantity: v, ...(i && { amount: Decimal.from(v || '0').times(i.unitPrice).toFixed(2) }) })} placeholder="0" aria-label={`Quantidade de ${it.lineKey.split('|')[0]}`} className="border-border bg-surface" />
+                </Field>
+                <Field label="Valor (R$)">
+                  <DecimalInput value={it.amount} onCommit={(v) => setItem(k, { amount: v })} placeholder="0,00" aria-label={`Valor de ${it.lineKey.split('|')[0]}`} className="border-border bg-surface" />
+                </Field>
+                <Button variant="ghost" icon={<Trash2 className="size-4" />} aria-label="Remover item" onClick={() => setItems((list) => list.filter((_, j) => j !== k))} />
+              </div>
+            )
+          })}
+          {fromQc && (
+            <Combobox
+              options={qcItems.filter((i) => !items.some((x) => x.lineKey === i.key)).map((i) => ({ value: i.key, label: `${i.code} — ${i.description}`, hint: `saldo ${formatQuantity(Decimal.from(i.quantity).minus(i.usedQuantity).toDb())} ${i.unit}` }))}
+              value={null}
+              onChange={(key) => setItems((list) => [...list, { lineKey: key, quantity: null, amount: null }])}
+              loading={balance.isLoading}
+              placeholder="Incluir outro insumo aprovado no QC"
+              aria-label="Incluir insumo do QC"
+            />
+          )}
+          {!fromQc && items.map((it, k) => {
             const l = byKey.get(it.lineKey)
             const free = l ? Decimal.from(l.total).minus(l.committedValue) : null
             const over = free && it.amount && Decimal.from(it.amount).gt(free)
@@ -195,7 +237,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
               </div>
             )
           })}
-          <div className="flex flex-wrap gap-2">
+          {!fromQc && <div className="flex flex-wrap gap-2">
             <Button icon={<ListTree className="size-4" />} disabled={!lines.data} onClick={() => setPicking(sharesOf(items))}>
               Escolher no orçamento
             </Button>
@@ -208,7 +250,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
               placeholder="Ou busque a linha (código, IP ou EAP)"
               aria-label="Incluir linha do orçamento"
             />
-          </div>
+          </div>}
         </section>
 
         <section className="grid gap-2">

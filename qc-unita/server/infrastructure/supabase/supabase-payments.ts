@@ -14,7 +14,7 @@ function must<T = any>(res: { data: unknown; error: { message: string } | null }
 }
 
 const COLS =
-  'id, work_id, number, kind, status, supplier_id, control_stock, track_delivery, delivery_on, notes, items, installments, approvals, total, erp_number, sent_at, submitted_at, cancel_reason, created_at, created_by'
+  'id, work_id, number, kind, status, supplier_id, control_stock, track_delivery, delivery_on, notes, items, installments, approvals, total, erp_number, sent_at, submitted_at, cancel_reason, created_at, created_by, competition_id, competitions(code)'
 
 interface Row {
   id: string
@@ -37,10 +37,14 @@ interface Row {
   cancel_reason: string | null
   created_at: string
   created_by: string | null
+  competition_id: string | null
+  competitions: { code: string } | null
 }
 
 const toRecord = (r: Row): PaymentRecord => ({
   id: r.id,
+  competitionId: r.competition_id,
+  competitionCode: r.competitions?.code ?? null,
   workId: r.work_id,
   number: r.number,
   kind: r.kind,
@@ -68,6 +72,7 @@ export function createSupabasePayments(db: SupabaseClient): PaymentRepository {
       const rows = await allPages<Row>((from, to) => {
         let q = db.from('payment_requests').select(COLS)
         if (filter.workId) q = q.eq('work_id', filter.workId)
+        if (filter.competitionId) q = q.eq('competition_id', filter.competitionId)
         if (filter.status) q = q.eq('status', filter.status)
         return q.order('work_id').order('number').range(from, to)
       })
@@ -84,6 +89,7 @@ export function createSupabasePayments(db: SupabaseClient): PaymentRepository {
           .insert({
             work_id: workId,
             number: 0,
+            competition_id: d.competitionId ?? null,
             kind: d.kind,
             supplier_id: d.supplierId,
             control_stock: d.controlStock,

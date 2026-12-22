@@ -20,6 +20,7 @@ import { AppError, can, isGlobalAdmin, notFound, requirePermission, roleIdsFor, 
 import type { PaymentContent, PaymentRecord, Repositories } from '../ports'
 import { canDecideCurrent, directorUsers } from './approval-flows'
 import { purgeAttachments } from './attachments'
+import { checkQcPayment, qcPaymentItems, syncQcStatus } from './qc-payments'
 
 async function loadWork(repos: Repositories, workId: string) {
   const work = await repos.catalog.getWork(workId)
@@ -73,6 +74,7 @@ export async function toDtos(repos: Repositories, ctx: RequestContext, records: 
       workId: p.workId,
       number: p.number,
       code: label(p),
+      competition: p.competitionId ? { id: p.competitionId, code: p.competitionCode ?? '' } : null,
       kind: p.kind,
       status: p.status,
       supplier: supplier ? { id: supplier.id, legalName: supplier.legalName, taxId: supplier.taxId, erpId: supplier.erpId } : null,
@@ -143,7 +145,12 @@ export async function updatePayment(repos: Repositories, ctx: RequestContext, id
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
   if (p.status !== 'draft' && p.status !== 'rejected') throw new DomainError('PAYMENT_LOCKED', `O ${label(p)} já foi enviado e não muda mais.`)
   // Reprovado volta a rascunho ao ser corrigido; o plano é refeito no próximo envio
-  await repos.payments.update(id, { ...(await toContent(repos, p.workId, input)), status: 'draft', approvals: [] }, ctx.actor.id)
+  // AP de QC: fornecedor e insumos são os aprovados no quadro
+  const items = p.competitionId ? await qcPaymentItems(repos, p, input.items) : null
+  const content = items
+    ? { ...(await toContent(repos, p.workId, { ...input, supplierId: p.supplierId, items: [] })), items, total: paymentTotal(items).toDb() }
+    : await toContent(repos, p.workId, input)
+  await repos.payments.update(id, { ...content, status: 'draft', approvals: [] }, ctx.actor.id)
 }
 
 /** O administrador exclui em qualquer situação, com os anexos (o router passa o repositório sem as regras por linha); nada muda no UAU */
@@ -154,6 +161,7 @@ export async function deletePayment(repos: Repositories, ctx: RequestContext, id
   const files = admin ? await repos.attachments.list({ workId: p.workId, entityType: 'payment_request', entityId: id }) : []
   await repos.payments.delete(id)
   await purgeAttachments(repos, files)
+  await syncQcStatus(repos, p.competitionId)
 }
 
 export async function cancelPayment(repos: Repositories, ctx: RequestContext, id: string, reason: string) {
@@ -161,19 +169,32 @@ export async function cancelPayment(repos: Repositories, ctx: RequestContext, id
   if (p.erpNumber !== null) throw new DomainError('PAYMENT_IN_ERP', `O ${label(p)} já está no UAU (processo nº ${p.erpNumber}): cancele lá.`)
   if (p.status === 'cancelled') return
   await repos.payments.update(id, { status: 'cancelled', cancelReason: reason }, ctx.actor.id)
+  await syncQcStatus(repos, p.competitionId)
 }
 
 // ----------------------------------------------------------------------------- aprovação
 export async function submitPayment(repos: Repositories, ctx: RequestContext, id: string) {
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
   if (p.status !== 'draft') throw new DomainError('PAYMENT_LOCKED', `O ${label(p)} já foi enviado.`)
-  const issues = [...paymentIssues(p), ...p.items.filter((i) => !i.packageCode).map((i) => `A linha do item ${i.code} não tem IP: escolha o IP da linha no orçamento.`)]
+  // O IP da linha pode ter mudado no orçamento depois de o rascunho ser salvo; daqui em diante ele não muda mais
+  const qc = p.competitionId ? await checkQcPayment(repos, p) : null
+  const { currentBudgetId } = await loadWork(repos, p.workId)
+  const lines = new Map((currentBudgetId ? await repos.catalog.listBudgetLines(currentBudgetId) : []).map((l) => [l.lineKey, l]))
+  const items = qc?.items ?? p.items.map((i) => ({ ...i, packageCode: (lines.get(i.lineKey) ?? i).packageCode }))
+  const issues = [...paymentIssues(p), ...items.filter((i) => !i.packageCode).map((i) => `A linha do item ${i.code} não tem IP: escolha o IP da linha no orçamento.`)]
   if (issues.length) throw new AppError('PAYMENT_INVALID', `Existem pendências no ${label(p)}.`, 422, issues)
+  const submitted = { items, submittedAt: ctx.now().toISOString(), submittedBy: ctx.actor.id }
+  // Dentro do saldo e dos preços do QC vale a aprovação dele; acima, segue a alçada do Assistente
+  if (qc?.within) {
+    await repos.payments.update(id, { ...submitted, status: 'approved', approvals: [] }, ctx.actor.id)
+    await syncQcStatus(repos, p.competitionId)
+    return { status: 'approved' as const, steps: 0 }
+  }
   const plan = planFromFlows(await repos.approvalFlows.listFlows(), 'payment', { origin: null, requestKind: null, directorId: null }, Decimal.from(p.total))
   if (!plan) {
     throw new DomainError('PAYMENT_NO_FLOW', 'Não há fluxo ativo do Assistente de pagamento. O administrador configura em Fluxos de aprovação.')
   }
-  await repos.payments.update(id, { status: 'submitted', approvals: plan.approvals, submittedAt: ctx.now().toISOString(), submittedBy: ctx.actor.id }, ctx.actor.id)
+  await repos.payments.update(id, { ...submitted, status: 'submitted', approvals: plan.approvals }, ctx.actor.id)
   return { status: 'submitted' as const, steps: plan.approvals.length }
 }
 
@@ -196,10 +217,23 @@ export async function decidePayment(repos: Repositories, ctx: RequestContext, id
     directorUsers: await directorUsers(repos),
   })
   await repos.payments.update(id, { approvals: result.approvals, ...(result.outcome !== 'pending' && { status: result.outcome }) }, ctx.actor.id)
+  if (result.outcome === 'approved') await syncQcStatus(repos, p.competitionId)
   return { status: result.outcome === 'pending' ? ('submitted' as const) : result.outcome }
 }
 
 // ----------------------------------------------------------------------------- UAU
+/** AP de QC tem uma linha por linha do orçamento: o mesmo insumo no mesmo IP vai ao UAU como um item só */
+function erpItems(items: PaymentRecord['items']) {
+  const out = new Map<string, { code: string; description: string; unit: string; quantity: string; amount: string; planningCode: string }>()
+  for (const [k, i] of items.entries()) {
+    const key = i.qcKey ? `${i.qcKey}|${i.packageCode}` : String(k)
+    const e = out.get(key)
+    if (e) Object.assign(e, { quantity: Decimal.from(e.quantity).plus(i.quantity).toDb(), amount: Decimal.from(e.amount).plus(i.amount).toDb() })
+    else out.set(key, { code: i.code, description: i.description, unit: i.unit, quantity: i.quantity, amount: i.amount, planningCode: i.packageCode! })
+  }
+  return [...out.values()]
+}
+
 /** deliveryOn: previsão de entrega informada no envio, para o processo aprovado antes de ela ser obrigatória */
 export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string, deliveryOn: string | null = null) {
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
@@ -229,7 +263,7 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
     trackDelivery: p.trackDelivery,
     deliveryOn: (p.deliveryOn ?? deliveryOn)!,
     notes: p.notes ? `${label(p)} · ${p.notes}` : label(p),
-    items: p.items.map((i) => ({ code: i.code, description: i.description, unit: i.unit, quantity: i.quantity, amount: i.amount, planningCode: i.packageCode! })),
+    items: erpItems(p.items),
     installments: p.installments.map((i) => ({
       dueOn: i.dueOn,
       amount: i.amount,

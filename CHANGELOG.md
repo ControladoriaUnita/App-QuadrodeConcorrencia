@@ -21,7 +21,18 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v86 |
-| dev | v86 |
+| dev | v87 |
+
+## v87 — dev (2026-12-22)
+
+- **QC de material gera processo de pagamento (AP), não contrato.** Com o Tipo do pedido = Material, a aba "Solicitação de contrato" vira "Pagamentos (AP)" e o tipo de contrato deixa de ser exigido no envio.
+  - O QC aprovado vira um saldo por fornecedor e insumo. Cada AP abate dele, rascunho inclusive; cancelado ou reprovado devolve.
+  - Dentro do saldo e do preço aprovados vale a aprovação do QC, e o AP já pode ir ao UAU. Acima, segue a alçada do Assistente de Pagamentos.
+  - O AP de um QC não consome a verba do orçamento de novo; só conta o que passar da verba do QC.
+  - QC de material que já tem contrato continua no contrato. Mudar o tipo para Material cancela o contrato em rascunho; com AP ativo, o tipo não muda.
+  - **Rodar a migration `042_payment_from_qc.sql` no Supabase antes de publicar**: sem ela o Assistente de Pagamentos para.
+- **Assistente de pagamentos: "Controla estoque" e "Acompanha entrega" não podem ser marcados juntos.** Marcar um bloqueia o outro.
+- **Assistente de pagamentos: IP atualizado no envio.** Ao enviar para aprovação, cada item passa a usar o IP atual da linha do orçamento.
 
 ## v86 — produção (2026-12-22)
 

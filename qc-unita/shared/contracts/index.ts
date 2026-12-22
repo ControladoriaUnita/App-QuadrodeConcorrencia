@@ -4,6 +4,7 @@
  */
 import { z } from 'zod'
 import { BUSINESS_DAYS_MESSAGE, BUSINESS_DAYS_PATTERN } from '../domain/quote/proposal-terms'
+import { STOCK_OR_DELIVERY } from '../domain/payment/payment'
 
 // ----------------------------------------------------------------------------- primitivos
 export const decimalString = z
@@ -1797,6 +1798,19 @@ export interface PaymentItemDTO {
   packageCode: string | null
   quantity: string
   amount: string
+  /** AP gerado por QC de material: insumo do QC de onde o item sai (shared/domain/payment/qc-purchase.ts) */
+  qcKey?: string | null
+}
+
+/** Saldo de compra do QC de material aprovado e os APs que saíram dele */
+export interface QcPaymentsDTO {
+  suppliers: {
+    id: string
+    name: string
+    items: { key: string; code: string; description: string; unit: string; unitPrice: string; quantity: string; usedQuantity: string; usedAmount: string }[]
+  }[]
+  payments: { id: string; code: string; status: PaymentStatus; supplierId: string | null; total: string; erpNumber: number | null }[]
+  canManage: boolean
 }
 
 export interface PaymentInvoiceDTO {
@@ -1820,6 +1834,8 @@ export interface PaymentDTO {
   workId: string
   number: number
   code: string
+  /** QC de material que gerou o processo */
+  competition: { id: string; code: string } | null
   kind: (typeof PAYMENT_KINDS)[number]
   status: PaymentStatus
   supplier: Pick<SupplierDTO, 'id' | 'legalName' | 'taxId' | 'erpId'> | null
@@ -1857,6 +1873,8 @@ const paymentInvoiceSchema = z.object({
   key: z.string().trim().regex(/^\d{44}$/, 'A chave da NF-e tem 44 dígitos').nullable(),
 })
 
+export const createQcPaymentSchema = z.object({ supplierId: uuid })
+
 export const savePaymentSchema = z.object({
   kind: z.enum(PAYMENT_KINDS),
   supplierId: uuid.nullable(),
@@ -1867,7 +1885,8 @@ export const savePaymentSchema = z.object({
   items: z
     .array(
       z.object({
-        lineKey: z.string().trim().min(1).max(200),
+        /** Linha do orçamento; no AP de um QC, a chave do insumo do QC (código + descrição) */
+        lineKey: z.string().trim().min(1).max(2500),
         quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
         amount: nonNegativeDecimal('Valor não pode ser negativo'),
       }),
@@ -1883,5 +1902,5 @@ export const savePaymentSchema = z.object({
       }),
     )
     .max(60),
-})
+}).refine((p) => !(p.controlStock && p.trackDelivery), { message: STOCK_OR_DELIVERY, path: ['trackDelivery'] })
 export type SavePaymentInput = z.infer<typeof savePaymentSchema>

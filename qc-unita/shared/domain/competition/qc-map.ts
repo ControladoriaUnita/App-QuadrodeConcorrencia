@@ -152,6 +152,7 @@ export function buildQcMap(d: QcMapSource, opts: { today?: string } = {}): QcMap
 
   const issues = [
     ...validateForSubmission({
+      material: d.competition.requestKind === 'material',
       revision: {
         id: d.revision.id,
         number: d.revision.number,

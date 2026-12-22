@@ -15,7 +15,7 @@
  */
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { AlertTriangle, Ban, CheckCheck, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, Server, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Ban, CheckCheck, Eye, EyeOff, FileSignature, FileStack, RefreshCw, Send, Server } from 'lucide-react'
 import { Decimal } from '@shared/domain/decimal'
 import { globalMaterials } from '@shared/domain/contract/global-materials'
 import { Alert, Badge, Button, Card, CardBody, ConfirmDialog, Dialog, EmptyState, Field, KpiStrip, SegmentedControl, Skeleton, Textarea, toneClasses } from '@/components/ui'
@@ -25,6 +25,7 @@ import { formatBRL, formatDateTime, formatPercent } from '@/utils/format'
 import { useContract, useContractMutations, useContracts, useCreateContract } from './api'
 import { CONTRACT_FORM_SECTIONS, ContractForm, type ContractFormSection } from './ContractForm'
 import { ContractItemsTable } from './ContractItemsTable'
+import { QcSubmitBar, type QcSubmitAction } from './QcSubmitBar'
 import { contractStatus } from './status'
 
 const HIDDEN_KEY = 'qc.solicitacao.ocultos'
@@ -42,15 +43,6 @@ function saveHidden(v: Set<ContractFormSection>) {
   } catch {
     /* sem armazenamento: vale só nesta visita */
   }
-}
-
-/** Envio do QC para aprovação, feito na aba da solicitação */
-export interface QcSubmitAction {
-  can: boolean
-  pending: boolean
-  /** Pendências do mapa (o envio é recusado enquanto houver) */
-  issues: number
-  onSubmit: () => void
 }
 
 export function ContractRequestPanel({ competitionId, workId, canCreate, qcSubmit, dataForm, autoCreate = false }: {
@@ -81,20 +73,10 @@ export function ContractRequestPanel({ competitionId, workId, canCreate, qcSubmi
 
   return (
     <div className="grid gap-3">
-      {qcSubmit?.can && (
-        <div className="flex flex-wrap items-center gap-3 rounded-card border border-primary/30 bg-primary-soft/40 px-4 py-2.5">
-          <ShieldCheck className="size-5 shrink-0 text-primary" aria-hidden />
-          <p className="min-w-0 flex-1 text-sm text-ink-700">
-            <span className="font-semibold text-text">Mapa montado? Envie o QC para aprovação por aqui.</span>{' '}
-            {active.length
-              ? 'Os itens da solicitação são atualizados pelo mapa no envio.'
-              : 'Se ainda não houver solicitação, ela é gerada no envio.'}
-            {qcSubmit.issues > 0 && <span className="text-warning"> · {qcSubmit.issues} pendência(s) no QC</span>}
-          </p>
-          <Button variant="primary" icon={<Send className="size-4" />} loading={qcSubmit.pending} onClick={qcSubmit.onSubmit}>
-            Enviar QC para aprovação
-          </Button>
-        </div>
+      {qcSubmit && (
+        <QcSubmitBar action={qcSubmit}>
+          {active.length ? 'Os itens da solicitação são atualizados pelo mapa no envio.' : 'Se ainda não houver solicitação, ela é gerada no envio.'}
+        </QcSubmitBar>
       )}
       {(canCreate || active.length > 1) && (
         <div className="flex flex-wrap items-center gap-2">

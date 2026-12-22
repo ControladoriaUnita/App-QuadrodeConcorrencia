@@ -31,6 +31,7 @@ export const paymentCode = (number: number) => `AP-${String(number).padStart(3, 
 
 export interface PaymentLike {
   supplierId: string | null
+  controlStock: boolean
   trackDelivery: boolean
   deliveryOn: string | null
   items: { code: string; amount: string; quantity: string }[]
@@ -38,6 +39,8 @@ export interface PaymentLike {
 }
 
 export const paymentTotal = (items: { amount: string }[]) => Decimal.sum(items.map((i) => Decimal.from(i.amount)))
+
+export const STOCK_OR_DELIVERY = 'Escolha só um: controlar estoque ou acompanhar entrega.'
 
 /** Pendências que impedem o envio para aprovação */
 export function paymentIssues(p: PaymentLike): string[] {
@@ -51,6 +54,7 @@ export function paymentIssues(p: PaymentLike): string[] {
     !p.installments.length && 'Inclua ao menos uma parcela.',
     ...p.installments.filter((i) => !Decimal.from(i.amount).isPositive()).map((i) => `A parcela de ${i.dueOn.split('-').reverse().join('/')} está sem valor.`),
     p.installments.length > 0 && !parcels.eq(total) && `As parcelas somam ${parcels.toFixed(2)} e os itens ${total.toFixed(2)}: os dois precisam fechar.`,
+    p.controlStock && p.trackDelivery && STOCK_OR_DELIVERY,
     // O UAU recusa o processo sem DataPrevisaoEntrega, mesmo sem acompanhar entrega
     !p.deliveryOn && 'Informe a data prevista de entrega.',
   ].filter((m): m is string => !!m)

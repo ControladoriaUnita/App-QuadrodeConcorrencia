@@ -10,6 +10,8 @@ const TABLE = 'payment_requests'
 export function createMemoryPayments(db: MemoryDb, audit: AuditCtx): PaymentRepository {
   const toRecord = (r: Row): PaymentRecord => ({
     id: r.id,
+    competitionId: (r.competitionId as string) ?? null,
+    competitionCode: r.competitionId ? ((db.get('competitions', r.competitionId as string)?.code as string) ?? null) : null,
     workId: r.workId as string,
     number: r.number as number,
     kind: r.kind as PaymentRecord['kind'],
@@ -33,7 +35,7 @@ export function createMemoryPayments(db: MemoryDb, audit: AuditCtx): PaymentRepo
   return {
     async list(filter) {
       return db
-        .find(TABLE, (r) => (!filter.workId || r.workId === filter.workId) && (!filter.status || r.status === filter.status))
+        .find(TABLE, (r) => (!filter.workId || r.workId === filter.workId) && (!filter.status || r.status === filter.status) && (!filter.competitionId || r.competitionId === filter.competitionId))
         .sort((a, b) => String(a.workId).localeCompare(String(b.workId)) || (a.number as number) - (b.number as number))
         .map(toRecord)
     },

@@ -33,6 +33,8 @@ export function createMemoryDevAction(db: MemoryDb, audit: AuditCtx): Repositori
       }
     } else {
       for (const c of db.find('out_of_scope_costs', (x) => x.competitionId === id)) db.put('out_of_scope_costs', { ...c, competitionId: null })
+      // Como na migration 042 (on delete set null): o processo de pagamento fica
+      for (const p of db.find('payment_requests', (x) => x.competitionId === id)) db.put('payment_requests', { ...p, competitionId: null })
       const gone = new Set([id])
       for (let before = 0; before !== gone.size; ) {
         before = gone.size

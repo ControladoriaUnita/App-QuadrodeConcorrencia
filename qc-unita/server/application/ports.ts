@@ -549,6 +549,9 @@ export interface OutOfScopeRepository {
 /** Processo do Assistente de Pagamentos como fica gravado (migration 039); o plano de aprovação vai junto */
 export interface PaymentRecord {
   id: string
+  /** QC de material que gerou o processo (migration 042) */
+  competitionId: string | null
+  competitionCode: string | null
   workId: string
   number: number
   kind: PaymentDTO['kind']
@@ -574,10 +577,10 @@ export type PaymentContent = Pick<PaymentRecord, 'kind' | 'supplierId' | 'contro
 export type PaymentPatch = Partial<PaymentContent & Pick<PaymentRecord, 'status' | 'approvals' | 'erpNumber' | 'sentAt' | 'submittedAt' | 'cancelReason'> & { submittedBy: string }>
 
 export interface PaymentRepository {
-  list(filter: { workId?: string; status?: PaymentStatus }): Promise<PaymentRecord[]>
+  list(filter: { workId?: string; status?: PaymentStatus; competitionId?: string }): Promise<PaymentRecord[]>
   get(id: string): Promise<PaymentRecord | null>
   /** Número sequencial da obra atribuído na gravação */
-  create(workId: string, data: PaymentContent, actorId: string): Promise<{ id: string; number: number }>
+  create(workId: string, data: PaymentContent & { competitionId?: string }, actorId: string): Promise<{ id: string; number: number }>
   update(id: string, patch: PaymentPatch, actorId: string): Promise<void>
   delete(id: string): Promise<void>
 }

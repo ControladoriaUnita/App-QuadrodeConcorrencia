@@ -252,6 +252,9 @@ export async function createContractRequest(repos: Repositories, ctx: RequestCon
   const data = await contractSourceRevision(repos, competitionId)
   if (!data) throw new DomainError('CONTRACT_NO_REVISION', 'A concorrência não tem revisão em rascunho, em aprovação ou aprovada para gerar a solicitação.')
   const active = (await repos.contracts.list({ competitionId })).filter((c) => c.status !== 'cancelled')
+  if (data.competition.requestKind === 'material' && !active.length) {
+    throw new DomainError('CONTRACT_MATERIAL', 'QC de material não gera contrato: depois de aprovado, gere os processos de pagamento (AP) na aba Pagamentos.')
+  }
   const r = data.revision
   const chosen = hasChosenQuotation(data)
   if (!chosen && active[0]) throw new AppError('CONTRACT_EXISTS', `Já existe a solicitação ${active[0].code} para esta concorrência.`, 409, { id: active[0].id })
@@ -350,7 +353,9 @@ export async function syncContractRequests(
     await repos.contracts.update(ac.id, { revisionId: r.id, ...totalsOf(draft, map, chosen), notes: notes || null })
     result.updated++
   }
-  if (opts.create && r.contractTypeId && r.serviceStartOn && r.serviceEndOn) {
+  // QC de material vira AP; só segue no contrato o que já tinha solicitação
+  const contracts = data.competition.requestKind !== 'material' || active.length > 0
+  if (opts.create && contracts && r.contractTypeId && r.serviceStartOn && r.serviceEndOn) {
     // Empresa cujo rascunho saiu agora (troca de vencedora) deixa o lugar para a nova
     const still = active.filter((c) => !cancelled.has(c.id))
     const covered = new Set(still.map((c) => c.supplierId))
@@ -410,6 +415,7 @@ export async function contractPending(repos: Repositories, competitionId: string
   const r = data.revision
   if (!r.contractTypeId || !r.serviceStartOn || !r.serviceEndOn) return false
   const active = (await repos.contracts.list({ competitionId })).filter((c) => c.status !== 'cancelled')
+  if (data.competition.requestKind === 'material' && !active.length) return false
   if (!hasChosenQuotation(data)) return !!r.winnerSupplierId && active.length === 0
   const contracted = new Set(active.map((c) => c.supplierId))
   return buildChosenContractDrafts(data, buildQcMap(data)).some((d) => d.items.length && !contracted.has(d.supplierId))

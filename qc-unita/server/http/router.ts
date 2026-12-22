@@ -38,6 +38,7 @@ import {
   upsertPricesSchema,
   cancelContractSchema,
   createContractRequestSchema,
+  createQcPaymentSchema,
   decideAddendumSchema,
   saveAddendumSchema,
   updateContractItemSchema,
@@ -77,6 +78,7 @@ import * as contracts from '../application/use-cases/contracts'
 import * as inbox from '../application/use-cases/inbox'
 import * as measurements from '../application/use-cases/measurements'
 import * as payments from '../application/use-cases/payments'
+import * as qcPayments from '../application/use-cases/qc-payments'
 import * as simulation from '../application/use-cases/simulation'
 import * as qc from '../application/use-cases/competitions'
 import * as works from '../application/use-cases/works'
@@ -375,6 +377,10 @@ route('POST', '/measurements/:id/erp', async ({ repos, ctx, params, body }) =>
   measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(sendMeasurementSchema, await body()).planningMonth))
 // Assistente de Pagamentos
 route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))
+route('GET', '/competitions/:id/payments', async ({ repos, ctx, params, url }) =>
+  qcPayments.listQcPayments(repos, ctx, parse(uuidParam, params.id), url.searchParams.get('except') ?? undefined))
+route('POST', '/competitions/:id/payments', async ({ repos, ctx, params, body }) =>
+  qcPayments.createQcPayment(repos, ctx, parse(uuidParam, params.id), parse(createQcPaymentSchema, await body()).supplierId), 201)
 route('POST', '/works/:id/payments', async ({ repos, ctx, params, body }) =>
   payments.createPayment(repos, ctx, parse(uuidParam, params.id), parse(savePaymentSchema, await body())), 201)
 route('PUT', '/payments/:id', async ({ repos, ctx, params, body }) => {

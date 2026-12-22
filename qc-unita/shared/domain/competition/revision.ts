@@ -89,6 +89,8 @@ export interface ValidationIssue {
  * Pendências para envio à aprovação (equivalente a "Faltam campos a serem preenchidos").
  */
 export function validateForSubmission(input: {
+  /** QC de material não vira contrato: dispensa o tipo de contrato */
+  material?: boolean
   revision: RevisionHeader
   items: QcItem[]
   suppliers: QcSupplier[]
@@ -113,7 +115,7 @@ export function validateForSubmission(input: {
   }
   req(r.engineeringOwnerName?.trim(), 'engineeringOwnerName', 'Informe o engenheiro responsável.')
   req(r.procurementOwnerName?.trim(), 'procurementOwnerName', 'Informe o responsável de suprimentos.')
-  req(r.contractTypeId, 'contractTypeId', 'Selecione o tipo de contrato.')
+  req(input.material || r.contractTypeId, 'contractTypeId', 'Selecione o tipo de contrato.')
   if (!split) req(r.winnerSupplierId, 'winnerSupplierId', 'Indique a empresa vencedora.')
   req(
     r.winnerJustification?.trim(),

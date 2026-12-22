@@ -48,6 +48,9 @@ function useInvalidate(competitionId: string) {
   return () => {
     qc.invalidateQueries({ queryKey: ['competition', competitionId] })
     qc.invalidateQueries({ queryKey: keys.audit(competitionId) })
+    // Aprovação libera o saldo do QC de material; trocar o tipo do pedido cancela o contrato em rascunho
+    qc.invalidateQueries({ queryKey: ['payments', 'qc', competitionId] })
+    qc.invalidateQueries({ queryKey: ['contracts', '', competitionId] })
     // Listas e resumo da obra não estão na tela do QC: ficam marcadas como velhas e recarregam ao
     // serem abertas (antes, cada valor digitado no mapa recarregava também a lista de obras)
     qc.invalidateQueries({ queryKey: ['competitions'], refetchType: 'none' })

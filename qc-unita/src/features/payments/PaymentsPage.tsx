@@ -4,27 +4,21 @@
  * O valor de cada item aparece nas linhas do orçamento com o selo AP-… (consumo da verba).
  */
 import { useState } from 'react'
-import { useParams, useSearchParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Ban, Check, CornerUpLeft, Pencil, Plus, Send, Trash2, Upload, X } from 'lucide-react'
-import type { PaymentDTO, PaymentStatus } from '@shared/contracts'
+import type { PaymentDTO } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
 import { INVOICE_KINDS, PAYMENT_KIND } from '@shared/domain/payment/payment'
-import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, KpiStrip, Skeleton, Textarea, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, KpiStrip, Skeleton, Textarea } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatDate, formatQuantity } from '@/utils/format'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
+import { workPath } from '@/features/works/currentWork'
 import { usePaymentMutations, usePayments } from './api'
 import { PaymentDialog } from './PaymentDialog'
-
-const STATUS: Record<PaymentStatus, { label: string; tone: Tone }> = {
-  draft: { label: 'Rascunho', tone: 'neutral' },
-  submitted: { label: 'Em aprovação', tone: 'warning' },
-  approved: { label: 'Aprovado', tone: 'success' },
-  rejected: { label: 'Reprovado', tone: 'error' },
-  cancelled: { label: 'Cancelado', tone: 'neutral' },
-}
+import { PAYMENT_STATUS } from './status'
 
 const th = 'sticky top-0 z-10 border-b border-border bg-ink-50 px-3 py-2 text-left text-xs font-semibold text-text-muted whitespace-nowrap'
 const td = 'border-b border-border px-3 py-2 align-top'
@@ -43,6 +37,7 @@ export function PaymentsPage() {
 
   const items = list.data?.items ?? []
   const active = items.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected')
+  const direct = active.filter((p) => !p.competition)
   const sum = (ps: PaymentDTO[]) => formatBRL(Decimal.sum(ps.map((p) => p.total)))
   const open = items.find((p) => p.id === openId) ?? null
   const saveError = ((editing === 'new' ? m.create.error : m.update.error) as ApiError | null) ?? null
@@ -65,7 +60,7 @@ export function PaymentsPage() {
       <KpiStrip
         className="mb-3"
         items={[
-          { label: 'Consumo das linhas', value: sum(active), hint: `${active.length} processo(s) que consomem verba` },
+          { label: 'Consumo das linhas', value: sum(direct), hint: `${direct.length} processo(s) lançados direto; os de QC gastam a verba do QC` },
           { label: 'Em aprovação', value: sum(items.filter((p) => p.status === 'submitted')) },
           { label: 'Aprovados', value: sum(items.filter((p) => p.status === 'approved')) },
           { label: 'No UAU', value: sum(items.filter((p) => p.erpNumber !== null)) },
@@ -101,10 +96,10 @@ export function PaymentsPage() {
                     onKeyDown={(e) => e.key === 'Enter' && setOpenId(openId === p.id ? null : p.id)}
                     className={cn('cursor-pointer hover:bg-primary-soft/40', openId === p.id && 'bg-primary-soft/30')}
                   >
-                    <td className={cn(td, 'font-semibold')}>{p.code}</td>
+                    <td className={cn(td, 'font-semibold')}>{p.code}{p.competition && <span className="ml-2 text-xs font-normal text-text-muted">{p.competition.code}</span>}</td>
                     <td className={td}>{PAYMENT_KIND[p.kind].label}</td>
                     <td className={td}>{p.supplier?.legalName ?? EMPTY}</td>
-                    <td className={td}><Badge tone={STATUS[p.status].tone}>{STATUS[p.status].label}</Badge></td>
+                    <td className={td}><Badge tone={PAYMENT_STATUS[p.status].tone}>{PAYMENT_STATUS[p.status].label}</Badge></td>
                     <td className={cn(td, 'text-right')}>{formatBRL(p.total)}</td>
                     <td className={td}>{p.erpNumber ? `Processo nº ${p.erpNumber}` : EMPTY}</td>
                   </tr>
@@ -154,7 +149,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
           <span className="flex flex-wrap gap-1">
             {p.can.edit && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={onEdit}>Editar</Button>}
             {p.can.edit && p.status === 'draft' && (
-              <Button size="sm" variant="primary" icon={<Upload className="size-4" />} loading={m.submit.isPending} onClick={() => m.submit.mutate(p.id)}>Enviar para aprovação</Button>
+              <Button size="sm" variant="primary" icon={<Upload className="size-4" />} loading={m.submit.isPending} onClick={() => m.submit.mutate(p.id)}>{p.competition ? 'Concluir AP' : 'Enviar para aprovação'}</Button>
             )}
             {p.can.decide && (
               <>
@@ -186,6 +181,14 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
         {m.send.data && <Alert tone="success" title={`Processo gravado no UAU com o nº ${m.send.data.erpNumber}.`} />}
         {p.status === 'cancelled' && p.cancelReason && <Alert tone="info" title="Cancelado">{p.cancelReason}</Alert>}
 
+        {p.competition && (
+          <p className="text-sm text-text-muted">
+            Gerado pelo <Link className="font-medium text-primary hover:underline" to={`${workPath.competition(workId, p.competition.id)}?aba=contrato`}>{p.competition.code}</Link>.
+            {(p.status === 'draft' || p.status === 'rejected') && ' Dentro do saldo e dos preços aprovados no QC, “Concluir AP” já libera o envio ao UAU; acima deles, o AP vai para a alçada.'}
+            {p.status === 'approved' && !p.approvals.length && ' Vale a aprovação do QC.'}
+          </p>
+        )}
+
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-text-muted">Fornecedor</dt><dd>{p.supplier ? `${p.supplier.legalName}${p.supplier.erpId ? ` · UAU ${p.supplier.erpId}` : ' · sem código no UAU'}` : EMPTY}</dd></div>
           <div><dt className="text-xs text-text-muted">Estoque</dt><dd>{p.controlStock ? 'Controla estoque' : 'Não controla'}</dd></div>
@@ -204,7 +207,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
           </thead>
           <tbody>
             {p.items.map((i) => (
-              <tr key={i.lineKey}>
+              <tr key={`${i.qcKey ?? ''}|${i.lineKey}`}>
                 <td className={td}><span className="font-medium">{i.code}</span> {i.description}</td>
                 <td className={td}>{i.packageCode ?? EMPTY}</td>
                 <td className={cn(td, 'text-right')}>{formatQuantity(i.quantity)} {i.unit}</td>

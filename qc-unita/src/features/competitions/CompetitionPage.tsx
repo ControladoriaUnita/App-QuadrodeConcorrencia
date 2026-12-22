@@ -17,6 +17,7 @@ import { DevActions } from '@/features/dev/DevActions'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { FlowPicker } from '@/features/approvals/FlowPicker'
 import { useCompetition, useCreateRevision, useQcMutations } from './api'
+import { QcPaymentsPanel } from '@/features/payments/QcPaymentsPanel'
 import { ApprovalsPanel } from './ApprovalsPanel'
 import { AuditPanel } from './AuditPanel'
 import { LinksPanel } from './LinksPanel'
@@ -46,6 +47,10 @@ export function CompetitionPage() {
   const createContract = useCreateContract()
   // Com cotação escolhida pode haver uma solicitação por empresa
   const activeContracts = contracts.data?.filter((x) => x.status !== 'cancelled') ?? []
+
+  // QC de material termina em processos de pagamento (AP); o que já tinha contrato segue nele
+  const purchase = detail?.competition.requestKind === 'material' && !activeContracts.length
+  const endTab = can(purchase ? 'payment.read' : 'contract.read')
 
   const [confirmSubmit, setConfirmSubmit] = useState(false)
   const [flowId, setFlowId] = useState('')
@@ -133,12 +138,12 @@ export function CompetitionPage() {
               </Button>
             )}
             {/* O 1º envio fica na aba "Solicitação de contrato"; o das revisões, no mapa */}
-            {detail.can.submit && !isRevision && tab !== 'contrato' && can('contract.read') && (
+            {detail.can.submit && !isRevision && tab !== 'contrato' && endTab && (
               <Button icon={<Send className="size-4" />} onClick={() => setTab('contrato')}>
-                Solicitação e envio
+                {purchase ? 'Envio para aprovação' : 'Solicitação e envio'}
               </Button>
             )}
-            {detail.can.submit && !isRevision && !can('contract.read') && (
+            {detail.can.submit && !isRevision && !endTab && (
               <Button variant="primary" icon={<Send className="size-4" />} onClick={() => setConfirmSubmit(true)}>
                 Enviar para aprovação
               </Button>
@@ -210,7 +215,7 @@ export function CompetitionPage() {
             { key: 'fornecedores', label: 'Fornecedores e condições', icon: <Users className="size-4" />, count: detail.suppliers.length },
             { key: 'dados', label: 'Dados do QC', icon: <ClipboardList className="size-4" /> },
             { key: 'anexos', label: 'Anexos', icon: <Paperclip className="size-4" /> },
-            ...(can('contract.read') ? [{ key: 'contrato' as const, label: 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
+            ...(endTab ? [{ key: 'contrato' as const, label: purchase ? 'Pagamentos (AP)' : 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
             { key: 'aprovacoes', label: 'Aprovações', icon: <ShieldCheck className="size-4" /> },
             { key: 'historico', label: 'Histórico', icon: <History className="size-4" /> },
           ]}
@@ -261,7 +266,15 @@ export function CompetitionPage() {
           onRemoveItem={(itemId) => m.removeItem.mutate(itemId)}
         />
       )}
-      {tab === 'contrato' && can('contract.read') && (
+      {tab === 'contrato' && endTab && purchase && (
+        <QcPaymentsPanel
+          competitionId={c.id}
+          workId={c.workId}
+          qcSubmit={{ can: detail.can.submit && !isRevision, pending: m.submit.isPending, issues: map.issues.length, onSubmit: () => setConfirmSubmit(true) }}
+          dataForm={detail.can.edit ? <RevisionForm detail={detail} map={map} saving={m.updateRevision.isPending} onSave={(v) => m.updateRevision.mutate(v)} /> : undefined}
+        />
+      )}
+      {tab === 'contrato' && endTab && !purchase && (
         <ContractRequestPanel
           competitionId={c.id}
           workId={c.workId}
