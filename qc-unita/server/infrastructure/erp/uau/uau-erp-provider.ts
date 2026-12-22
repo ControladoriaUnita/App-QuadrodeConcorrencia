@@ -519,7 +519,7 @@ export class UauERPProvider implements ERPProvider {
           Preco: price,
           Cap: caps.get(i.code.toUpperCase()),
           Unidade: i.unit,
-          VinculoPL: [{ Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: i.planningCode.toUpperCase(), MesPlanejamento: monthOf(k, Number(i.amount)), Quantidade: quantity, Preco: price }],
+          VinculoPL: [{ Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: i.planningCode.toUpperCase(), MesPlanejamento: monthOf(k, Number(i.amount)), ...(k.budgetOnly ? { Quantidade: 1, Preco: Number(Decimal.from(i.amount).round(2).toFixed()) } : { Quantidade: quantity, Preco: price }) }],
         }
       }),
       ...(files.length && {
@@ -577,7 +577,7 @@ export class UauERPProvider implements ERPProvider {
       for (const r of extractRows(res.data)) {
         const ip = str(r.Insumo).toUpperCase()
         if (!ip) continue
-        const key = { Item: str(r.Item), Servico: str(r.Servico), Produto: Number(r.Produto), Contrato: Number(r.Contrato), months: [] as PlanningKey['months'] }
+        const key = { Item: str(r.Item), Servico: str(r.Servico), Produto: Number(r.Produto), Contrato: Number(r.Contrato), budgetOnly: str(r.TipoControle) === '2', months: [] as PlanningKey['months'] }
         const list = byInput.get(ip) ?? []
         const found = list.find((k) => k.Item === key.Item && k.Servico === key.Servico && k.Produto === key.Produto && k.Contrato === key.Contrato) ?? (list.push(key), key)
         // MesPl vem como mm/aaaa
@@ -624,7 +624,8 @@ const cents = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{2})\d*$/, 
 /** Quantidade com 4 casas, cortada (a soma nunca passa do total) */
 
 /** months: meses do planejamento financeiro do IP (aaaa-mm) com o disponível em R$ */
-interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number; months: { month: string; available: number }[] }
+/** budgetOnly: IP controlado por verba (TipoControle 2); o UAU só aceita vínculo com quantidade 1 e preço de 2 casas */
+interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number; budgetOnly: boolean; months: { month: string; available: number }[] }
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
 

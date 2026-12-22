@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v87 |
-| dev | v87 |
+| produção | v88 |
+| dev | v88 |
+
+## v88 — produção (2026-12-22)
+
+- **Assistente de pagamentos: vínculo de IP controlado por verba.** O UAU recusava o processo ("Para Vínculo PL do tipo 2 - Verba a quantidade informada deve ser 1"). O app agora lê o tipo de controle do IP no planejamento (`TipoControle`) e, na verba, manda o vínculo com quantidade 1 e o valor do item. O item mantém a quantidade real.
+- **AP de QC leva a concorrência ao UAU.** Vão junto a planilha do quadro aprovado, o PDF do fluxo de aprovação e os anexos do QC (os gerais e os do fornecedor do AP, como nos contratos). Se o app não conseguir ler a concorrência, o AP não é enviado. Sem migration.
 
 ## v87 — produção (2026-12-22)
 

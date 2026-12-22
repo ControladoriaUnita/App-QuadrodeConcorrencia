@@ -416,7 +416,7 @@ describe('UauERPProvider.pushPayment', () => {
     files: [{ fileName: 'NF 123.pdf', read: async () => new TextEncoder().encode('pdf') }],
   }
 
-  function fakeUauPayment(opts: { cap?: string | null; ips?: string[] } = {}) {
+  function fakeUauPayment(opts: { cap?: string | null; ips?: string[]; control?: string } = {}) {
     const sent: { route: string; body: Record<string, unknown> }[] = []
     vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
       if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
@@ -426,7 +426,7 @@ describe('UauERPProvider.pushPayment', () => {
       if (route === 'Planejamento/ConsultarServicoPlanejamentoPorObra') return json(200, [{ Prod_plt: 37, Contrato_plt: 1 }])
       if (route === 'Planejamento/ConsultarSaldoSIPlanejada') {
         // Planejamento financeiro por mês: um registro por mês planejado (o UAU recusa o vínculo em mês sem planejamento)
-        return json(200, (opts.ips ?? ['IP00101']).flatMap((ip) => [['11/2027', 50], ['12/2027', 5000]].map(([MesPl, TotalDisponivelMes]) => ({ Item: '01.01', Servico: 'CPL00101', Insumo: ip, Produto: 37, Contrato: 1, MesPl, TotalDisponivelMes }))))
+        return json(200, (opts.ips ?? ['IP00101']).flatMap((ip) => [['11/2027', 50], ['12/2027', 5000]].map(([MesPl, TotalDisponivelMes]) => ({ Item: '01.01', Servico: 'CPL00101', Insumo: ip, Produto: 37, Contrato: 1, MesPl, TipoControle: opts.control, TotalDisponivelMes }))))
       }
       if (route === 'InsumosGeral/ConsultarInsumosGeralPorDescricao') {
         return json(200, [{ Cod_ins: 'IM00125', Cap_ins: 'X' }, { Cod_ins: 'IM00012', Cap_ins: opts.cap === undefined ? 'DES0001' : opts.cap }])
@@ -450,6 +450,13 @@ describe('UauERPProvider.pushPayment', () => {
     const item = (body.Itens as Record<string, unknown>[])[0]!
     expect(item).toMatchObject({ Item: 'IM00012', Quantidade: 3, Preco: 33.3333, Cap: 'DES0001', Unidade: 'kg' })
     expect((item.VinculoPL as Record<string, unknown>[])[0]).toMatchObject({ Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', MesPlanejamento: '2027-12-01T00:00:00', Quantidade: 3, Preco: 33.3333 })
+  })
+
+  it('IP controlado por verba (TipoControle 2): vínculo com quantidade 1 e o valor do item; o item mantém a quantidade', async () => {
+    const sent = fakeUauPayment({ control: '2' })
+    await new UauERPProvider(config).pushPayment({ ...payload, items: [{ ...payload.items[0]!, quantity: '8.5642', amount: '8.56' }] })
+    const item = (sent.find((s) => s.route === 'ProcessoPagamento/GerarProcesso')!.body.Itens as Record<string, unknown>[])[0]!
+    expect(item).toMatchObject({ Quantidade: 8.5642, Preco: 0.9995, VinculoPL: [{ Insumo: 'IP00101', Quantidade: 1, Preco: 8.56 }] })
   })
 
   it('recusa do UAU aparece inteira, sem caracteres de controle', async () => {

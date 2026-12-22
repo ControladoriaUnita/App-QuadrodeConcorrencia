@@ -515,24 +515,29 @@ const formatSteps = (o: ErpSteps) =>
   [o.material && `material:${o.material}`, o.service && `servico:${o.service}`, o.attachments && `anexos:${o.attachments}`].filter(Boolean).join(',')
 
 /**
- * Anexos da solicitação e os da concorrência que cabem no contrato: os dos contratados e os gerais.
+ * Anexos da concorrência que vão ao UAU (contrato e AP): os dos contratados e os gerais.
  * Proposta de outro fornecedor, ou sem fornecedor informado, fica de fora. Do mais antigo ao mais novo
  * (a numeração de nome repetido no UAU segue a ordem).
  */
+export async function competitionAttachments(repos: Repositories, workId: string, competitionId: string, contracted: string[]) {
+  const qc = await repos.attachments.list({ workId, entityType: 'competition', entityId: competitionId })
+  // O vínculo do anexo é com o fornecedor de uma revisão; a proposta pode ser de uma revisão anterior
+  const supplierOf = await repos.competitions.supplierIds(qc.flatMap((a) => a.competitionSupplierId ?? []))
+  return qc
+    .filter((a) =>
+      a.competitionSupplierId
+        ? contracted.includes(supplierOf.get(a.competitionSupplierId) ?? '')
+        : a.category !== 'proposal' && a.category !== 'supplier_document',
+    )
+    .sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
+}
+
 async function contractAttachments(repos: Repositories, c: ContractData) {
   const [own, qc] = await Promise.all([
     repos.attachments.list({ workId: c.work.id, entityType: 'contract_request', entityId: c.id }),
-    repos.attachments.list({ workId: c.work.id, entityType: 'competition', entityId: c.competition.id }),
+    competitionAttachments(repos, c.work.id, c.competition.id, [c.supplier, ...c.otherSuppliers].map((s) => s.id)),
   ])
-  // O vínculo do anexo é com o fornecedor de uma revisão; a proposta pode ser de uma revisão anterior
-  const supplierOf = await repos.competitions.supplierIds(qc.flatMap((a) => a.competitionSupplierId ?? []))
-  const contracted = [c.supplier, ...c.otherSuppliers].map((s) => s.id)
-  const fits = qc.filter((a) =>
-    a.competitionSupplierId
-      ? contracted.includes(supplierOf.get(a.competitionSupplierId) ?? '')
-      : a.category !== 'proposal' && a.category !== 'supplier_document',
-  )
-  return [...own, ...fits].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
+  return [...own, ...qc].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt))
 }
 
 /**
