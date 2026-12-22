@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v84 |
+| produção | v85 |
 | dev | v85 |
 
-## v85 — dev (2026-12-22)
+## v85 — produção (2026-12-22)
 
 - **Aditivos e distratos em Minhas aprovações.** O pedido aparece para quem decide a etapa atual e abre o contrato na aba de aditivos.
 - **Correção no backup do SharePoint: aprovações dos aditivos e distratos.** As etapas (quem decidiu, quando, comentário) saíam vazias no JSON e no Excel, tanto na pasta do aditivo (v83) quanto na do QC (desde a v70). Os QCs e aditivos com etapas sobem de novo sozinhos, na rotina diária ou em "Enviar tudo agora". Sem migration.
