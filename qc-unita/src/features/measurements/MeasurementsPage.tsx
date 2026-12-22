@@ -147,13 +147,14 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
           { label: 'Medições no app', value: String(measurements.length), hint: pending ? `${pending} fora do UAU` : undefined, tone: pending ? 'warning' : undefined },
         ]}
       />
+      {c.structureWarning && <Alert tone="warning">{c.structureWarning}</Alert>}
       {error && <Alert tone="error" className="whitespace-pre-line">{error.message}</Alert>}
       {m.send.data && <Alert tone="success" title={`Medição gravada no UAU com o nº ${m.send.data.erpNumber}.`} />}
 
       <Card>
         <CardHeader
           title="Medições"
-          description={`${c.structure ? `Por ${floors.some((f) => f.floor) ? 'apartamento' : 'pavimento'}, na estrutura ${c.structure.code} do UAU (${floors.length} unidade(s)).` : 'No total: o contrato não tem estrutura ligada no UAU.'} A medição passa pela aprovação no app; aprovada, “Enviar ao UAU” grava os acompanhamentos e a medição em aberto.`}
+          description={`${c.structure ? `Por ${floors.some((f) => f.floor) ? 'apartamento' : 'pavimento'}, na estrutura ligada ao contrato no UAU (${floors.length} unidade(s)).` : 'No total: o contrato não tem estrutura ligada no UAU.'} A medição passa pela aprovação no app; aprovada, “Enviar ao UAU” grava os acompanhamentos e a medição em aberto.`}
           actions={canManage && (
             <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setEditor({ editing: null })}>Nova medição</Button>
           )}
@@ -405,7 +406,7 @@ function MeasurementEditor({ workId, c, floors, measurements, editing, onClose }
     <Card>
       <CardHeader
         title={editing ? `Editar medição ${editing.number}` : 'Nova medição'}
-        description={`Contrato UAU nº ${c.number} · ${c.supplierName}${structure ? ` · por ${unitWord} (estrutura ${structure.code})` : ''}`}
+        description={`Contrato UAU nº ${c.number} · ${c.supplierName}${structure ? ` · por ${unitWord}` : ''}`}
       />
       <CardBody className="grid gap-4">
         <div className="grid gap-3 sm:grid-cols-[11rem_11rem_1fr]">

@@ -364,10 +364,10 @@ export class UauERPProvider implements ERPProvider {
     if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} na Consulta Geral das estruturas (Id ${this.structureQueryId}).${describe(res.data)}`)
     for (const raw of extractRows(res.data)) {
       const r = Object.fromEntries(Object.entries(raw).map(([k, v]) => [k.toLowerCase(), v]))
+      // O UAU copia a estrutura para dentro do contrato sem guardar o número dela: basta o contrato
       const contract = Number(r.contrato)
-      const code = Number(r.estrutura)
-      if (!(contract > 0 && code > 0) || !str(r.sequencia)) continue
-      const s = out.get(contract) ?? { code, entries: [] }
+      if (!(contract > 0) || !str(r.sequencia)) continue
+      const s = out.get(contract) ?? { entries: [] }
       s.entries.push({ sequence: str(r.sequencia), kind: Number(r.tipo) === 0 ? 'level' : 'item', itemCode: str(r.coditem), itemDescription: str(r.descricao) || str(r.coditem) })
       out.set(contract, s)
     }
@@ -404,8 +404,9 @@ export class UauERPProvider implements ERPProvider {
         porcentagem_acomp: 100,
         observacoes: p.notes ?? '',
         etapa: '',
-        cod_estrutura: p.structureCode && l.sequence ? String(p.structureCode) : '',
-        sequencia: p.structureCode && l.sequence ? l.sequence : '',
+        // "Código da estrutura do serviço": o item da estrutura (CodItem) do pavimento medido
+        cod_estrutura: l.sequence && l.structureItem ? l.structureItem : '',
+        sequencia: l.sequence && l.structureItem ? l.sequence : '',
       }
       const res = await this.client.call(TRACKING_ROUTE, body, { timeoutMs: 30_000 })
       if (!res.ok) {

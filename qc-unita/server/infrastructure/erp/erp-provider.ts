@@ -116,9 +116,8 @@ export interface ErpServiceContract {
   items: { item: number; code: string; description: string; unit: string; quantity: string; unitPrice: string }[]
 }
 
-/** Estrutura ligada ao contrato no ERP: código e linhas (nível = torre, item = pavimento) */
+/** Estrutura copiada para o contrato no ERP (EstruturaContrato no UAU): nível = torre, item = pavimento */
 export interface ErpContractStructure {
-  code: number
   entries: { sequence: string; kind: 'level' | 'item'; itemCode: string; itemDescription: string }[]
 }
 
@@ -133,9 +132,8 @@ export interface ErpMeasurementPayload {
   /** Mês do planejamento (mes_pl) dos acompanhamentos, aaaa-mm */
   planningMonth: string
   notes: string | null
-  structureCode: number | null
-  /** item = número do item do contrato no ERP */
-  lines: { item: number; code: string; quantity: string; sequence: string | null; trackingCode: number | null }[]
+  /** item = número do item do contrato no ERP; structureItem = código do item da estrutura na sequência */
+  lines: { item: number; code: string; quantity: string; sequence: string | null; structureItem: string | null; trackingCode: number | null }[]
 }
 
 /** Processo de pagamento do Assistente de Pagamentos (ProcessoPagamento/GerarProcesso no UAU) */

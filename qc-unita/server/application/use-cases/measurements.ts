@@ -14,7 +14,7 @@ import { currentStep, decide } from '../../../shared/domain/approval/approval-fl
 import { planFromFlows } from '../../../shared/domain/approval/flows'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
-import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
+import type { ERPProvider, ErpContractStructure } from '../../infrastructure/erp/erp-provider'
 import { AppError, can, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
 import type { MeasurementContent, MeasurementRecord, Repositories } from '../ports'
 import { canDecideCurrent, directorUsers } from './approval-flows'
@@ -33,9 +33,14 @@ async function erpKey(repos: Repositories, workId: string) {
 // shortcut: lê todos os contratos da obra no UAU a cada abertura (1 chamada); guardar em cache se ficar lento
 async function loadContract(repos: Repositories, erp: ERPProvider, workId: string, number: number): Promise<MeasurementContractDTO> {
   const key = await erpKey(repos, workId)
+  let structureWarning: string | null = null
   const [contracts, structures, measured] = await Promise.all([
     erp.listServiceContracts(key),
-    erp.listContractStructures(key),
+    // Falha na Consulta Geral (permissão, atualização do UAU) não trava a medição: mede no total e avisa
+    erp.listContractStructures(key).catch((e: Error) => {
+      structureWarning = `Não foi possível ler a estrutura do contrato no UAU; a medição fica no total. ${e.message}`
+      return new Map<number, ErpContractStructure>()
+    }),
     erp.measuredQuantities({ company: key.company, contract: number }),
   ])
   const c = contracts.find((x) => x.number === number)
@@ -47,6 +52,7 @@ async function loadContract(repos: Repositories, erp: ERPProvider, workId: strin
     supplierName: c.supplierName,
     items: c.items.map((i) => ({ ...i, measured: measured.get(i.item) ?? '0' })),
     structure: structures.get(c.number) ?? null,
+    structureWarning,
     suppliers: await appSuppliers(repos, workId, number),
   }
 }
@@ -236,6 +242,14 @@ export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider
   const supplierCode = supplier ? supplier.erpId : c.supplierCode
   if (!/^\d+$/.test(supplierCode ?? '')) throw new AppError('MEASUREMENT_INVALID', `O fornecedor ${supplier?.name ?? c.supplierName} não tem o código de pessoa do UAU.`, 422)
 
+  const lines = m.lines.map((l) => ({ ...l }))
+  const structureItemOf = (seq: string | null) => (seq && c.structure?.entries.find((e) => e.sequence === seq)?.itemCode) || null
+  // Linha lançada num pavimento que a estrutura lida agora não tem (ou a leitura falhou): o UAU gravaria sem pavimento
+  const lost = lines.filter((l) => l.sequence && !structureItemOf(l.sequence)).map((l) => l.sequence)
+  if (lost.length) {
+    throw new AppError('MEASUREMENT_INVALID', `${c.structureWarning ?? `A estrutura do contrato no UAU não tem mais ${[...new Set(lost)].join(', ')}.`} Nada foi enviado ao UAU.`, 422)
+  }
+
   // Anexos primeiro: o UAU só recebe os que ainda não estão no contrato (pelo nome), então repetir é seguro
   const files = await repos.attachments.list({ workId: m.workId, entityType: 'contract_measurement', entityId: m.id })
   if (files.length) {
@@ -246,7 +260,6 @@ export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider
       files: files.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
     })
   }
-  const lines = m.lines.map((l) => ({ ...l }))
   const { erpNumber } = await erp.pushMeasurement(
     {
       ...key,
@@ -256,8 +269,7 @@ export async function sendMeasurementToErp(repos: Repositories, erp: ERPProvider
       periodEnd: m.periodEnd,
       planningMonth,
       notes: m.notes,
-      structureCode: c.structure?.code ?? null,
-      lines: lines.map((l) => ({ item: l.item, code: l.code, quantity: l.quantity, sequence: l.sequence, trackingCode: l.trackingCode ?? null })),
+      lines: lines.map((l) => ({ item: l.item, code: l.code, quantity: l.quantity, sequence: l.sequence, structureItem: structureItemOf(l.sequence), trackingCode: l.trackingCode ?? null })),
     },
     async (i, code) => {
       lines[i]!.trackingCode = code

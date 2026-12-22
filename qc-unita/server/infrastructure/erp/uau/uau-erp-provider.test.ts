@@ -348,15 +348,16 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
   it('estrutura: sem o Id da Consulta Geral não chama o UAU; com ele, agrupa por contrato e ordena pela sequência', async () => {
     const sent = fakeRoutes({
       'RotinasGerais/ExecutarConsultaGeral': () => [
-        { CONTRATO: 5, Estrutura: 12, Sequencia: '01.02', Tipo: 1, CodItem: 'P2', Descricao: '2º pav' },
-        { contrato: 5, estrutura: 12, sequencia: '01', tipo: 0, coditem: 'TA', descricao: 'Torre A' },
-        { Contrato: 9, Estrutura: 3, Sequencia: '01', Tipo: 1, CodItem: 'U', Descricao: '' },
+        // Estrutura = 0: o UAU não guarda o número da estrutura no contrato (EstruturaContrato)
+        { CONTRATO: 5, Estrutura: 0, Sequencia: '01.02', Tipo: 1, CodItem: 'P2', Descricao: '2º pav' },
+        { contrato: 5, estrutura: 0, sequencia: '01', tipo: 0, coditem: 'TA', descricao: 'Torre A' },
+        { Contrato: 9, Estrutura: 0, Sequencia: '01', Tipo: 1, CodItem: 'U', Descricao: '' },
       ],
     })
     expect((await new UauERPProvider(config).listContractStructures({ company: '2', work: 'CTEST' })).size).toBe(0)
     expect(sent).toEqual([])
     const all = await new UauERPProvider(config, { structureQueryId: '45' }).listContractStructures({ company: '2', work: 'CTEST' })
-    expect(all.get(5)).toEqual({ code: 12, entries: [
+    expect(all.get(5)).toEqual({ entries: [
       { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
       { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pav' },
     ] })
@@ -376,15 +377,14 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
     const r = await new UauERPProvider(config).pushMeasurement(
       {
         company: '2', work: 'CTEST', erpContractId: '77', supplierCode: '6528', periodStart: '2026-12-01', periodEnd: '2026-12-10', planningMonth: '2027-01', notes: null,
-        structureCode: 12,
-        lines: [{ item: 1, code: 'IS00002', quantity: '2.5', sequence: '01.01', trackingCode: null }, { item: 1, code: 'IS00002', quantity: '1', sequence: '01.02', trackingCode: 9 }],
+        lines: [{ item: 1, code: 'IS00002', quantity: '2.5', sequence: '01.01', structureItem: 'P1', trackingCode: null }, { item: 1, code: 'IS00002', quantity: '1', sequence: '01.02', structureItem: 'P2', trackingCode: 9 }],
       },
       async (i, c) => { tracked.push(`${i}:${c}`) },
     )
     expect(r).toEqual({ erpNumber: 4 })
     expect(tracked).toEqual(['0:7'])
     expect(sent.find((s) => s.route === 'AcompanhamentosServicos/AcompanharServicoContrato')!.body).toMatchObject({
-      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '01/12/2026', data_fim: '10/12/2026', mes_pl: '01/2027', quantidade: 2.5, cod_estrutura: '12', sequencia: '01.01',
+      empresa: 2, contrato_servico: 77, item_contrato: 1, servico: 'IS00002', data_inicio: '01/12/2026', data_fim: '10/12/2026', mes_pl: '01/2027', quantidade: 2.5, cod_estrutura: 'P1', sequencia: '01.01',
     })
     // Item = número do item do contrato no UAU, repetido quando o mesmo serviço vem em dois pavimentos
     expect(sent.find((s) => s.route === 'Medicao/ManterMedicao')!.body).toMatchObject({ Empresa: 2, NumeroContrato: 77, CodigoFornecedor: 6528, Status: 0, Itens: [{ Item: 1, CodigoAcompanhamento: 7 }, { Item: 1, CodigoAcompanhamento: 9 }] })
@@ -393,8 +393,7 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
   it('medição: contrato não aprovado no UAU explica que é preciso aprovar lá; erro 500 mostra a causa (Mensagem)', async () => {
     const payload = {
       company: '2', work: 'CTEST', erpContractId: '28', supplierCode: '5030', periodStart: '2026-12-01', periodEnd: '2026-12-15', planningMonth: '2026-12', notes: null,
-      structureCode: 41,
-      lines: [{ item: 1, code: 'IS00002', quantity: '0.3', sequence: '01.01', trackingCode: null }],
+      lines: [{ item: 1, code: 'IS00002', quantity: '0.3', sequence: '01.01', structureItem: 'P1', trackingCode: null }],
     }
     fakeRoutes({
       'AcompanhamentosServicos/AcompanharServicoContrato': () =>

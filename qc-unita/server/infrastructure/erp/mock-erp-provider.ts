@@ -60,7 +60,6 @@ const SERVICE_CONTRACTS: ErpServiceContract[] = [
   },
 ]
 const STRUCTURE_501: ErpContractStructure = {
-  code: 12,
   entries: [
     { sequence: '01', kind: 'level', itemCode: 'TA', itemDescription: 'Torre A' },
     { sequence: '01.01', kind: 'item', itemCode: 'P1', itemDescription: '1º pavimento' },

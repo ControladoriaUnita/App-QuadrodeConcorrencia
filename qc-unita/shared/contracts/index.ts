@@ -1687,7 +1687,9 @@ export interface MeasurementContractDTO extends MeasurementContractSummaryDTO {
   supplierCode: string
   items: MeasurementContractItemDTO[]
   /** Estrutura ligada ao contrato no UAU (Consulta Geral); null = mede no total */
-  structure: { code: number; entries: StructureEntryDTO[] } | null
+  structure: { entries: StructureEntryDTO[] } | null
+  /** A leitura da estrutura falhou: mede no total e avisa */
+  structureWarning: string | null
   /** Contrato do app com múltiplos fornecedores: quem pode receber a medição; vazio = o contratado */
   suppliers: { id: string; name: string; erpId: string | null }[]
 }
