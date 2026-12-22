@@ -426,7 +426,8 @@ describe('UauERPProvider.pushPayment', () => {
       sent.push({ route, body })
       if (route === 'Planejamento/ConsultarServicoPlanejamentoPorObra') return json(200, [{ Prod_plt: 37, Contrato_plt: 1 }])
       if (route === 'Planejamento/ConsultarSaldoSIPlanejada') {
-        return json(200, (opts.ips ?? ['IP00101']).map((ip) => ({ Item: '01.01', Servico: 'CPL00101', Insumo: ip, Produto: 37, Contrato: 1 })))
+        // Planejamento financeiro por mês: um registro por mês planejado (o UAU recusa o vínculo em mês sem planejamento)
+        return json(200, (opts.ips ?? ['IP00101']).flatMap((ip) => [['11/2027', 50], ['12/2027', 5000]].map(([MesPl, TotalDisponivelMes]) => ({ Item: '01.01', Servico: 'CPL00101', Insumo: ip, Produto: 37, Contrato: 1, MesPl, TotalDisponivelMes }))))
       }
       if (route === 'InsumosGeral/ConsultarInsumosGeralPorDescricao') {
         return json(200, [{ Cod_ins: 'IM00125', Cap_ins: 'X' }, { Cod_ins: 'IM00012', Cap_ins: opts.cap === undefined ? 'DES0001' : opts.cap }])
@@ -449,7 +450,16 @@ describe('UauERPProvider.pushPayment', () => {
     })
     const item = (body.Itens as Record<string, unknown>[])[0]!
     expect(item).toMatchObject({ Item: 'IM00012', Quantidade: 3, Preco: 33.3333, Cap: 'DES0001', Unidade: 'kg' })
-    expect((item.VinculoPL as Record<string, unknown>[])[0]).toMatchObject({ Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', Quantidade: 3, Preco: 33.3333 })
+    expect((item.VinculoPL as Record<string, unknown>[])[0]).toMatchObject({ Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', MesPlanejamento: '2027-12-01T00:00:00', Quantidade: 3, Preco: 33.3333 })
+  })
+
+  it('recusa do UAU aparece inteira, sem caracteres de controle', async () => {
+    const long = `Não existe planejamento disponível: DADOS: » Configuração da obra [P077C]:\u0001 Tipo de planejamento financeiro: Mês » ${'x'.repeat(300)} FIM`
+    fakeUauPayment()
+    const base = vi.mocked(fetch).getMockImplementation()!
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => (String(url).endsWith('GerarProcesso') ? new Response(JSON.stringify(long), { status: 400 }) : base(url, init))))
+    const err = await new UauERPProvider(config).pushPayment(payload).catch((e: Error) => e.message)
+    expect(err).toMatch(/\[P077C\]: Tipo de planejamento.* FIM$/)
   })
 
   it('manda a previsão de entrega mesmo sem acompanhar entrega (o UAU recusa sem ela)', async () => {

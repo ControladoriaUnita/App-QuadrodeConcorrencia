@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v80 |
-| dev | v80 |
+| produção | v81 |
+| dev | v81 |
+
+## v81 — produção (2026-12-22)
+
+- **Assistente de pagamentos: mês do planejamento do vínculo.** O vínculo ia sempre no mês corrente e o UAU recusava ("Não existe planejamento disponível") quando o IP está planejado em outro mês. Agora usa o mês planejado do IP lido no saldo do UAU: o primeiro com saldo que cubra o item.
+- **Mensagens de erro do UAU inteiras.** Antes eram cortadas em 200 caracteres e mostravam caracteres de controle.
 
 ## v80 — produção (2026-12-22)
 

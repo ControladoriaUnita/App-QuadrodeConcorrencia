@@ -465,8 +465,17 @@ export class UauERPProvider implements ERPProvider {
     if (problems.length) throw new AppError('ERP_PAYMENT', `${problems.join(' ')} Nada foi enviado ao UAU.`, 422)
     const date = (d: string) => `${d}T00:00:00`
     const now = new Date()
-    // O vínculo pede o mês do planejamento: o mês corrente, como no saldo do IP (MesPl)
-    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-01T00:00:00`
+    const current = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+    /**
+     * Mês do planejamento financeiro do vínculo: o UAU recusa mês sem planejamento ("Não existe planejamento
+     * disponível"). Usa o primeiro mês planejado com saldo que cubra o item, senão o primeiro com saldo,
+     * senão o primeiro planejado; sem meses na consulta, o mês corrente.
+     */
+    const monthOf = (k: PlanningKey, amount: number) => {
+      const ms = [...k.months].sort((a, b) => a.month.localeCompare(b.month))
+      const m = ms.find((x) => x.available >= amount) ?? ms.find((x) => x.available > 0) ?? ms[0]
+      return `${m?.month ?? current}-01T00:00:00`
+    }
     const files = await Promise.all(p.files.map(async (f) => ({ name: fileParts(f.fileName), bytes: await f.read() })))
     const used = new Set<string>()
     const body = {
@@ -508,7 +517,7 @@ export class UauERPProvider implements ERPProvider {
           Preco: price,
           Cap: caps.get(i.code.toUpperCase()),
           Unidade: i.unit,
-          VinculoPL: [{ Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: i.planningCode.toUpperCase(), MesPlanejamento: month, Quantidade: quantity, Preco: price }],
+          VinculoPL: [{ Item: k.Item, CodigoProduto: k.Produto, Contrato: k.Contrato, Servico: k.Servico, Insumo: i.planningCode.toUpperCase(), MesPlanejamento: monthOf(k, Number(i.amount)), Quantidade: quantity, Preco: price }],
         }
       }),
       ...(files.length && {
@@ -566,9 +575,12 @@ export class UauERPProvider implements ERPProvider {
       for (const r of extractRows(res.data)) {
         const ip = str(r.Insumo).toUpperCase()
         if (!ip) continue
-        const key = { Item: str(r.Item), Servico: str(r.Servico), Produto: Number(r.Produto), Contrato: Number(r.Contrato) }
+        const key = { Item: str(r.Item), Servico: str(r.Servico), Produto: Number(r.Produto), Contrato: Number(r.Contrato), months: [] as PlanningKey['months'] }
         const list = byInput.get(ip) ?? []
-        if (!list.some((k) => k.Item === key.Item && k.Servico === key.Servico && k.Produto === key.Produto && k.Contrato === key.Contrato)) list.push(key)
+        const found = list.find((k) => k.Item === key.Item && k.Servico === key.Servico && k.Produto === key.Produto && k.Contrato === key.Contrato) ?? (list.push(key), key)
+        // MesPl vem como mm/aaaa
+        const [mm, yyyy] = str(r.MesPl).split('/')
+        if (mm && yyyy) found.months.push({ month: `${yyyy}-${mm.padStart(2, '0')}`, available: Number(r.TotalDisponivelMes ?? 0) })
         byInput.set(ip, list)
       }
     }
@@ -609,7 +621,8 @@ const safeFolder = (s: string) => s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/
 const cents = (v: Decimal) => Number(v.toFixed().replace(/^(-?\d+\.\d{2})\d*$/, '$1'))
 /** Quantidade com 4 casas, cortada (a soma nunca passa do total) */
 
-interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number }
+/** months: meses do planejamento financeiro do IP (aaaa-mm) com o disponível em R$ */
+interface PlanningKey { Item: string; Servico: string; Produto: number; Contrato: number; months: { month: string; available: number }[] }
 
 const str = (v: unknown) => (v === null || v === undefined ? '' : String(v).trim())
 
@@ -635,18 +648,21 @@ function explainRejectedItems(message: string, items: ErpContractPayload['items'
   ].join('\n')
 }
 
+/** Mensagem do UAU legível e inteira: caracteres de controle viram espaço; corta só textos muito longos */
+const clip = (s: string) => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 1500)
+
 function describe(data: unknown): string {
-  if (typeof data === 'string') return data.trim() ? ` ${data.trim().slice(0, 200)}` : ''
+  if (typeof data === 'string') return data.trim() ? ` ${clip(data)}` : ''
   // Erros de validação vêm em lista: [{ Detalhe, Mensagem, Descricao }]
   if (Array.isArray(data)) return data.slice(0, 5).map((d) => {
     const e = (d ?? {}) as Record<string, unknown>
-    return ` ${String(e.Mensagem || e.Descricao || e.Detalhe || '').slice(0, 200)}`
+    return ` ${clip(String(e.Mensagem || e.Descricao || e.Detalhe || ''))}`
   }).join('')
   if (data && typeof data === 'object' && !Array.isArray(data)) {
     const d = data as Record<string, unknown>
     // Em erro interno (500) a Descricao é genérica e a causa vem na Mensagem
     const msg = [d.Mensagem, d.Descricao, d.Message, d.message].find((m) => typeof m === 'string' && m.trim())
-    if (msg) return ` ${String(msg).slice(0, 200)}`
+    if (msg) return ` ${clip(String(msg))}`
   }
   return ''
 }
