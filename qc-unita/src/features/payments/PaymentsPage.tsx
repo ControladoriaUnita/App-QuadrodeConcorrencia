@@ -173,7 +173,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
               </Button>
             )}
             {p.can.cancel && p.status !== 'draft' && <Button size="sm" variant="ghost" icon={<Ban className="size-4" />} onClick={() => setCancelling(true)}>Cancelar</Button>}
-            {p.can.edit && p.status === 'draft' && <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setRemoving(true)}>Excluir</Button>}
+            {p.can.remove && <Button size="sm" variant="ghost" icon={<Trash2 className="size-4" />} onClick={() => setRemoving(true)}>Excluir</Button>}
           </span>
         }
       />
@@ -290,7 +290,8 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
 
       <ConfirmDialog
         open={removing}
-        title={`Excluir o rascunho ${p.code}?`}
+        title={`Excluir ${p.status === 'draft' ? 'o rascunho ' : ''}${p.code}?`}
+        description={`Sai do app com os anexos e a verba das linhas volta a ficar livre.${p.erpNumber !== null ? ` O processo nº ${p.erpNumber} continua no UAU: cancele lá também.` : ''} Não há como desfazer.`}
         confirmLabel="Excluir"
         tone="danger"
         loading={m.remove.isPending}

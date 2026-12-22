@@ -16,9 +16,10 @@ import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
 import { INVOICE_SCOPE_CODE, PAYMENT_KIND, paymentCode, paymentIssues, paymentTotal } from '../../../shared/domain/payment/payment'
 import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
-import { AppError, can, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
+import { AppError, can, isGlobalAdmin, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
 import type { PaymentContent, PaymentRecord, Repositories } from '../ports'
 import { canDecideCurrent, directorUsers } from './approval-flows'
+import { purgeAttachments } from './attachments'
 
 async function loadWork(repos: Repositories, workId: string) {
   const work = await repos.catalog.getWork(workId)
@@ -94,6 +95,7 @@ export async function toDtos(repos: Repositories, ctx: RequestContext, records: 
         decide: p.status === 'submitted' && can(ctx.actor, 'approval.decide', p.workId) && canDecideCurrent(ctx.actor, p.workId, approvals, users),
         send: manage && p.status === 'approved' && p.erpNumber === null,
         cancel: manage && p.status !== 'cancelled' && p.erpNumber === null,
+        remove: isGlobalAdmin(ctx.actor) || (manage && p.status === 'draft'),
       },
     }
   })
@@ -144,10 +146,14 @@ export async function updatePayment(repos: Repositories, ctx: RequestContext, id
   await repos.payments.update(id, { ...(await toContent(repos, p.workId, input)), status: 'draft', approvals: [] }, ctx.actor.id)
 }
 
+/** O administrador exclui em qualquer situação, com os anexos (o router passa o repositório sem as regras por linha); nada muda no UAU */
 export async function deletePayment(repos: Repositories, ctx: RequestContext, id: string) {
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
-  if (p.status !== 'draft') throw new DomainError('PAYMENT_LOCKED', 'Só rascunhos podem ser excluídos. Cancele o processo.')
+  const admin = isGlobalAdmin(ctx.actor)
+  if (!admin && p.status !== 'draft') throw new DomainError('PAYMENT_LOCKED', 'Só rascunhos podem ser excluídos. Cancele o processo.')
+  const files = admin ? await repos.attachments.list({ workId: p.workId, entityType: 'payment_request', entityId: id }) : []
   await repos.payments.delete(id)
+  await purgeAttachments(repos, files)
 }
 
 export async function cancelPayment(repos: Repositories, ctx: RequestContext, id: string, reason: string) {

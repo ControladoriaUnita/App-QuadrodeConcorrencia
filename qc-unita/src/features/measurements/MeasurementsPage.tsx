@@ -17,7 +17,6 @@ import type { ApiError } from '@/lib/api'
 import { cn } from '@/utils/cn'
 import { formatBRL, formatDate, formatPercent, formatQuantity } from '@/utils/format'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
-import { DevActions } from '@/features/dev/DevActions'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
 import { useMeasurementContract, useMeasurementContracts, useMeasurementMutations } from './api'
 
@@ -202,9 +201,6 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
                         )}
                       </td>
                       <td className="px-4 py-2" onClick={(e) => e.stopPropagation()}>
-                        {(started || x.erpNumber !== null) && (
-                          <DevActions entity="measurement" id={x.id} label={`a medição ${x.number}`} remove="A medição sai só daqui: o que já foi gravado no UAU continua lá, e medir de novo pode duplicar." />
-                        )}
                         <div className="flex flex-wrap justify-end gap-1">
                           {x.can.edit && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={() => setEditor({ editing: x })}>Editar</Button>}
                           {x.can.submit && <Button size="sm" icon={<Upload className="size-4" />} loading={m.submit.isPending} onClick={() => m.submit.mutate(x.id)}>Enviar para aprovação</Button>}
@@ -276,7 +272,7 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
       <ConfirmDialog
         open={confirm?.kind === 'remove'}
         title="Excluir a medição?"
-        description={confirm ? `Medição ${confirm.m.number} (ainda fora do UAU).` : undefined}
+        description={confirm ? `A medição ${confirm.m.number} sai do app com os anexos.${confirm.m.erpNumber !== null || confirm.m.lines.some((l) => l.trackingCode) ? ' O que já foi gravado no UAU continua lá, e medir de novo pode duplicar.' : ''} Não há como desfazer.` : undefined}
         confirmLabel="Excluir"
         tone="danger"
         loading={m.remove.isPending}

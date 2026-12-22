@@ -35,7 +35,6 @@ it('só o dev: suprimentos e administrador fora de DEV_EMAILS são barrados; o m
   expect((await call('POST', `/dev/competition/${id}/delete`, reason)).status).toBe(403)
   vi.unstubAllEnvs()
   expect((await call('POST', `/dev/competition/${id}/delete`, { reason: '' })).status).toBe(422)
-  expect((await call('POST', `/dev/measurement/${id}/reopen`, reason)).status).toBe(409)
   expect((await call('POST', `/dev/competition/${crypto.randomUUID()}/delete`, reason)).status).toBe(404)
 })
 

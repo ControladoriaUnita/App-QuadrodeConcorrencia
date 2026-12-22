@@ -38,6 +38,13 @@ test('medição: engenheira lança por pavimento, gerente aprova e a medição v
   await page.getByRole('dialog').getByRole('button', { name: 'Enviar ao UAU' }).click()
   await expect(linha).toContainText('No UAU · nº')
   await expect(linha.getByRole('button', { name: 'Excluir' })).toHaveCount(0)
+
+  // Só o administrador exclui depois do envio, avisado de que o UAU não muda
+  await entrarComo(page, 'Lucas · Controladoria')
+  await linha.getByRole('button', { name: 'Excluir' }).click()
+  await expect(page.getByRole('dialog')).toContainText('continua lá')
+  await page.getByRole('dialog').getByRole('button', { name: 'Excluir' }).click()
+  await expect(linha).toHaveCount(0)
 })
 
 test('sem o módulo, Medições não aparece no menu', async ({ page }) => {

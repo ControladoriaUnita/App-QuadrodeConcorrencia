@@ -60,7 +60,7 @@ import {
   quoteDeadlineSchema,
   saveBackupSettingsSchema,
 } from '../../shared/contracts'
-import { AppError, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
+import { AppError, isGlobalAdmin, requireGlobalAdmin, toAppError, type RequestContext } from '../application/context'
 import type { Repositories } from '../application/ports'
 import * as notices from '../application/notifications'
 import * as dev from '../application/use-cases/dev'
@@ -364,8 +364,8 @@ route('PUT', '/measurements/:id', async ({ repos, ctx, params, body }) => {
   await measurements.updateMeasurement(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(saveMeasurementSchema, await body()))
   return { ok: true }
 })
-route('DELETE', '/measurements/:id', async ({ repos, ctx, params }) => {
-  await measurements.deleteMeasurement(repos, ctx, parse(uuidParam, params.id))
+route('DELETE', '/measurements/:id', async ({ repos, elevated, ctx, params }) => {
+  await measurements.deleteMeasurement(isGlobalAdmin(ctx.actor) ? elevated() : repos, ctx, parse(uuidParam, params.id))
   return { ok: true }
 })
 route('POST', '/measurements/:id/submit', async ({ repos, ctx, params }) => measurements.submitMeasurement(repos, ctx, parse(uuidParam, params.id)))
@@ -381,8 +381,8 @@ route('PUT', '/payments/:id', async ({ repos, ctx, params, body }) => {
   await payments.updatePayment(repos, ctx, parse(uuidParam, params.id), parse(savePaymentSchema, await body()))
   return { ok: true }
 })
-route('DELETE', '/payments/:id', async ({ repos, ctx, params }) => {
-  await payments.deletePayment(repos, ctx, parse(uuidParam, params.id))
+route('DELETE', '/payments/:id', async ({ repos, elevated, ctx, params }) => {
+  await payments.deletePayment(isGlobalAdmin(ctx.actor) ? elevated() : repos, ctx, parse(uuidParam, params.id))
   return { ok: true }
 })
 route('POST', '/payments/:id/submit', async ({ repos, ctx, params }) => payments.submitPayment(repos, ctx, parse(uuidParam, params.id)))

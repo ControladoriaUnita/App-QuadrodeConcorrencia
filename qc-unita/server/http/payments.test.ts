@@ -144,6 +144,23 @@ describe('assistente de pagamentos', () => {
     db.put('suppliers', s)
   })
 
+  it('administrador exclui em qualquer situação, com os anexos, e devolve a verba; suprimentos só rascunho', async () => {
+    const { data } = await call<{ id: string }>('POST', `/works/${work}/payments`, input())
+    await call('POST', `/payments/${data.id}/submit`)
+    await call('POST', `/payments/${data.id}/decide`, { decision: 'approved' }, MGR)
+    const repos = createMemoryRepositories(getMemoryDb(), { actorId: PROC!, origin: 'system', correlationId: 't' })
+    await repos.payments.update(data.id, { erpNumber: 778 }, PROC!)
+    const file = await repos.attachments.create({ workId: work, entityType: 'payment_request', entityId: data.id, category: 'other', storagePath: 'x/excluir.pdf', fileName: 'NF.pdf', mimeType: 'application/pdf', sizeBytes: 3, description: null, competitionSupplierId: null }, PROC!)
+    const can = async (user: typeof PROC) => (await call<PaymentListDTO>('GET', `/works/${work}/payments`, undefined, user)).data.items.find((x) => x.id === data.id)!.can.remove
+    expect([await can(PROC), await can(ADMIN)]).toEqual([false, true])
+    expect((await call('DELETE', `/payments/${data.id}`)).status).toBe(409)
+    expect((await call('DELETE', `/payments/${data.id}`, undefined, ADMIN)).status).toBe(200)
+    expect(await repos.payments.get(data.id)).toBeNull()
+    expect(await repos.attachments.get(file)).toBeNull()
+    const l = (await call<BudgetLineUsageDTO[]>('GET', `/works/${work}/budget-lines`)).data.find((x) => x.lineKey === line.lineKey)!
+    expect(l.usage.some((u) => u.competitionId === data.id)).toBe(false)
+  })
+
   it('cancelado deixa de consumir a verba', async () => {
     const { data } = await call<{ id: string }>('POST', `/works/${work}/payments`, input())
     expect((await call('POST', `/payments/${data.id}/cancel`, { reason: 'Lançado em duplicidade' })).status).toBe(200)

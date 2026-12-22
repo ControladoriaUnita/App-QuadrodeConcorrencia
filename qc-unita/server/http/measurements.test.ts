@@ -98,6 +98,11 @@ describe('medições de contratos do UAU', () => {
     expect(m.lines.every((l) => l.trackingCode)).toBe(true)
     expect((await call<{ error: { code: string } }>('POST', `/measurements/${id}/erp`, { planningMonth: '2027-01' })).data.error.code).toBe('MEASUREMENT_IN_ERP')
     expect((await call<{ error: { code: string } }>('DELETE', `/measurements/${id}`)).data.error.code).toBe('MEASUREMENT_IN_ERP')
+    // O administrador exclui mesmo depois do envio, com os anexos
+    expect([(await find()).can.remove, (await find(ADMIN)).can.remove]).toEqual([false, true])
+    expect((await call('DELETE', `/measurements/${id}`, undefined, ADMIN)).status).toBe(200)
+    expect(await find()).toBeUndefined()
+    expect(getMemoryDb().get('attachments', 'anexo-medicao')).toBeFalsy()
   })
 
   it('falha na leitura da estrutura não trava: mede no total com aviso e não envia linha de pavimento', async () => {

@@ -2,7 +2,7 @@
 import type { Repositories } from '../../application/ports'
 import type { AuditCtx, MemoryDb, Row } from './memory-db'
 
-const TABLE = { competition: 'competitions', contract: 'contract_requests', addendum: 'contract_addenda', measurement: 'contract_measurements' } as const
+const TABLE = { competition: 'competitions', contract: 'contract_requests', addendum: 'contract_addenda' } as const
 /** Colunas que levam o registro junto quando o dono sai */
 const OWNER = ['competitionId', 'revisionId', 'contractRequestId', 'contractRequestItemId', 'addendumId', 'addendumItemId', 'proposalId', 'entityId']
 

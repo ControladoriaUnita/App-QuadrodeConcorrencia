@@ -36,7 +36,7 @@ async function check(repos: Repositories, entity: DevEntity, id: string, action:
     if (c.addenda.length) throw blocked('Este contrato tem aditivo ou distrato ligado aos itens. Exclua-os antes de reabrir o contrato.')
     const others = (await repos.contracts.list({ competitionId: c.competition.id })).filter((x) => x.id !== id && x.status !== 'cancelled')
     if (c.status === 'cancelled' && others.some((x) => x.supplierId === c.supplier.id)) throw blocked('Já existe outra solicitação ativa desta empresa neste QC.')
-  } else if (entity === 'addendum') {
+  } else {
     const ref = await repos.contracts.getAddendumRef(id)
     const addenda = ref ? (await repos.contracts.get(ref.contractId))!.addenda : []
     const a = addenda.find((x) => x.id === id)
@@ -45,8 +45,5 @@ async function check(repos: Repositories, entity: DevEntity, id: string, action:
     if (reopen && addenda.some((x) => x.id !== id && (x.status === 'draft' || x.status === 'submitted'))) {
       throw blocked('Há outro aditivo ou distrato em aberto neste contrato. Conclua ou exclua o outro antes.')
     }
-  } else {
-    if (reopen) throw blocked('Medição não é reaberta: exclua e lance de novo.')
-    if (!(await repos.measurements.get(id))) throw notFound('Medição')
   }
 }

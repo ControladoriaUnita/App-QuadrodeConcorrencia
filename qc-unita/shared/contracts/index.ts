@@ -513,7 +513,7 @@ export const isContractItemCode = (code: string) => /^I[MS]\d/i.test(code.trim()
 const CONTRACT_ITEM_CODE = 'O insumo do mapa precisa ser IM ou IS (o UAU não aceita IP no contrato).'
 
 /** Correções do dev em qualquer situação (reabrir ou excluir) */
-export const DEV_ENTITIES = ['competition', 'contract', 'addendum', 'measurement'] as const
+export const DEV_ENTITIES = ['competition', 'contract', 'addendum'] as const
 export type DevEntity = (typeof DEV_ENTITIES)[number]
 export const devActionSchema = z.object({ reason: z.string().trim().min(5, 'Informe o motivo').max(500) })
 export type DevActionInput = z.infer<typeof devActionSchema>
@@ -1837,7 +1837,7 @@ export interface PaymentDTO {
   cancelReason: string | null
   createdAt: string
   createdByName: string | null
-  can: { edit: boolean; decide: boolean; send: boolean; cancel: boolean }
+  can: { edit: boolean; decide: boolean; send: boolean; cancel: boolean; remove: boolean }
 }
 
 /** Envio ao UAU: previsão de entrega para o processo aprovado sem ela */

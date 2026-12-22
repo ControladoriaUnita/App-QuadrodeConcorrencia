@@ -136,6 +136,12 @@ export async function downloadUrl(repos: Repositories, ctx: RequestContext, id: 
   return { url: await repos.storage.createDownloadUrl(row.storagePath, row.fileName) }
 }
 
+/** Anexos de um registro que acabou de ser excluído. Arquivos depois do banco: se algum falhar, sobra só o binário órfão */
+export async function purgeAttachments(repos: Repositories, rows: AttachmentRecord[]): Promise<void> {
+  for (const r of rows) await repos.attachments.delete(r.id)
+  await Promise.allSettled(rows.map((r) => repos.storage.remove(r.storagePath)))
+}
+
 export async function deleteAttachment(repos: Repositories, ctx: RequestContext, id: string): Promise<void> {
   const row = await repos.attachments.get(id)
   if (!row) throw notFound('Anexo')

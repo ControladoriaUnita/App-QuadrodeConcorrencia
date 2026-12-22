@@ -15,9 +15,10 @@ import { planFromFlows } from '../../../shared/domain/approval/flows'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
 import type { ERPProvider, ErpContractStructure } from '../../infrastructure/erp/erp-provider'
-import { AppError, can, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
+import { AppError, can, isGlobalAdmin, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
 import type { MeasurementContent, MeasurementRecord, Repositories } from '../ports'
 import { canDecideCurrent, directorUsers } from './approval-flows'
+import { purgeAttachments } from './attachments'
 
 const label = (m: Pick<MeasurementRecord, 'number' | 'contractNumber'>) => `a medição ${m.number} do contrato ${m.contractNumber}`
 
@@ -123,7 +124,7 @@ export async function toDtos(repos: Repositories, ctx: RequestContext, records: 
       createdByName: m.createdBy ? (personName.get(m.createdBy) ?? null) : null,
       can: {
         edit: manage && open,
-        remove: manage && m.status !== 'submitted' && !started,
+        remove: isGlobalAdmin(ctx.actor) || (manage && m.status !== 'submitted' && !started),
         submit: manage && m.status === 'draft',
         decide: m.status === 'submitted' && can(ctx.actor, 'approval.decide', m.workId) && canDecideCurrent(ctx.actor, m.workId, approvals, users),
         send: manage && m.status === 'approved' && m.erpNumber === null,
@@ -191,11 +192,15 @@ export async function updateMeasurement(repos: Repositories, erp: ERPProvider, c
   await repos.measurements.update(id, { ...(await toContent(repos, erp, m.workId, m.contractNumber, input, id)), status: 'draft', approvals: [] }, ctx.actor.id)
 }
 
+/** O administrador exclui em qualquer situação, com os anexos (o router passa o repositório sem as regras por linha); nada muda no UAU */
 export async function deleteMeasurement(repos: Repositories, ctx: RequestContext, id: string) {
   const m = await loadMeasurement(repos, ctx, id, 'measurement.manage')
-  if (m.erpNumber !== null || m.lines.some((l) => l.trackingCode)) throw new DomainError('MEASUREMENT_IN_ERP', 'A medição já começou a ser gravada no UAU e não sai pelo app.')
-  if (m.status === 'submitted') throw new DomainError('MEASUREMENT_LOCKED', 'A medição está em aprovação: peça para reprovar antes de excluir.')
+  const admin = isGlobalAdmin(ctx.actor)
+  if (!admin && (m.erpNumber !== null || m.lines.some((l) => l.trackingCode))) throw new DomainError('MEASUREMENT_IN_ERP', 'A medição já começou a ser gravada no UAU e não sai pelo app.')
+  if (!admin && m.status === 'submitted') throw new DomainError('MEASUREMENT_LOCKED', 'A medição está em aprovação: peça para reprovar antes de excluir.')
+  const files = admin ? await repos.attachments.list({ workId: m.workId, entityType: 'contract_measurement', entityId: id }) : []
   await repos.measurements.delete(id)
+  await purgeAttachments(repos, files)
 }
 
 // ----------------------------------------------------------------------------- aprovação
