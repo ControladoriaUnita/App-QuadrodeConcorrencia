@@ -217,7 +217,7 @@ export function CompetitionPage() {
             { key: 'anexos', label: 'Anexos', icon: <Paperclip className="size-4" /> },
             ...(endTab ? [{ key: 'contrato' as const, label: purchase ? 'Ordens de compra' : 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
             { key: 'aprovacoes', label: 'Aprovações', icon: <ShieldCheck className="size-4" /> },
-            { key: 'historico', label: 'Histórico', icon: <History className="size-4" /> },
+            ...(can('audit.read') ? [{ key: 'historico' as const, label: 'Histórico', icon: <History className="size-4" /> }] : []),
           ]}
         />
       </div>

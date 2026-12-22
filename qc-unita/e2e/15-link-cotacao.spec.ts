@@ -34,6 +34,13 @@ test('fornecedor responde a cotação pelo link e o mapa recebe os preços', asy
   await expect(page.getByText(/orçad/i)).toHaveCount(0)
   await expect(page.getByText('Mineira')).toHaveCount(0)
 
+  // No celular a página não rola para o lado (tabela larga rola dentro dela mesma)
+  const tela = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.screenshot({ path: 'test-results/cotacao-celular.png', fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.setViewportSize(tela)
+
   await page.getByLabel('Não possuo Areia média - (NBR 7211)').check()
   await expect(page.getByLabel('Preço unitário de Areia média - (NBR 7211)')).toBeDisabled()
   // Prazo em dias úteis: só números

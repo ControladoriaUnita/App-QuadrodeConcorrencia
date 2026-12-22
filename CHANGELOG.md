@@ -20,8 +20,16 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v92 |
-| dev | v92 |
+| produção | v93 |
+| dev | v93 |
+
+## v93 — produção (2026-12-22)
+
+- **Bateria de testes por perfil.** Os 8 cargos passam por todas as telas do seu menu e todas as abas do QC, e a API é testada em todas as rotas. Fica no `verificar`. O que ela achou e foi corrigido:
+  - **Clique duplo gravava duas vezes.** Nos botões que gravam, o segundo clique de um clique duplo agora é ignorado.
+  - **Busca nas listas:** quem tem o termo no nome vem antes de quem só o tem nas palavras-chave. Digitar "Cimento" e dar Enter escolhia outro insumo.
+  - **"Devolver" na primeira etapa** de GP e medição sumiu: não há etapa anterior, e o app sempre recusava.
+  - **Aba Histórico do QC** só aparece para quem tem a permissão de consultá-lo. Sem migration.
 
 ## v92 — produção (2026-12-22)
 

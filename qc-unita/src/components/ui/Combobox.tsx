@@ -83,7 +83,9 @@ export function Combobox({
   const matches = useMemo(() => {
     const terms = searchTerms(query)
     if (!terms.length || onQueryChange) return options
-    return options.filter((o) => matchesTerms(fold(`${o.label} ${o.keywords ?? ''}`), terms))
+    // Quem tem o termo no próprio nome vem antes de quem só o tem nas palavras-chave: o Enter escolhe o primeiro
+    const byLabel = (o: ComboboxOption) => (matchesTerms(fold(o.label), terms) ? 0 : 1)
+    return options.filter((o) => matchesTerms(fold(`${o.label} ${o.keywords ?? ''}`), terms)).sort((x, y) => byLabel(x) - byLabel(y))
   }, [options, query, onQueryChange])
   useEffect(() => {
     if (!onQueryChange) return

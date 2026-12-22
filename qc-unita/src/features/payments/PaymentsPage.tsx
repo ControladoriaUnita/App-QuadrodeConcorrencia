@@ -7,6 +7,7 @@ import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { Ban, Check, CornerUpLeft, Pencil, Plus, Send, Trash2, Upload, X } from 'lucide-react'
 import type { PaymentDTO } from '@shared/contracts'
+import { previousStep } from '@shared/domain/approval/approval-flow'
 import { Decimal } from '@shared/domain/decimal'
 import { INVOICE_KINDS, PAYMENT_KIND } from '@shared/domain/payment/payment'
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, KpiStrip, Skeleton, Textarea } from '@/components/ui'
@@ -165,7 +166,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
             {p.can.decide && (
               <>
                 <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={() => setDeciding('approved')}>Aprovar</Button>
-                <Button size="sm" variant="ghost" icon={<CornerUpLeft className="size-4" />} onClick={() => setDeciding('returned')}>Devolver</Button>
+                {previousStep(p.approvals) && <Button size="sm" variant="ghost" icon={<CornerUpLeft className="size-4" />} onClick={() => setDeciding('returned')}>Devolver</Button>}
                 <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setDeciding('rejected')}>Reprovar</Button>
               </>
             )}

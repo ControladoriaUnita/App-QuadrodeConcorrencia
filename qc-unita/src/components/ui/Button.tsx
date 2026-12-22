@@ -22,7 +22,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
-  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, type = 'button', ...rest },
+  { variant = 'secondary', size = 'md', loading, icon, className, children, disabled, type = 'button', onClick, ...rest },
   ref,
 ) {
   return (
@@ -38,6 +38,11 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         className,
       )}
       {...rest}
+      onClick={(e) => {
+        // Botão que grava: o 2º clique de um clique duplo chega antes de o `loading` bloquear e gravaria de novo
+        if (loading !== undefined && e.detail > 1) e.preventDefault()
+        else onClick?.(e)
+      }}
     >
       {loading ? <Spinner className="size-4" /> : icon}
       {children}

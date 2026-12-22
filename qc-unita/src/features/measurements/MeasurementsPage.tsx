@@ -11,6 +11,7 @@ import { Fragment, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { Building2, Check, CornerUpLeft, Pencil, Plus, Send, Server, Trash2, Upload, X } from 'lucide-react'
 import type { MeasurementContractDTO, MeasurementContractItemDTO, MeasurementDTO, MeasurementStatus, SaveMeasurementInput, StructureEntryDTO } from '@shared/contracts'
+import { previousStep } from '@shared/domain/approval/approval-flow'
 import { Decimal } from '@shared/domain/decimal'
 import { Alert, Badge, Button, Card, CardBody, CardHeader, ConfirmDialog, EmptyState, Field, Input, KpiStrip, SegmentedControl, Select, Skeleton, Textarea, type Tone } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
@@ -207,7 +208,7 @@ function ContractMeasurements({ workId, number, openId }: { workId: string; numb
                           {x.can.decide && (
                             <>
                               <Button size="sm" variant="primary" icon={<Check className="size-4" />} onClick={() => setDeciding({ decision: 'approved', m: x })}>Aprovar</Button>
-                              <Button size="sm" variant="ghost" icon={<CornerUpLeft className="size-4" />} onClick={() => setDeciding({ decision: 'returned', m: x })}>Devolver</Button>
+                              {previousStep(x.approvals) && <Button size="sm" variant="ghost" icon={<CornerUpLeft className="size-4" />} onClick={() => setDeciding({ decision: 'returned', m: x })}>Devolver</Button>}
                               <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setDeciding({ decision: 'rejected', m: x })}>Reprovar</Button>
                             </>
                           )}
