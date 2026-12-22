@@ -37,6 +37,8 @@ test('o administrador inclui e tira um cargo e vê as permissões; os demais nã
 
   // Quem não é administrador não tem o item no menu nem consulta os dados pelo endereço direto
   await nav(page).getByRole('link', { name: 'Fluxos de aprovação' }).click()
+  // Espera sair da tela de usuários: trocar de usuário com ela aberta refaz a consulta e dá 403
+  await expect(page.getByRole('heading', { level: 1, name: 'Fluxos de aprovação' })).toBeVisible()
   await entrarComo(page, 'Roberto Lima')
   await expect(nav(page).getByRole('link', { name: 'Usuários e permissões' })).toHaveCount(0)
   await page.goto('/usuarios')

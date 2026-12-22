@@ -5,6 +5,7 @@
  * porque o QC não aceita cor em hex fora de tokens.css.
  */
 import { useState, type ReactNode } from 'react'
+import { APP_VERSION } from '@/lib/version'
 
 export interface UnitaLoginProps {
   area: string
@@ -26,7 +27,7 @@ export function UnitaLogin({
   titulo = 'Bem-vindo',
   subtitulo = 'Entre com a sua conta corporativa para acessar a ferramenta.',
   erro,
-  rodape = 'Unità Engenharia · uso interno',
+  rodape = `Unità Engenharia · uso interno · ${APP_VERSION}`,
   pastaMarca = '/unita-login',
   children,
 }: UnitaLoginProps) {

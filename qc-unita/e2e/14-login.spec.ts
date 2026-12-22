@@ -2,6 +2,7 @@
  * Tela de entrar (Kit - Tela de Login Unità + Kit - Login Microsoft). No modo demonstração não há
  * Supabase: a tela aparece com o botão da Microsoft desligado e um atalho para a demonstração.
  */
+import { APP_VERSION } from '../src/lib/version'
 import { expect, test } from './fixtures'
 
 test('tela de entrar no visual Unità, só com a conta Microsoft', async ({ page }) => {
@@ -15,6 +16,8 @@ test('tela de entrar no visual Unità, só com a conta Microsoft', async ({ page
   // O CSS isolado do kit carregou (botão de 48 px do kit)
   await expect(page.locator('.ul-botao').first()).toHaveCSS('height', '48px')
   await expect(page.getByRole('img', { name: 'Unità Engenharia' })).toBeVisible()
+
+  await expect(page.getByText(`uso interno · ${APP_VERSION}`)).toBeVisible()
 
   await page.getByRole('link', { name: 'Entrar na demonstração' }).click()
   await expect(page).not.toHaveURL(/\/entrar/)

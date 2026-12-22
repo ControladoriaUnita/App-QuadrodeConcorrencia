@@ -21,7 +21,11 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 | Ambiente | Versão |
 |---|---|
 | produção | v82 |
-| dev | v83 |
+| dev | v84 |
+
+## v84 — dev (2026-12-22)
+
+- **Versão do app na tela de entrar.** Aparece no rodapé, ao lado de "Unità Engenharia · uso interno". O número fica em `src/lib/version.ts`; um teste falha se ele não for o da versão mais nova deste arquivo.
 
 ## v83 — dev (2026-12-22)
 
