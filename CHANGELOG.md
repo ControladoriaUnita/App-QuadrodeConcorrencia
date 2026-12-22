@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v93 |
-| dev | v93 |
+| produção | v94 |
+| dev | v94 |
+
+## v94 — produção (2026-12-22)
+
+- **Linha do orçamento incluída em QC já aprovado consome a verba na hora.** Antes, o orçamento lia só a revisão aprovada: a linha puxada na revisão nova aparecia livre e sem o selo do QC até a aprovação, e outra concorrência podia puxá-la. Agora conta como "em cotação" ou "em aprovação", inclusive o aumento do % de uma linha já aprovada.
+  - O aprovado conta uma vez só. Linha removida ou revisão reprovada libera a verba. O valor contratado da obra só muda com a aprovação da revisão nova. Sem migration.
 
 ## v93 — produção (2026-12-22)
 

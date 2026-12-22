@@ -584,7 +584,7 @@ function TreeRow({ r, cols, grid, top, open, onToggle, select, mark, onEditPlann
       <span className={cn(cell, 'flex gap-1')} title={l.usage.map((u) => `${u.competitionCode}: ${usageTitle(u, l.unit)}`).join('\n') || undefined}>
         {l.usage.length ? (
           l.usage.map((u) => (
-            <Badge key={u.competitionId} tone={tone[u.category]} title={usageTitle(u, l.unit)}>
+            <Badge key={`${u.competitionId}|${u.category}`} tone={tone[u.category]} title={usageTitle(u, l.unit)}>
               {usageLabel(u)}
             </Badge>
           ))

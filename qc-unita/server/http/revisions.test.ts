@@ -1,6 +1,6 @@
 /** Revisões do mapa antes da aprovação (rodadas de negociação). */
 import { expect, it } from 'vitest'
-import type { CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO } from '../../shared/contracts'
+import type { BudgetLineUsageDTO, CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO } from '../../shared/contracts'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
 import { handle } from './router'
 
@@ -58,4 +58,31 @@ it('em aprovação, a nova revisão continua bloqueada', async () => {
   const qc = (await call<CompetitionListItemDTO[]>('GET', '/competitions')).data.find((c) => c.revisionStatus === 'in_approval')!
   expect((await call<CompetitionDetailDTO>('GET', `/competitions/${qc.id}`)).data.can.createRevision).toBe(false)
   expect((await call('POST', `/competitions/${qc.id}/revisions`, { reason: 'Mais uma rodada' })).status).toBeGreaterThanOrEqual(400)
+})
+
+it('QC já aprovado: a linha incluída na revisão nova consome a verba na hora, e volta a ficar livre se sair', async () => {
+  const qc = (await call<CompetitionListItemDTO[]>('GET', '/competitions')).data.find((c) => c.status === 'contracted')!
+  const lines = async () => (await call<BudgetLineUsageDTO[]>('GET', `/works/${qc.workId}/budget-lines`)).data
+  const detail = async () => (await call<CompetitionDetailDTO>('GET', `/competitions/${qc.id}`)).data
+  if ((await detail()).revision.status !== 'draft') await call('POST', `/competitions/${qc.id}/revisions`, { reason: 'Incluir insumo' })
+  const before = await lines()
+  const free = before.find((l) => !l.usage.length && Number(l.total) > 0 && l.packageCode)!
+  const rev = (await detail()).revision.id
+  expect((await call('POST', `/revisions/${rev}/lines`, { lineIds: [free.id], fillMap: true })).status).toBe(200)
+
+  const after = await lines()
+  const added = after.find((l) => l.id === free.id)!
+  expect(added.usage).toMatchObject([{ competitionId: qc.id, competitionCode: qc.code, category: 'quoting' }])
+  expect(Number(added.committedValue)).toBe(Number(free.total))
+  // O que já estava aprovado conta uma vez só
+  expect(after.filter((l) => l.id !== free.id)).toEqual(before.filter((l) => l.id !== free.id))
+  // Outra concorrência não puxa a mesma linha
+  const other = (await call<CompetitionListItemDTO[]>('GET', '/competitions')).data.find((c) => c.workId === qc.workId && c.id !== qc.id && c.revisionStatus === 'draft')!
+  const otherRev = (await call<CompetitionDetailDTO>('GET', `/competitions/${other.id}`)).data.revision.id
+  expect((await call<{ error: { code: string } }>('POST', `/revisions/${otherRev}/lines`, { lineIds: [free.id] })).data.error.code).toBe('NO_BALANCE')
+
+  const now = await detail()
+  const ref = now.links.find((l) => l.lineKey === free.lineKey)!.referenceId
+  expect((await call('DELETE', `/revisions/${rev}/references/${ref}`)).status).toBe(200)
+  expect((await lines()).find((l) => l.id === free.id)!.usage).toEqual([])
 })

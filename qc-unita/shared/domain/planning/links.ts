@@ -214,6 +214,37 @@ export function lineBalances(lines: BudgetLineDTO[], commitments: Pick<LinkCommi
   }))
 }
 
+/**
+ * O que a revisão em andamento puxou além da aprovada: consome a verba já, sem esperar a aprovação
+ * (senão outra concorrência puxaria a mesma linha). O aprovado segue contando pela revisão aprovada,
+ * e o valor contratado só muda com a aprovação da nova.
+ */
+export function addedCommitments(
+  approved: LinkCommitmentDTO[],
+  open: Omit<LinkCommitmentDTO, 'category' | 'amount'>[],
+  category: LinkCommitmentDTO['category'],
+): LinkCommitmentDTO[] {
+  const byLine = new Map<string, LinkCommitmentDTO>()
+  for (const l of open) {
+    if (!l.lineKey) continue
+    const e = byLine.get(l.lineKey)
+    byLine.set(l.lineKey, {
+      ...l, category, amount: Decimal.ZERO.toDb(),
+      quantity: Decimal.from(l.quantity).plus(e?.quantity ?? '0').toDb(),
+      share: Decimal.from(l.share).plus(e?.share ?? '0').toFixed(6),
+      budgetValue: Decimal.from(l.budgetValue).plus(e?.budgetValue ?? '0').toDb(),
+    })
+  }
+  for (const a of approved) {
+    const e = a.lineKey ? byLine.get(a.lineKey) : undefined
+    if (!e) continue
+    e.quantity = Decimal.from(e.quantity).minus(a.quantity).toDb()
+    e.share = Decimal.from(e.share).minus(a.share).toFixed(6)
+    e.budgetValue = Decimal.from(e.budgetValue).minus(a.budgetValue).toDb()
+  }
+  return [...byLine.values()].filter((l) => Decimal.from(l.share).isPositive())
+}
+
 // ----------------------------------------------------------------------------- montagem do QC
 export interface GroupedLineLink {
   activityItemId: string

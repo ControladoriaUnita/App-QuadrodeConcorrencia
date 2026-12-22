@@ -203,7 +203,7 @@ export function BudgetLinesTable({ lines, selectable, selection, onSelectionChan
                       <div className="flex flex-wrap gap-1">
                         {l.usage.map((u) => (
                           <Badge
-                            key={u.competitionId}
+                            key={`${u.competitionId}|${u.category}`}
                             tone={tone[u.category]}
                             className="tabular"
                             title={usageTitle(u, l.unit)}

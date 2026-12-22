@@ -47,4 +47,17 @@ describe('mapa e comprometido no Supabase acima de 1.000 linhas', () => {
     const r = await createSupabaseRepositories(db, {} as SupabaseClient).competitions.workCommitments('w')
     expect(r.links).toHaveLength(1500)
   })
+  it('QC aprovado com revisão nova: soma só o que ela puxou além da aprovada', async () => {
+    const row = (line: string, share: string) => ({ materialId: 'm', packageCode: 'IP1', lineKey: line, quantity: share, share, budgetValue: share, revisionId: 'r1' })
+    const db = fakeDb(
+      { competitions: [{ id: 'c', revisionId: 'r1' }], competition_revisions: [{ id: 'r1', status: 'draft', competitionId: 'c' }], competition_item_links: [row('igual', '1'), row('aumentou', '0.5'), row('nova', '1')] },
+      {
+        qc_effective_revisions: [{ competition_id: 'c', revision_id: 'r0', revision_number: 0, category: 'contracted', awarded_total: '10' }],
+        qc_work_link_commitments: [['igual', '1'], ['aumentou', '0.2'], ['removida', '1']].map(([k, v]) => ({ competition_id: 'c', category: 'contracted', package_code: 'IP1', material_id: 'm', line_key: k, quantity: v, share: v, budget_value: v, amount: v })),
+      },
+    )
+    const { links } = await createSupabaseRepositories(db, {} as SupabaseClient).competitions.workCommitments('w')
+    expect(links.filter((l) => l.category === 'contracted')).toHaveLength(3)
+    expect(links.filter((l) => l.category === 'quoting').map((l) => [l.lineKey, Number(l.share), Number(l.budgetValue), Number(l.amount)])).toEqual([['aumentou', 0.3, 0.3, 0], ['nova', 1, 1, 0]])
+  })
 })

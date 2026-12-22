@@ -24,6 +24,7 @@ import type { AggregatedInput, CompetitionData, NewLink, Repositories, WorkCommi
 import type { ErpBudget } from '../erp/erp-provider'
 import { uid, type AuditCtx, type MemoryDb, type Row } from './memory-db'
 import { assignLineKeys } from '../../../shared/domain/budget/excel-import'
+import { addedCommitments } from '../../../shared/domain/planning/links'
 import { createMemoryDevAction } from './memory-dev'
 import { createMemoryAttachments, createMemoryStorage } from './memory-attachments'
 import { createMemoryQuotes } from './memory-quotes'
@@ -803,8 +804,16 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
             e.v = e.v.plus((l.budgetValue as string) ?? Decimal.from(l.quantity as string).times(l.budgetUnitCost as string).round(4))
             agg.set(k, e)
           }
-          for (const e of agg.values()) {
-            result.links.push({ competitionId: c.id, category, packageCode: e.packageCode, materialId: e.materialId, lineKey: e.lineKey, quantity: e.q.toDb(), share: e.s.toFixed(6), budgetValue: e.v.toDb(), amount: e.a.toDb() })
+          const own = [...agg.values()].map((e) => ({ competitionId: c.id, category, packageCode: e.packageCode, materialId: e.materialId, lineKey: e.lineKey, quantity: e.q.toDb(), share: e.s.toFixed(6), budgetValue: e.v.toDb(), amount: e.a.toDb() }))
+          result.links.push(...own)
+          const open = revs.find((r) => r.id === c.currentRevisionId && r.id !== eff.id && (r.status === 'draft' || r.status === 'in_approval'))
+          if (open) {
+            const links = db.find('competition_item_links', (x) => x.revisionId === open.id).map((l) => ({
+              competitionId: c.id, packageCode: (l.packageCode as string) ?? null, materialId: l.materialId as string, lineKey: (l.lineKey as string) ?? null,
+              quantity: l.quantity as string, share: (l.share as string) ?? '1',
+              budgetValue: (l.budgetValue as string) ?? Decimal.from(l.quantity as string).times(l.budgetUnitCost as string).round(4).toDb(),
+            }))
+            result.links.push(...addedCommitments(own, links, open.status === 'draft' ? 'quoting' : 'in_approval'))
           }
         }
         return result

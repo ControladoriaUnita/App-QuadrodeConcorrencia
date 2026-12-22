@@ -23,11 +23,13 @@ import type {
   RevisionDTO,
   SupplierDTO,
   WorkDTO,
+  LinkCommitmentDTO,
 } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import type { Actor } from '../../application/context'
-import type { AggregatedInput, CompetitionData, NewLink, Repositories } from '../../application/ports'
+import type { AggregatedInput, CompetitionData, NewLink, Repositories, WorkCommitments } from '../../application/ports'
 import { assignLineKeys } from '../../../shared/domain/budget/excel-import'
+import { addedCommitments } from '../../../shared/domain/planning/links'
 import { formatTaxId } from '../../../shared/format'
 import { createSupabaseAttachments, createSupabaseStorage } from './supabase-attachments'
 import { createSupabaseBudgetMappings, createSupabaseIndirect } from './supabase-budget-mappings'
@@ -917,7 +919,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
       },
 
       async workCommitments(workId) {
-        const [comps, links] = await Promise.all([
+        const [comps, links, current] = await Promise.all([
           db.rpc('qc_effective_revisions', { p_work_id: workId }),
           // Vínculos de todos os QCs da obra: em páginas, na ordem da chave do agrupamento
           allPages((a, b) =>
@@ -929,8 +931,9 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
               .order('line_key', { nullsFirst: true })
               .range(a, b),
           ),
+          db.from('competitions').select('id, revisionId:current_revision_id').eq('work_id', workId).neq('status', 'cancelled'),
         ])
-        return {
+        const result: WorkCommitments = {
           competitions: (must(comps) as { competition_id: string; revision_id: string; revision_number: number; category: CommitmentCategory; awarded_total: string }[]).map((r) => ({
             competitionId: r.competition_id, revisionId: r.revision_id, revisionNumber: r.revision_number, category: r.category, awardedTotal: r.awarded_total,
           })),
@@ -939,6 +942,26 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
             quantity: r.quantity, share: r.share, budgetValue: r.budget_value, amount: r.amount,
           })),
         }
+        // QC aprovado com revisão nova em andamento: soma o que ela puxou além da aprovada
+        const effective = new Set(result.competitions.map((c) => c.revisionId))
+        const openIds = (must(current) as { id: string; revisionId: string }[]).map((c) => c.revisionId).filter((r) => r && !effective.has(r))
+        if (openIds.length) {
+          const [revs, openLinks] = await Promise.all([
+            db.from('competition_revisions').select('id, status, competitionId:competition_id').in('id', openIds).in('status', ['draft', 'in_approval']),
+            allPages((a, b) =>
+              db.from('competition_item_links')
+                .select('revisionId:revision_id, packageCode:package_code, materialId:material_id, lineKey:line_key, quantity:quantity::text, share:budget_share::text, budgetValue:budget_value::text')
+                .in('revision_id', openIds).order('id').range(a, b),
+            ),
+          ])
+          type OpenLink = Omit<LinkCommitmentDTO, 'competitionId' | 'category' | 'amount'> & { revisionId: string }
+          for (const r of must(revs) as { id: string; status: string; competitionId: string }[]) {
+            const own = (openLinks as OpenLink[]).filter((l) => l.revisionId === r.id).map(({ revisionId: _r, ...l }) => ({ ...l, competitionId: r.competitionId }))
+            const approved = result.links.filter((l) => l.competitionId === r.competitionId)
+            result.links.push(...addedCommitments(approved, own, r.status === 'draft' ? 'quoting' : 'in_approval'))
+          }
+        }
+        return result
       },
 
       async cloneRevision(revisionId, reason) {
