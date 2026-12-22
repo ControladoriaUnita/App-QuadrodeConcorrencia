@@ -13,7 +13,6 @@ import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Inpu
 import type { ApiError } from '@/lib/api'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatDate, formatQuantity } from '@/utils/format'
-import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
 import { workPath } from '@/features/works/currentWork'
 import { usePaymentMutations, usePaymentOrders, usePayments } from './api'
@@ -71,7 +70,7 @@ export function PaymentsPage() {
       {orders.error && <Alert tone="warning" title="Não deu para consultar a situação dos GPs no UAU">{(orders.error as Error).message}</Alert>}
       {list.error && <Alert tone="error" title={(list.error as Error).message} />}
       <Card>
-        <CardHeader title="Processos" description="Clique num processo para ver os itens, as parcelas, a aprovação e os anexos." />
+        <CardHeader title="Processos" description="Clique num processo para ver os itens, as parcelas e a aprovação." />
         {list.isLoading ? (
           <div className="grid gap-2 p-5">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div>
         ) : !items.length ? (
@@ -259,14 +258,6 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
             ))}
           </ol>
         )}
-
-        <AttachmentsPanel
-          target={{ workId, entityType: 'payment_request', entityId: p.id }}
-          categories={['other']}
-          defaultCategory="other"
-          title="Anexos (nota fiscal, boleto)"
-          description="Vão ao UAU junto com o processo."
-        />
       </div>
 
       <ConfirmDialog
@@ -308,7 +299,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
       <ConfirmDialog
         open={removing}
         title={`Excluir ${p.status === 'draft' ? 'o rascunho ' : ''}${p.code}?`}
-        description={`Sai do app com os anexos e a verba das linhas volta a ficar livre.${p.erpNumber !== null ? ` O processo nº ${p.erpNumber} continua no UAU: cancele lá também.` : ''} Não há como desfazer.`}
+        description={`Sai do app e a verba das linhas volta a ficar livre.${p.erpNumber !== null ? ` O processo nº ${p.erpNumber} continua no UAU: cancele lá também.` : ''} Não há como desfazer.`}
         confirmLabel="Excluir"
         tone="danger"
         loading={m.remove.isPending}

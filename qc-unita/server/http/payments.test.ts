@@ -125,7 +125,7 @@ describe('gerador de processos', () => {
     expect(send.data.error.message).toMatch(/ainda não está liberado|chave do UAU/)
   })
 
-  it('envia ao ERP com tipo, CAP via provider, parcelas com nota e anexos; grava o nº do processo', async () => {
+  it('envia ao ERP com tipo, CAP via provider, parcelas com nota e sem anexos; grava o nº do processo', async () => {
     const { data } = await call<{ id: string }>('POST', `/works/${work}/payments`, input({ kind: 'asset' }))
     await call('POST', `/payments/${data.id}/submit`)
     await call('POST', `/payments/${data.id}/decide`, { decision: 'approved' }, MGR)
@@ -153,7 +153,7 @@ describe('gerador de processos', () => {
     expect(sent).toMatchObject({ deliveryOn: '2027-01-20', company: '71', work: 'P071C', supplierCode: '5030', processType: 11, itemType: 0, controlStock: true })
     expect(sent!.items[0]).toMatchObject({ code: line.code, planningCode: line.packageCode, amount: '150.0000' })
     expect(sent!.installments[0]!.invoice).toMatchObject({ number: '123', kind: 'NF', scope: 0 })
-    expect(sent!.files.map((f) => f.fileName)).toEqual(['NF 123.pdf'])
+    expect(sent!.files).toEqual([])
     expect((await repos.payments.get(data.id))!.erpNumber).toBe(777)
     // Não vai duas vezes e não cancela depois de estar no UAU
     await expect(sendPaymentToErp(repos, erp, ctx, data.id)).rejects.toThrow(/já está no UAU/)

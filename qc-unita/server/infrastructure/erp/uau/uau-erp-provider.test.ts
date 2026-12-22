@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createUauProvider } from '..'
+import { UauClient } from './uau-client'
 import { UauERPProvider } from './uau-erp-provider'
 
 const config = { baseUrl: 'https://uau.example', integrationToken: 'int', login: 'user', password: 'pass' }
@@ -405,6 +406,32 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
         json(500, { Detalhe: 'Erro interno do servidor.', Mensagem: "A conversão da cadeia de caracteres '12/15/2026' no tipo 'Date' não é válida.", Descricao: 'Ocorreu um erro ao processar sua requisição.' }),
     })
     await expect(new UauERPProvider(config).pushMeasurement(payload, async () => {})).rejects.toThrow(/conversão da cadeia de caracteres/)
+  })
+})
+
+describe('UauClient: erro 500 passageiro do UAU', () => {
+  const failing = (times: number) => {
+    let calls = 0
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
+      return ++calls <= times ? json(500, { Mensagem: 'Ocorreu um erro interno' }) : json(200, [])
+    }))
+    return () => calls
+  }
+  it('repete a consulta', async () => {
+    const calls = failing(1)
+    expect((await new UauClient(config).call('AcompanharEntrega/ConsultarProcessos', {})).status).toBe(200)
+    expect(calls()).toBe(2)
+  })
+  it('desiste depois de duas repetições', async () => {
+    const calls = failing(9)
+    expect((await new UauClient(config).call('AcompanharEntrega/ConsultarProcessos', {})).status).toBe(500)
+    expect(calls()).toBe(3)
+  })
+  it('nunca repete uma gravação: o UAU pode ter gravado antes do erro', async () => {
+    const calls = failing(1)
+    expect((await new UauClient(config).call('ProcessoPagamento/GerarProcesso', {})).status).toBe(500)
+    expect(calls()).toBe(1)
   })
 })
 

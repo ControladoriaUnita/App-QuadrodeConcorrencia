@@ -78,6 +78,13 @@ export class UauClient {
       this.token = null
       res = await this.post(route, body, await this.getToken(), opts.timeoutMs)
     }
+    // O UAU às vezes responde 500 a consultas simultâneas e funciona logo depois. Só leitura: numa gravação
+    // ele pode ter gravado antes do erro
+    for (let retry = 1; retry <= 2 && res.status >= 500 && isReadRoute(route); retry++) {
+      log(`${route} → HTTP ${res.status}; repetindo (${retry})`, 'warn')
+      await new Promise((r) => setTimeout(r, 300 * retry))
+      res = await this.post(route, body, await this.getToken(), opts.timeoutMs)
+    }
     const ms = Date.now() - started
     log(`${route} → HTTP ${res.status} em ${ms} ms`)
     return { route, status: res.status, ok: res.status >= 200 && res.status < 300, ms, data: redact(normalize(res.data)) }

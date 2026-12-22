@@ -251,7 +251,6 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
   ].filter((m): m is string => !!m)
   if (problems.length) throw new AppError('PAYMENT_ERP_INVALID', `Não dá para enviar ao UAU: ${problems.join(' ')}`, 422)
 
-  const attachments = await repos.attachments.list({ workId: p.workId, entityType: 'payment_request', entityId: p.id })
   const kind = PAYMENT_KIND[p.kind]
   const { erpNumber } = await erp.pushPayment!({
     company: company!,
@@ -270,7 +269,8 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
       barcode: i.barcode,
       invoice: i.invoice && { ...i.invoice, scope: INVOICE_SCOPE_CODE[i.invoice.scope] },
     })),
-    files: attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
+    // O GP não leva anexos: a tela não os oferece, e um antigo (que ninguém mais vê) faria o UAU recusar o envio
+    files: [],
   })
   await repos.payments.update(id, { erpNumber, sentAt: ctx.now().toISOString(), deliveryOn: p.deliveryOn ?? deliveryOn }, ctx.actor.id)
   return { erpNumber }

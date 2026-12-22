@@ -108,5 +108,6 @@ test('QC de material: aprovado, gera GP do saldo no lugar do contrato', async ({
   const situacao = page.getByRole('region', { name: 'Situação no UAU' })
   await expect(situacao.getByRole('row', { name: /IM00012/ })).toContainText('60,94 kg')
   await expect(situacao.getByRole('listitem').filter({ hasText: 'nota 208' })).toContainText('Pago')
+  await expect(page.getByText(/^Anexos/)).toHaveCount(0)
   await page.screenshot({ path: 'test-results/ap-oc.png', fullPage: true })
 })

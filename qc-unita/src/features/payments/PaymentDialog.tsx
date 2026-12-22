@@ -320,7 +320,6 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
         <Field label="Observação (opcional)">
           <Textarea rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={2000} />
         </Field>
-        <p className="text-xs text-text-muted">Anexe a nota fiscal e o boleto no processo, depois de salvar. Os anexos vão ao UAU junto com o processo.</p>
       </div>
       {picking && (
         <Dialog

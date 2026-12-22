@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v91 |
-| dev | v91 |
+| produção | v92 |
+| dev | v92 |
+
+## v92 — produção (2026-12-22)
+
+- **Consulta ao UAU repete quando ele falha.** O UAU às vezes responde HTTP 500 a consultas simultâneas e funciona logo depois. O app repete até duas vezes antes de mostrar o erro, só nas consultas: gravação nunca se repete.
+- **Gerador de processos sem anexos.** A área de anexos saiu da tela do GP e o processo vai ao UAU sem arquivos. Os anexos antigos não foram apagados e seguem no backup do SharePoint. Sem migration.
 
 ## v91 — produção (2026-12-22)
 

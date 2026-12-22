@@ -100,7 +100,7 @@ it('GP parcial dentro do saldo vale a aprovação do QC, não consome a verba de
   for (const i of (await balance()).suppliers[0]!.items) expect(Number(i.usedQuantity)).toBeCloseTo(Number(i.quantity) / 2, 3)
 })
 
-it('o GP vai ao UAU só com os anexos dele: os da concorrência ficam no backup do SharePoint', async () => {
+it('o GP vai ao UAU sem anexos, nem os antigos dele; os da concorrência ficam no backup do SharePoint', async () => {
   const pid = (await balance()).payments[0]!.id
   const d = await qc()
   const winner = d.suppliers.find((s) => s.supplierId === d.revision.winnerSupplierId)!
@@ -120,7 +120,7 @@ it('o GP vai ao UAU só com os anexos dele: os da concorrência ficam no backup 
   const erp = { pushPayment: async (p: ErpPaymentPayload) => { sent = p; return { erpNumber: 900 } } } as unknown as ERPProvider
   const actor = { id: PROC!, fullName: 'x', email: null, roles: [], permissions: [{ key: 'payment.manage', workId: null }] }
   await sendPaymentToErp(repos, erp, { correlationId: 't', actor, origin: 'ui', now: () => new Date('2026-12-22T12:00:00Z') }, pid)
-  expect(sent!.files.map((f) => f.fileName)).toEqual(['NF.pdf'])
+  expect(sent!.files).toEqual([])
   const backup = await buildSnapshot(repos, id, new Date())
   expect(backup!.attachments.map((a) => a.fileName)).toEqual(expect.arrayContaining(['Escopo.pdf', 'Proposta vencedora.pdf']))
 
