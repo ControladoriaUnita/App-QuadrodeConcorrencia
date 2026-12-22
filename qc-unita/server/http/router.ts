@@ -50,6 +50,7 @@ import {
   saveOutOfScopeSchema,
   saveMeasurementSchema,
   sendMeasurementSchema,
+  sendPaymentSchema,
   savePaymentSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
@@ -391,7 +392,8 @@ route('POST', '/payments/:id/cancel', async ({ repos, ctx, params, body }) => {
   await payments.cancelPayment(repos, ctx, parse(uuidParam, params.id), parse(cancelContractSchema, await body()).reason)
   return { ok: true }
 })
-route('POST', '/payments/:id/erp', async ({ repos, ctx, params }) => payments.sendPaymentToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('POST', '/payments/:id/erp', async ({ repos, ctx, params, body }) =>
+  payments.sendPaymentToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(sendPaymentSchema, await body().catch(() => ({}))).deliveryOn ?? null))
 route('POST', '/contracts/:id/cancel', async ({ repos, ctx, params, body, ...r }) => {
   const id = parse(uuidParam, params.id)
   const result = await contracts.cancelContractRequest(repos, ctx, id, parse(cancelContractSchema, await body()).reason)

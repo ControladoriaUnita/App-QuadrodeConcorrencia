@@ -23,6 +23,9 @@ export function usePaymentMutations(workId: string) {
       onSuccess,
     }),
     cancel: useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => post(`/payments/${id}/cancel`, { reason }), onSuccess }),
-    send: useMutation({ mutationFn: (id: string) => api<{ erpNumber: number }>(`/payments/${id}/erp`, { method: 'POST' }), onSuccess }),
+    send: useMutation({
+      mutationFn: ({ id, deliveryOn }: { id: string; deliveryOn: string | null }) => api<{ erpNumber: number }>(`/payments/${id}/erp`, { method: 'POST', body: { deliveryOn } }),
+      onSuccess,
+    }),
   }
 }

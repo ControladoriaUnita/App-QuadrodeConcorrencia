@@ -476,7 +476,8 @@ export class UauERPProvider implements ERPProvider {
       TipoProcesso: p.processType,
       ControlarEstoque: p.controlStock ? 1 : 0,
       AcompanhaEntrega: p.trackDelivery ? 1 : 0,
-      ...(p.trackDelivery && p.deliveryOn && { DataPrevisaoEntrega: date(p.deliveryOn) }),
+      // O UAU recusa sem a previsão de entrega, mesmo sem acompanhar entrega (o Swagger diz não obrigatório)
+      DataPrevisaoEntrega: date(p.deliveryOn),
       TipoItem: p.itemType,
       Parametro: {},
       Parcelas: p.installments.map((i) => ({

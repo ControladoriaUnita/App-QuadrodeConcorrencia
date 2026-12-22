@@ -74,7 +74,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
     supplierId: supplierId || null,
     controlStock,
     trackDelivery,
-    deliveryOn: trackDelivery && deliveryOn ? deliveryOn : null,
+    deliveryOn: deliveryOn || null,
     notes: notes.trim() || null,
     items: items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity ?? '', amount: i.amount ?? '' })),
     installments: installments.map((i) => ({ ...i, amount: i.amount || '' })),
@@ -162,11 +162,9 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
           <label className="inline-flex items-center gap-2 text-sm">
             <input type="checkbox" checked={trackDelivery} onChange={(e) => setTrackDelivery(e.target.checked)} /> Acompanha entrega
           </label>
-          {trackDelivery && (
-            <Field label="Previsão de entrega" className="w-44">
-              <Input type="date" value={deliveryOn} onChange={(e) => setDeliveryOn(e.target.value)} />
-            </Field>
-          )}
+          <Field label="Previsão de entrega" required className="w-44">
+            <Input type="date" value={deliveryOn} onChange={(e) => setDeliveryOn(e.target.value)} />
+          </Field>
         </div>
 
         <section className="grid gap-2">

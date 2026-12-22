@@ -148,7 +148,7 @@ export interface ErpPaymentPayload {
   itemType: number
   controlStock: boolean
   trackDelivery: boolean
-  deliveryOn: string | null
+  deliveryOn: string
   notes: string | null
   /** planningCode = IP da linha do orçamento (vínculo com o planejamento) */
   items: { code: string; description: string; unit: string; quantity: string; amount: string; planningCode: string }[]

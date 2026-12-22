@@ -34,7 +34,7 @@ const input = (over: Partial<SavePaymentInput> = {}): SavePaymentInput => ({
   supplierId,
   controlStock: true,
   trackDelivery: false,
-  deliveryOn: null,
+  deliveryOn: '2027-01-15',
   notes: 'Compra rápida de cimento',
   items: [{ lineKey: line.lineKey, quantity: '2', amount: '150.00' }],
   installments: [{ dueOn: '2027-01-10', amount: '150.00', invoice: { number: '123', series: '1', kind: 'NF', scope: 'state', electronic: true, key: null }, barcode: null }],
@@ -52,9 +52,10 @@ beforeAll(async () => {
 
 describe('assistente de pagamentos', () => {
   it('pendências: fornecedor, itens, parcelas que fecham com o total e data de entrega', () => {
-    const ok = { supplierId: 's', trackDelivery: false, deliveryOn: null, items: [{ code: 'IM1', amount: '10', quantity: '1' }], installments: [{ dueOn: '2027-01-01', amount: '10' }] }
+    const ok = { supplierId: 's', trackDelivery: false, deliveryOn: '2027-01-05', items: [{ code: 'IM1', amount: '10', quantity: '1' }], installments: [{ dueOn: '2027-01-01', amount: '10' }] }
     expect(paymentIssues(ok)).toEqual([])
-    expect(paymentIssues({ ...ok, supplierId: null, trackDelivery: true })).toEqual(['Escolha o fornecedor.', 'Informe a data prevista de entrega.'])
+    // O UAU exige a previsão de entrega mesmo sem acompanhar entrega
+    expect(paymentIssues({ ...ok, supplierId: null, deliveryOn: null })).toEqual(['Escolha o fornecedor.', 'Informe a data prevista de entrega.'])
     expect(paymentIssues({ ...ok, installments: [{ dueOn: '2027-01-01', amount: '9' }] })[0]).toMatch(/somam 9\.00 e os itens 10\.00/)
   })
 
@@ -126,8 +127,13 @@ describe('assistente de pagamentos', () => {
     const erp = { pushPayment: async (p: ErpPaymentPayload) => { sent = p; return { erpNumber: 777 } } } as unknown as ERPProvider
     const actor = { id: PROC!, fullName: 'x', email: null, roles: [], permissions: [{ key: 'payment.manage', workId: null }] }
     const ctx = { correlationId: 't', actor, origin: 'ui' as const, now: () => new Date('2026-12-21T12:00:00Z') }
-    expect(await sendPaymentToErp(repos, erp, ctx, data.id)).toEqual({ erpNumber: 777 })
-    expect(sent).toMatchObject({ company: '71', work: 'P071C', supplierCode: '5030', processType: 11, itemType: 0, controlStock: true })
+    // Aprovado antes de a previsão de entrega ser obrigatória: pede a data no envio e grava no processo
+    await repos.payments.update(data.id, { deliveryOn: null }, PROC!)
+    await expect(sendPaymentToErp(repos, erp, ctx, data.id)).rejects.toThrow(/data prevista de entrega/)
+    expect(sent).toBeNull()
+    expect(await sendPaymentToErp(repos, erp, ctx, data.id, '2027-01-20')).toEqual({ erpNumber: 777 })
+    expect((await repos.payments.get(data.id))!.deliveryOn).toBe('2027-01-20')
+    expect(sent).toMatchObject({ deliveryOn: '2027-01-20', company: '71', work: 'P071C', supplierCode: '5030', processType: 11, itemType: 0, controlStock: true })
     expect(sent!.items[0]).toMatchObject({ code: line.code, planningCode: line.packageCode, amount: '150.0000' })
     expect(sent!.installments[0]!.invoice).toMatchObject({ number: '123', kind: 'NF', scope: 0 })
     expect(sent!.files.map((f) => f.fileName)).toEqual(['NF 123.pdf'])

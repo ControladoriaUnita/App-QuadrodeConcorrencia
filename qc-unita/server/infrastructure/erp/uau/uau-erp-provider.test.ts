@@ -452,6 +452,12 @@ describe('UauERPProvider.pushPayment', () => {
     expect((item.VinculoPL as Record<string, unknown>[])[0]).toMatchObject({ Item: '01.01', CodigoProduto: 37, Contrato: 1, Servico: 'CPL00101', Insumo: 'IP00101', Quantidade: 3, Preco: 33.3333 })
   })
 
+  it('manda a previsão de entrega mesmo sem acompanhar entrega (o UAU recusa sem ela)', async () => {
+    const sent = fakeUauPayment()
+    await new UauERPProvider(config).pushPayment({ ...payload, trackDelivery: false })
+    expect(sent.find((s) => s.route === 'ProcessoPagamento/GerarProcesso')!.body).toMatchObject({ AcompanhaEntrega: 0, DataPrevisaoEntrega: '2027-01-20T00:00:00' })
+  })
+
   it('IP fora do planejamento ou insumo sem CAP barram antes de gravar', async () => {
     let sent = fakeUauPayment({ ips: ['IP00999'] })
     await expect(new UauERPProvider(config).pushPayment(payload)).rejects.toThrow(/IP00101 não está no planejamento.*Nada foi enviado/)

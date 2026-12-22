@@ -1836,6 +1836,9 @@ export interface PaymentDTO {
   can: { edit: boolean; decide: boolean; send: boolean; cancel: boolean }
 }
 
+/** Envio ao UAU: previsão de entrega para o processo aprovado sem ela */
+export const sendPaymentSchema = z.object({ deliveryOn: isoDate.nullable().optional() })
+
 export interface PaymentListDTO {
   items: PaymentDTO[]
   canManage: boolean

@@ -20,8 +20,13 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v79 |
-| dev | v79 |
+| produção | v80 |
+| dev | v80 |
+
+## v80 — produção (2026-12-22)
+
+- **Assistente de pagamentos: previsão de entrega obrigatória.** O UAU recusava o processo sem `DataPrevisaoEntrega`, mesmo sem acompanhar entrega (o Swagger diz que não é obrigatória). A data agora é pedida em todo processo e vai sempre ao UAU.
+  - Processo já aprovado sem a data: aparece um campo de data ao lado de "Enviar ao UAU"; a data informada fica gravada no processo.
 
 ## v79 — produção (2026-12-21)
 

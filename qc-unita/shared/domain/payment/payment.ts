@@ -51,6 +51,7 @@ export function paymentIssues(p: PaymentLike): string[] {
     !p.installments.length && 'Inclua ao menos uma parcela.',
     ...p.installments.filter((i) => !Decimal.from(i.amount).isPositive()).map((i) => `A parcela de ${i.dueOn.split('-').reverse().join('/')} está sem valor.`),
     p.installments.length > 0 && !parcels.eq(total) && `As parcelas somam ${parcels.toFixed(2)} e os itens ${total.toFixed(2)}: os dois precisam fechar.`,
-    p.trackDelivery && !p.deliveryOn && 'Informe a data prevista de entrega.',
+    // O UAU recusa o processo sem DataPrevisaoEntrega, mesmo sem acompanhar entrega
+    !p.deliveryOn && 'Informe a data prevista de entrega.',
   ].filter((m): m is string => !!m)
 }

@@ -9,7 +9,7 @@ import { Ban, Check, CornerUpLeft, Pencil, Plus, Send, Trash2, Upload, X } from 
 import type { PaymentDTO, PaymentStatus } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
 import { INVOICE_KINDS, PAYMENT_KIND } from '@shared/domain/payment/payment'
-import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, KpiStrip, Skeleton, Textarea, type Tone } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, KpiStrip, Skeleton, Textarea, type Tone } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatDate, formatQuantity } from '@/utils/format'
@@ -141,6 +141,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
   const [cancelling, setCancelling] = useState(false)
   const [reason, setReason] = useState('')
   const [removing, setRemoving] = useState(false)
+  const [delivery, setDelivery] = useState('')
   const errors = [m.submit.error, m.send.error, m.remove.error].filter(Boolean) as ApiError[]
   const details = (e: ApiError) => (Array.isArray(e.details) ? (e.details as string[]) : [])
 
@@ -162,8 +163,12 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
                 <Button size="sm" variant="ghost" icon={<X className="size-4" />} onClick={() => setDeciding('rejected')}>Reprovar</Button>
               </>
             )}
+            {p.can.send && !p.deliveryOn && (
+              // Processo aprovado antes de a previsão de entrega ser obrigatória: o UAU recusa sem ela
+              <Input type="date" className="h-8 w-40" aria-label="Previsão de entrega" title="Previsão de entrega (obrigatória no UAU)" value={delivery} onChange={(e) => setDelivery(e.target.value)} />
+            )}
             {p.can.send && (
-              <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={m.send.isPending} onClick={() => m.send.mutate(p.id)}>
+              <Button size="sm" variant="primary" icon={<Send className="size-4" />} loading={m.send.isPending} disabled={!p.deliveryOn && !delivery} onClick={() => m.send.mutate({ id: p.id, deliveryOn: p.deliveryOn ? null : delivery })}>
                 Enviar ao UAU
               </Button>
             )}
@@ -184,7 +189,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-text-muted">Fornecedor</dt><dd>{p.supplier ? `${p.supplier.legalName}${p.supplier.erpId ? ` · UAU ${p.supplier.erpId}` : ' · sem código no UAU'}` : EMPTY}</dd></div>
           <div><dt className="text-xs text-text-muted">Estoque</dt><dd>{p.controlStock ? 'Controla estoque' : 'Não controla'}</dd></div>
-          <div><dt className="text-xs text-text-muted">Entrega</dt><dd>{p.trackDelivery ? `Acompanha · previsão ${p.deliveryOn ? formatDate(p.deliveryOn) : EMPTY}` : 'Não acompanha'}</dd></div>
+          <div><dt className="text-xs text-text-muted">Entrega</dt><dd>{p.trackDelivery ? 'Acompanha' : 'Não acompanha'} · previsão {p.deliveryOn ? formatDate(p.deliveryOn) : EMPTY}</dd></div>
           {p.notes && <div className="sm:col-span-3"><dt className="text-xs text-text-muted">Observação</dt><dd>{p.notes}</dd></div>}
         </dl>
 

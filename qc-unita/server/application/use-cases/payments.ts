@@ -124,7 +124,7 @@ async function toContent(repos: Repositories, workId: string, input: SavePayment
     supplierId: input.supplierId,
     controlStock: input.controlStock,
     trackDelivery: input.trackDelivery,
-    deliveryOn: input.trackDelivery ? input.deliveryOn : null,
+    deliveryOn: input.deliveryOn,
     notes: input.notes || null,
     items,
     installments: input.installments.map((i) => ({ ...i, amount: Decimal.from(i.amount).round(2).toDb() })),
@@ -194,7 +194,8 @@ export async function decidePayment(repos: Repositories, ctx: RequestContext, id
 }
 
 // ----------------------------------------------------------------------------- UAU
-export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string) {
+/** deliveryOn: previsão de entrega informada no envio, para o processo aprovado antes de ela ser obrigatória */
+export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string, deliveryOn: string | null = null) {
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
   if (p.erpNumber !== null) throw new DomainError('PAYMENT_IN_ERP', `O ${label(p)} já está no UAU (processo nº ${p.erpNumber}).`)
   if (p.status !== 'approved') throw new DomainError('PAYMENT_NOT_APPROVED', 'Só o processo aprovado vai ao UAU.')
@@ -203,6 +204,7 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
   const supplier = p.supplierId ? await repos.catalog.getSupplier(p.supplierId) : null
   const problems = [
     !(company && workCode) && `A obra ${work.code} não tem a chave do UAU (empresa e obra).`,
+    !(p.deliveryOn ?? deliveryOn) && 'Informe a data prevista de entrega.',
     (!supplier || supplier.isPlaceholder || !/^\d+$/.test(supplier.erpId ?? '')) &&
       `O fornecedor ${supplier?.legalName ?? ''} não tem o código de pessoa do UAU: cadastre-o no UAU e sincronize os fornecedores.`.replace('  ', ' '),
     !erp.pushPayment && 'O ERP configurado não recebe processos de pagamento.',
@@ -219,7 +221,7 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
     itemType: kind.itemType,
     controlStock: p.controlStock,
     trackDelivery: p.trackDelivery,
-    deliveryOn: p.deliveryOn,
+    deliveryOn: (p.deliveryOn ?? deliveryOn)!,
     notes: p.notes ? `${label(p)} · ${p.notes}` : label(p),
     items: p.items.map((i) => ({ code: i.code, description: i.description, unit: i.unit, quantity: i.quantity, amount: i.amount, planningCode: i.packageCode! })),
     installments: p.installments.map((i) => ({
@@ -230,6 +232,6 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
     })),
     files: attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
   })
-  await repos.payments.update(id, { erpNumber, sentAt: ctx.now().toISOString() }, ctx.actor.id)
+  await repos.payments.update(id, { erpNumber, sentAt: ctx.now().toISOString(), deliveryOn: p.deliveryOn ?? deliveryOn }, ctx.actor.id)
   return { erpNumber }
 }
