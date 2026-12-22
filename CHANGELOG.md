@@ -20,8 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v89 |
-| dev | v89 |
+| produção | v90 |
+| dev | v90 |
+
+## v90 — produção (2026-12-22)
+
+- **AP mostra a situação real no UAU.** Cada AP enviado traz a ordem de compra (OC), o pedido, o entregue e o saldo por insumo, e os processos da OC com nota e situação do pagamento. A lista de APs ganhou as colunas "Situação no UAU" e "Saldo da OC". Só consulta, lida na hora: nada é gravado no app.
+  - O saldo é da OC inteira: na entrega parcial o UAU divide a OC em mais processos.
+- **Orçamento mostra o AP de um QC na linha**, ao lado do selo do QC, sem contar a verba duas vezes. O indicador "Verba comprometida" do Assistente de Pagamentos soma todos os APs. Sem migration.
 
 ## v89 — produção (2026-12-22)
 

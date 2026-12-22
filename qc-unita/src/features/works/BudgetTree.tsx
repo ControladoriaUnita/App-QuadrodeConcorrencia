@@ -25,6 +25,7 @@ import { buildBudgetTree } from '@shared/domain/budget/structure'
 import { Badge, Button, Combobox, DecimalInput, Dialog, Field, Input, Select } from '@/components/ui'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatCoefficient, formatDecimal, formatPercent, formatQuantity } from '@/utils/format'
+import { usageLabel, usageTitle } from './usageText'
 import { freeShare, pulledValue } from './BudgetLinesTable'
 import { withAuxCompositions, type AuxRow, type TreeRowWithAux } from './budgetAux'
 import { BUDGET_COLUMNS, filterOptions, itemOfRows, passesFilters, type BudgetColumn, type BudgetFilters, type ColumnFilterValue } from './budgetFilters'
@@ -41,11 +42,11 @@ const OVERSCAN = 12
 // Classes literais (o Tailwind só gera o que encontra escrito por extenso)
 // Colunas: Item · Código · Descrição · Unid · Quantidade · Custo Unit. · Custo Total · Vínculo PL · Classificação · Comprometido · Livre
 // (larguras pelo conteúdo real: códigos inteiros; a descrição fica com o espaço que sobra)
-const COLS = 'grid-cols-[8.75rem_5.75rem_minmax(16rem,1fr)_4rem_6.5rem_6.75rem_7.5rem_6.5rem_8rem_8.5rem_6.75rem]'
-const SELECT_COLS = 'grid-cols-[8.75rem_5.75rem_minmax(14rem,1fr)_4rem_6.5rem_6.75rem_7.5rem_6.5rem_8rem_8.5rem_6.75rem_6.5rem_8.5rem]'
+const COLS = 'grid-cols-[8.75rem_5.75rem_minmax(12.5rem,1fr)_4rem_6.5rem_6.75rem_7.5rem_6.5rem_8rem_12.25rem_6.75rem]'
+const SELECT_COLS = 'grid-cols-[8.75rem_5.75rem_minmax(12.5rem,1fr)_4rem_6.5rem_6.75rem_7.5rem_6.5rem_8rem_12.25rem_6.75rem_6.5rem_8.5rem]'
 // As mesmas larguras padrão, para quando o usuário ajusta alguma coluna (o modelo vai em style e vence a classe)
-const COL_SIZES = ['8.75rem', '5.75rem', 'minmax(16rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '8.5rem', '6.75rem']
-const SELECT_COL_SIZES = ['8.75rem', '5.75rem', 'minmax(14rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '8.5rem', '6.75rem', '6.5rem', '8.5rem']
+const COL_SIZES = ['8.75rem', '5.75rem', 'minmax(12.5rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '12.25rem', '6.75rem']
+const SELECT_COL_SIZES = ['8.75rem', '5.75rem', 'minmax(12.5rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '12.25rem', '6.75rem', '6.5rem', '8.5rem']
 /** Recuo de cada nível da EAP na coluna Item */
 const indentOf = (level: number) => ({ paddingLeft: `${0.5 + level * 0.6}rem` })
 const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info' } as const
@@ -580,11 +581,11 @@ function TreeRow({ r, cols, grid, top, open, onToggle, select, mark, onEditPlann
         <span className={cn(cell, 'text-xs font-medium')}>{l.packageCode ?? EMPTY}{l.packageManual && <Badge tone="primary" className="ml-1 px-1 py-0 text-[9px]">M</Badge>}</span>
       )}
       <span className={cn(cell, 'text-xs')} title={l.packageDescription ?? undefined}>{l.packageDescription ?? EMPTY}</span>
-      <span className={cn(cell, 'flex gap-1')}>
+      <span className={cn(cell, 'flex gap-1')} title={l.usage.map((u) => `${u.competitionCode}: ${usageTitle(u, l.unit)}`).join('\n') || undefined}>
         {l.usage.length ? (
           l.usage.map((u) => (
-            <Badge key={u.competitionId} tone={tone[u.category]} title={`${u.category === 'payment' ? 'Assistente de pagamento · ' : ''}${formatQuantity(u.quantity)} ${l.unit} · verba ${formatBRL(u.budgetValue)}`}>
-              {u.competitionCode} · {formatPercent(u.share, 0)}
+            <Badge key={u.competitionId} tone={tone[u.category]} title={usageTitle(u, l.unit)}>
+              {usageLabel(u)}
             </Badge>
           ))
         ) : (

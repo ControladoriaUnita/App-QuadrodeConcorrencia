@@ -408,6 +408,47 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
   })
 })
 
+describe('UauERPProvider.readPaymentOrders', () => {
+  const proc = (NumeroProcesso: number, OrdemCompra: number, Valor: number, Status: number, nota = '') => ({
+    NumeroProcesso, OrdemCompra, Data: '2026-11-18T00:00:00', Parcelas: [{ Valor, Status, DataVencimento: '2027-02-10T00:00:00', NumeroDocumentofiscal: nota }],
+  })
+  const all = [proc(1678, 958, 319.8, 2, '208'), proc(1764, 958, 60.94, 0), proc(1700, 959, 10, 0)]
+  const stub = () => {
+    const sent: { route: string; body: Record<string, unknown> }[] = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (url.endsWith('/Autenticador/AutenticarUsuario')) return json(200, 'tok')
+      const route = url.split('/api/v1.0/')[1]!
+      const body = JSON.parse(String(init.body)) as { Processos?: { NumeroProcesso: number }[] }
+      sent.push({ route, body: body as Record<string, unknown> })
+      if (route === 'AcompanharEntrega/ConsultarProcessos') {
+        return json(200, [
+          { Processo: 1764, OrdemDeCompra: 958, Itens: [{ Insumo: 'IS01468', Quantidade: 60.94, Total: 60.94 }] },
+          { Processo: 1700, OrdemDeCompra: 959, Itens: [{ Insumo: 'IS01468', Quantidade: 10, Total: 10 }] },
+        ])
+      }
+      if (route === 'ProcessoPagamento/ConsultarProcessos') return json(200, body.Processos ? all.filter((p) => body.Processos!.some((x) => x.NumeroProcesso === p.NumeroProcesso)) : all)
+      throw new Error(`rota inesperada ${route}`)
+    }))
+    return sent
+  }
+
+  it('o saldo é da OC inteira: na entrega parcial o que falta fica em outro processo', async () => {
+    const sent = stub()
+    const [o] = await new UauERPProvider(config).readPaymentOrders({ company: '71', work: 'P071C' }, [1678], true)
+    expect(o).toMatchObject({ erpNumber: 1678, orderNumber: 958, pending: [{ code: 'IS01468', quantity: '60.9400', amount: '60.9400' }] })
+    expect(o!.processes.map((p) => [p.number, p.pending, p.installments[0]!.status, p.installments[0]!.invoice])).toEqual([[1678, false, 'paid', '208'], [1764, true, 'open', null]])
+    expect(sent.at(-1)!.body).toMatchObject({ EmpresaObraPeriodo: { PeriodoInicial: '2026-11-18T00:00:00', PeriodoFinal: '2026-11-18T23:59:59' } })
+  })
+
+  it('na lista não lê os demais processos; processo que não existe mais fica de fora', async () => {
+    const sent = stub()
+    const orders = await new UauERPProvider(config).readPaymentOrders({ company: '71', work: 'P071C' }, [1678, 9999], false)
+    expect(orders.map((o) => o.erpNumber)).toEqual([1678])
+    expect(orders[0]!.processes).toEqual([])
+    expect(sent).toHaveLength(2)
+  })
+})
+
 describe('UauERPProvider.pushPayment', () => {
   const payload = {
     company: '2', work: 'CTEST', supplierCode: '5030', processType: 1, itemType: 0, controlStock: true, trackDelivery: true, deliveryOn: '2027-01-20', notes: 'AP-001',

@@ -1,4 +1,4 @@
-import { abrirQc, expect, test } from './fixtures'
+import { abrirQc, expect, nav, test } from './fixtures'
 
 const usuario = (n: number) => ({ 'x-demo-user': `00000000-0000-4000-8000-00000000000${n}` })
 
@@ -66,5 +66,46 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   await page.getByRole('link', { name: /^QC-/ }).click()
   await expect(page.getByRole('link', { name: /^AP-/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Gerar AP do saldo' })).toBeEnabled()
-  await page.screenshot({ path: 'test-results/qc-material.png', fullPage: true })
+
+  // O orçamento mostra o AP na linha, dentro da verba já comprometida pelo QC
+  await nav(page).getByRole('link', { name: 'Orçamento' }).click()
+  await page.getByRole('textbox', { name: 'Buscar no orçamento' }).fill('Mini guia de concreto')
+  const selo = page.getByText(/^AP-\d+$/).first()
+  await expect(selo).toHaveAttribute('title', /na verba já comprometida pelo QC-/)
+  // O selo cabe inteiro na coluna, ao lado do selo do QC
+  expect(await selo.evaluate((e) => e.getBoundingClientRect().right <= e.parentElement!.getBoundingClientRect().right)).toBe(true)
+  await page.screenshot({ path: 'test-results/orcamento-ap.png' })
+
+  // AP no UAU: OC, saldo a entregar e pagamento (respostas do UAU simuladas)
+  const uau = {
+    orderNumber: 30, delivery: 'partial', pendingAmount: '60.94',
+    items: [{ code: 'IM00012', description: 'Cimento', unit: 'kg', ordered: '100', amount: '100', delivered: '39.06', pending: '60.94', pendingAmount: '60.94' }],
+    processes: [
+      { number: 57, amount: '39.06', pending: false, installments: [{ dueOn: '2027-01-30', amount: '39.06', invoice: '208', status: 'paid' }] },
+      { number: 58, amount: '60.94', pending: true, installments: [{ dueOn: '2027-01-30', amount: '60.94', invoice: null, status: 'open' }] },
+    ],
+  }
+  let ap = ''
+  await page.route(/\/api\/works\/[^/]+\/payments$/, async (r) => {
+    const res = await r.fetch()
+    const body = await res.json()
+    const alvo = body.items.find((p: { competition: unknown }) => p.competition)
+    ap = alvo.id
+    alvo.erpNumber = 57
+    await r.fulfill({ response: res, json: body })
+  })
+  await page.route(/\/api\/works\/[^/]+\/payments\/erp$/, (r) => r.fulfill({ json: { [ap]: { ...uau, processes: [] } } }))
+  await page.route(/\/api\/payments\/[^/]+\/erp$/, (r) => r.fulfill({ json: uau }))
+  await nav(page).getByRole('link', { name: 'Assistente de pagamentos' }).click()
+  await expect(page).toHaveURL(/assistente-de-pagamentos/)
+  await page.reload()
+  const linha = page.getByRole('row', { name: /QC-/ })
+  await expect(linha).toContainText('OC 30')
+  await expect(linha).toContainText('Entregue em parte')
+  await expect(linha).toContainText('60,94')
+  await linha.click()
+  const situacao = page.getByRole('region', { name: 'Situação no UAU' })
+  await expect(situacao.getByRole('row', { name: /IM00012/ })).toContainText('60,94 kg')
+  await expect(situacao.getByRole('listitem').filter({ hasText: 'nota 208' })).toContainText('Pago')
+  await page.screenshot({ path: 'test-results/ap-oc.png', fullPage: true })
 })

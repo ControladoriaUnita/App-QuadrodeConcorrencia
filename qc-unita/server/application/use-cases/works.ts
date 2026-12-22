@@ -140,7 +140,8 @@ export async function listBudgetLinesUsage(
           const left = covered.get(key) ?? Decimal.ZERO
           const amount = Decimal.max(Decimal.ZERO, Decimal.from(i.amount).minus(left))
           if (covered.has(key)) covered.set(key, Decimal.max(Decimal.ZERO, left.minus(i.amount)))
-          if (p.competitionId && !amount.isPositive()) continue
+          // O AP do QC aparece na linha mesmo sem consumir de novo: a verba dele já está comprometida pelo QC
+          const fromQc = covered.has(key) ? { code: codeOf.get(p.competitionId!) ?? '—', amount: i.amount } : undefined
           usage.push({
             competitionId: p.id,
             competitionCode: paymentCode(p.number),
@@ -148,6 +149,7 @@ export async function listBudgetLinesUsage(
             quantity: Decimal.from(l.unitCost).isPositive() ? amount.div(l.unitCost, 4).toDb() : '0',
             share: lineTotal.isPositive() ? amount.div(lineTotal, 6).toFixed(6) : '0',
             budgetValue: amount.toDb(),
+            ...(fromQc && { fromQc }),
           })
         }
       }

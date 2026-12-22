@@ -16,9 +16,10 @@ import { EMPTY, formatBRL, formatDate, formatQuantity } from '@/utils/format'
 import { AttachmentsPanel } from '@/features/attachments/AttachmentsPanel'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
 import { workPath } from '@/features/works/currentWork'
-import { usePaymentMutations, usePayments } from './api'
+import { usePaymentMutations, usePaymentOrders, usePayments } from './api'
 import { PaymentDialog } from './PaymentDialog'
-import { PAYMENT_STATUS } from './status'
+import { PaymentOrderPanel } from './PaymentOrderPanel'
+import { DELIVERY_STATUS, PAYMENT_STATUS } from './status'
 
 const th = 'sticky top-0 z-10 border-b border-border bg-ink-50 px-3 py-2 text-left text-xs font-semibold text-text-muted whitespace-nowrap'
 const td = 'border-b border-border px-3 py-2 align-top'
@@ -27,6 +28,7 @@ export function PaymentsPage() {
   const { workId = '' } = useParams()
   const { q, data, ov } = useWorkModel(workId)
   const list = usePayments(workId)
+  const orders = usePaymentOrders(workId, !!list.data?.items.some((p) => p.erpNumber !== null))
   const m = usePaymentMutations(workId)
   const [editing, setEditing] = useState<PaymentDTO | 'new' | null>(null)
   // ?p=<id> abre o processo direto (link de "Minhas aprovações")
@@ -37,7 +39,7 @@ export function PaymentsPage() {
 
   const items = list.data?.items ?? []
   const active = items.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected')
-  const direct = active.filter((p) => !p.competition)
+  const fromQc = active.filter((p) => p.competition)
   const sum = (ps: PaymentDTO[]) => formatBRL(Decimal.sum(ps.map((p) => p.total)))
   const open = items.find((p) => p.id === openId) ?? null
   const saveError = ((editing === 'new' ? m.create.error : m.update.error) as ApiError | null) ?? null
@@ -60,12 +62,13 @@ export function PaymentsPage() {
       <KpiStrip
         className="mb-3"
         items={[
-          { label: 'Consumo das linhas', value: sum(direct), hint: `${direct.length} processo(s) lançados direto; os de QC gastam a verba do QC` },
+          { label: 'Verba comprometida', value: sum(active), hint: fromQc.length ? `${sum(fromQc)} já reservados pelos QCs` : `${active.length} processo(s)` },
           { label: 'Em aprovação', value: sum(items.filter((p) => p.status === 'submitted')) },
           { label: 'Aprovados', value: sum(items.filter((p) => p.status === 'approved')) },
           { label: 'No UAU', value: sum(items.filter((p) => p.erpNumber !== null)) },
         ]}
       />
+      {orders.error && <Alert tone="warning" title="Não deu para consultar a situação dos APs no UAU">{(orders.error as Error).message}</Alert>}
       {list.error && <Alert tone="error" title={(list.error as Error).message} />}
       <Card>
         <CardHeader title="Processos" description="Clique num processo para ver os itens, as parcelas, a aprovação e os anexos." />
@@ -84,10 +87,14 @@ export function PaymentsPage() {
                   <th className={th}>Situação</th>
                   <th className={cn(th, 'text-right')}>Total</th>
                   <th className={th}>UAU</th>
+                  <th className={th}>Situação no UAU</th>
+                  <th className={cn(th, 'text-right')}>Saldo da OC</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map((p) => (
+                {items.map((p) => {
+                  const o = orders.data?.[p.id]
+                  return (
                   <tr
                     key={p.id}
                     tabIndex={0}
@@ -101,9 +108,14 @@ export function PaymentsPage() {
                     <td className={td}>{p.supplier?.legalName ?? EMPTY}</td>
                     <td className={td}><Badge tone={PAYMENT_STATUS[p.status].tone}>{PAYMENT_STATUS[p.status].label}</Badge></td>
                     <td className={cn(td, 'text-right')}>{formatBRL(p.total)}</td>
-                    <td className={td}>{p.erpNumber ? `Processo nº ${p.erpNumber}` : EMPTY}</td>
+                    <td className={td}>{p.erpNumber ? `Processo nº ${p.erpNumber}${o?.orderNumber ? ` · OC ${o.orderNumber}` : ''}` : EMPTY}</td>
+                    <td className={td}>
+                      {o ? <Badge tone={DELIVERY_STATUS[o.delivery].tone}>{DELIVERY_STATUS[o.delivery].label}</Badge> : p.erpNumber && orders.isLoading ? <span className="text-text-muted">Consultando…</span> : EMPTY}
+                    </td>
+                    <td className={cn(td, 'text-right')}>{o && o.delivery !== 'missing' && o.delivery !== 'untracked' ? formatBRL(o.pendingAmount) : EMPTY}</td>
                   </tr>
-                ))}
+                  )
+                })}
               </tbody>
             </table>
           </div>
@@ -188,6 +200,8 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
             {p.status === 'approved' && !p.approvals.length && ' Vale a aprovação do QC.'}
           </p>
         )}
+
+        {p.erpNumber !== null && <PaymentOrderPanel paymentId={p.id} />}
 
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-text-muted">Fornecedor</dt><dd>{p.supplier ? `${p.supplier.legalName}${p.supplier.erpId ? ` · UAU ${p.supplier.erpId}` : ' · sem código no UAU'}` : EMPTY}</dd></div>

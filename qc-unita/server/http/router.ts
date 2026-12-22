@@ -77,6 +77,7 @@ import * as catalog from '../application/use-cases/catalog'
 import * as contracts from '../application/use-cases/contracts'
 import * as inbox from '../application/use-cases/inbox'
 import * as measurements from '../application/use-cases/measurements'
+import * as paymentOrders from '../application/use-cases/payment-orders'
 import * as payments from '../application/use-cases/payments'
 import * as qcPayments from '../application/use-cases/qc-payments'
 import * as simulation from '../application/use-cases/simulation'
@@ -377,6 +378,8 @@ route('POST', '/measurements/:id/erp', async ({ repos, ctx, params, body }) =>
   measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(sendMeasurementSchema, await body()).planningMonth))
 // Assistente de Pagamentos
 route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))
+route('GET', '/works/:id/payments/erp', async ({ repos, ctx, params }) => paymentOrders.listPaymentOrders(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('GET', '/payments/:id/erp', async ({ repos, ctx, params }) => paymentOrders.getPaymentOrder(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('GET', '/competitions/:id/payments', async ({ repos, ctx, params, url }) =>
   qcPayments.listQcPayments(repos, ctx, parse(uuidParam, params.id), url.searchParams.get('except') ?? undefined))
 route('POST', '/competitions/:id/payments', async ({ repos, ctx, params, body }) =>

@@ -13,6 +13,7 @@ import {
   type ErpContractPayload,
   type ErpContractStructure,
   type ErpMeasurementPayload,
+  type ErpPaymentOrder,
   type ErpPaymentPayload,
   type ErpServiceContract,
   type ERPProvider,
@@ -67,6 +68,11 @@ const TRACKING_ROUTE = 'AcompanhamentosServicos/AcompanharServicoContrato'
 const TRACKING_READ_ROUTE = 'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico'
 const MEASUREMENT_ROUTE = 'Medicao/ManterMedicao'
 const PAYMENT_ROUTE = 'ProcessoPagamento/GerarProcesso'
+const PAYMENT_READ_ROUTE = 'ProcessoPagamento/ConsultarProcessos'
+/** Processos da obra com entrega pendente, com os itens que faltam */
+const PENDING_DELIVERY_ROUTE = 'AcompanharEntrega/ConsultarProcessos'
+/** Status da parcela no UAU: 0 contas a pagar, 1 em emissão, 2 contas pagas, 3 emitido ao banco */
+const INSTALLMENT_STATUS = ['open', 'issuing', 'paid', 'bank'] as const
 /** As listas mudam pouco: guardadas por alguns minutos na instância */
 const LIST_TTL_MS = 5 * 60 * 1000
 
@@ -537,6 +543,65 @@ export class UauERPProvider implements ERPProvider {
       throw uauError('O UAU respondeu sem o número do processo. Confira no UAU se ele foi criado antes de enviar de novo.')
     }
     return { erpNumber: number }
+  }
+
+  /**
+   * OC de cada processo e o que falta entregar. Na entrega parcial o UAU cria outro processo na mesma OC,
+   * com a data de cadastro do original: por isso o saldo é por OC e os demais processos saem pela data.
+   */
+  async readPaymentOrders(key: { company: string; work: string }, erpNumbers: number[], withProcesses: boolean): Promise<ErpPaymentOrder[]> {
+    const Empresa = Number(key.company)
+    const list = (v: unknown) => (Array.isArray(v) ? (v as Record<string, unknown>[]) : [])
+    const read = async (route: string, body: unknown) => {
+      const res = await this.client.call(route, body, { timeoutMs: 50_000 })
+      // 404 = nada encontrado
+      if (res.status === 404) return []
+      if (!res.ok) throw uauError(`O UAU respondeu HTTP ${res.status} ao consultar os processos da obra ${key.work}.${describe(res.data)}`)
+      // Lista direta: extractRows desceria para as parcelas/itens quando vem um processo só
+      return list(res.data)
+    }
+    const [own, deliveries] = await Promise.all([
+      read(PAYMENT_READ_ROUTE, { Processos: erpNumbers.map((n) => ({ NumeroProcesso: n, Empresa, Obra: key.work })) }),
+      read(PENDING_DELIVERY_ROUTE, { empresa: Empresa, obra: key.work }),
+    ])
+    const money = (v: unknown) => Decimal.from(Number(v ?? 0).toFixed(2)).toDb()
+    const pendingNumbers = new Set(deliveries.map((d) => Number(d.Processo)))
+    const orders: ErpPaymentOrder[] = []
+    for (const p of own) {
+      const erpNumber = Number(p.NumeroProcesso)
+      if (!erpNumbers.includes(erpNumber)) continue
+      const orderNumber = Number(p.OrdemCompra) || null
+      const same = (r: Record<string, unknown>, order: string, number: string) => (orderNumber ? Number(r[order]) === orderNumber : Number(r[number]) === erpNumber)
+      const day = str(p.Data).slice(0, 10)
+      const siblings =
+        withProcesses && orderNumber && day
+          ? await read(PAYMENT_READ_ROUTE, { EmpresaObraPeriodo: { EmpresaObra: [{ Empresa, Obra: key.work }], PeriodoInicial: `${day}T00:00:00`, PeriodoFinal: `${day}T23:59:59` } })
+          : []
+      const processes = new Map([p, ...siblings.filter((r) => same(r, 'OrdemCompra', 'NumeroProcesso'))].map((r) => [Number(r.NumeroProcesso), r]))
+      orders.push({
+        erpNumber,
+        orderNumber,
+        pending: deliveries
+          .filter((d) => same(d, 'OrdemDeCompra', 'Processo'))
+          .flatMap((d) => list(d.Itens))
+          .map((i) => ({ code: str(i.Insumo), quantity: Decimal.from(Number(i.Quantidade ?? 0).toFixed(4)).toDb(), amount: money(i.Total) })),
+        processes: !withProcesses ? [] : [...processes].sort(([a], [b]) => a - b).map(([number, r]) => {
+          const parcels = list(r.Parcelas)
+          return {
+            number,
+            amount: Decimal.sum(parcels.map((x) => money(x.Valor))).toDb(),
+            pending: pendingNumbers.has(number),
+            installments: parcels.map((x) => ({
+              dueOn: str(x.DataVencimento).slice(0, 10) || null,
+              amount: money(x.Valor),
+              invoice: str(x.NumeroDocumentofiscal) || null,
+              status: INSTALLMENT_STATUS[Number(x.Status)] ?? 'open',
+            })),
+          }
+        }),
+      })
+    }
+    return orders
   }
 
   /**

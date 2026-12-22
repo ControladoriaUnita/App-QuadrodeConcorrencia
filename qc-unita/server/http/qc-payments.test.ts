@@ -91,6 +91,11 @@ it('AP parcial dentro do saldo vale a aprovação do QC, não consome a verba de
   expect((await call('POST', `/payments/${data.id}/submit`)).data).toEqual({ status: 'approved', steps: 0 })
   expect((await payment(data.id)).can.send).toBe(true)
   expect(await usage()).toEqual(before)
+  // A linha mostra o AP, dentro da verba que o QC já comprometeu
+  const lines = (await call<BudgetLineUsageDTO[]>('GET', `/works/${work}/budget-lines`)).data
+  const shown = lines.flatMap((l) => l.usage).filter((u) => u.competitionId === data.id)
+  expect(shown.length).toBeGreaterThan(0)
+  expect(shown.every((u) => u.fromQc?.code === p.competition!.code && Number(u.fromQc.amount) > 0)).toBe(true)
   expect((await qc()).competition.status).toBe('contracted')
   for (const i of (await balance()).suppliers[0]!.items) expect(Number(i.usedQuantity)).toBeCloseTo(Number(i.quantity) / 2, 3)
 })

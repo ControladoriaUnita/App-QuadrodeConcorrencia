@@ -11,6 +11,7 @@ import { Decimal } from '@shared/domain/decimal'
 import { Badge, Button, DecimalInput, Input, Select } from '@/components/ui'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatPercent, formatQuantity } from '@/utils/format'
+import { usageLabel, usageTitle } from './usageText'
 
 const MAX_ROWS = 600
 const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info' } as const
@@ -205,9 +206,9 @@ export function BudgetLinesTable({ lines, selectable, selection, onSelectionChan
                             key={u.competitionId}
                             tone={tone[u.category]}
                             className="tabular"
-                            title={`${u.category === 'payment' ? 'Assistente de pagamento · ' : ''}${formatQuantity(u.quantity)} ${l.unit} · verba ${formatBRL(u.budgetValue)}`}
+                            title={usageTitle(u, l.unit)}
                           >
-                            {u.competitionCode} · {formatPercent(u.share, 0)}
+                            {usageLabel(u)}
                           </Badge>
                         ))}
                       </div>

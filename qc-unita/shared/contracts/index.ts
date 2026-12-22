@@ -298,7 +298,9 @@ export interface BudgetLineUsageDTO extends BudgetLineDTO {
   /** Verba já puxada da linha */
   committedValue: string
   /** competitionId/competitionCode = processo do Assistente de Pagamentos quando category = 'payment' */
-  usage: { competitionId: string; competitionCode: string; category: CommitmentCategory | 'payment'; quantity: string; share: string; budgetValue: string }[]
+  usage: { competitionId: string; competitionCode: string; category: CommitmentCategory | 'payment'; quantity: string; share: string; budgetValue: string
+    /** AP gerado por um QC: o valor dele na linha e o QC que já comprometeu a verba (budgetValue traz só o que passar dela) */
+    fromQc?: { code: string; amount: string } }[]
 }
 
 /** Linha do orçamento puxada por um insumo referência (com seu IP) */
@@ -1800,6 +1802,18 @@ export interface PaymentItemDTO {
   amount: string
   /** AP gerado por QC de material: insumo do QC de onde o item sai (shared/domain/payment/qc-purchase.ts) */
   qcKey?: string | null
+}
+
+/** Situação do AP no UAU, lida na hora: a ordem de compra (OC) dele, o que falta entregar e o pagamento */
+export interface PaymentOrderDTO {
+  orderNumber: number | null
+  /** missing: o processo não existe mais no UAU; untracked: AP sem estoque e sem acompanhar entrega */
+  delivery: 'waiting' | 'partial' | 'done' | 'untracked' | 'missing'
+  /** Saldo da OC em R$ */
+  pendingAmount: string
+  items: { code: string; description: string; unit: string; ordered: string; amount: string; delivered: string; pending: string; pendingAmount: string }[]
+  /** Processos em que o UAU dividiu a OC (um por entrega); só na leitura de um AP */
+  processes: { number: number; amount: string; pending: boolean; installments: { dueOn: string | null; amount: string; invoice: string | null; status: 'open' | 'issuing' | 'paid' | 'bank' }[] }[]
 }
 
 /** Saldo de compra do QC de material aprovado e os APs que saíram dele */

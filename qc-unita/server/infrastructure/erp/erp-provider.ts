@@ -5,6 +5,7 @@
  * conhece endpoints nem credenciais do ERP. Todos os valores decimais chegam
  * como string para evitar float.
  */
+import type { PaymentOrderDTO } from '../../../shared/contracts'
 import { AppError } from '../../application/context'
 
 export interface ErpWork {
@@ -154,6 +155,15 @@ export interface ErpPaymentPayload {
   files: { fileName: string; read: () => Promise<Uint8Array> }[]
 }
 
+/** Ordem de compra que o ERP criou para um processo de pagamento */
+export interface ErpPaymentOrder {
+  erpNumber: number
+  orderNumber: number | null
+  /** Itens com entrega pendente em todos os processos da ordem */
+  pending: { code: string; quantity: string; amount: string }[]
+  processes: PaymentOrderDTO['processes']
+}
+
 /** Empresa do ERP (lista para escolher a obra) */
 export interface ErpCompany {
   code: string
@@ -206,6 +216,8 @@ export interface ERPProvider {
   listWorkOptions(): Promise<ErpWorkOption[]>
   /** Gera o processo de pagamento (com os anexos); ausente = o provider não oferece */
   pushPayment?(payload: ErpPaymentPayload): Promise<{ erpNumber: number }>
+  /** Situação dos processos no ERP (só leitura); processo que não existe mais fica de fora. withProcesses: também os demais processos da ordem */
+  readPaymentOrders?(key: { company: string; work: string }, erpNumbers: number[], withProcesses: boolean): Promise<ErpPaymentOrder[]>
   /** Insumos do orçamento da obra no ERP (inclui os IPs); ausente = o provider não oferece */
   listWorkMaterials?(key: { company: string; work: string; budget: string }): Promise<ErpWorkMaterial[]>
 }

@@ -1,12 +1,19 @@
 /** Hooks de dados (TanStack Query) do Assistente de Pagamentos da obra. */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { PaymentListDTO, QcPaymentsDTO, SavePaymentInput } from '@shared/contracts'
+import type { PaymentListDTO, PaymentOrderDTO, QcPaymentsDTO, SavePaymentInput } from '@shared/contracts'
 import { api } from '@/lib/api'
 
 const key = (workId: string) => ['payments', workId] as const
 
 export const usePayments = (workId: string) =>
   useQuery({ queryKey: key(workId), queryFn: () => api<PaymentListDTO>(`/works/${workId}/payments`), enabled: !!workId })
+
+/** OC e entrega dos APs no UAU: leitura demorada (segundos), à parte da lista */
+export const usePaymentOrders = (workId: string, enabled: boolean) =>
+  useQuery({ queryKey: ['payment-orders', workId], queryFn: () => api<Record<string, PaymentOrderDTO>>(`/works/${workId}/payments/erp`), enabled, staleTime: 60_000, retry: false })
+
+export const usePaymentOrder = (id: string) =>
+  useQuery({ queryKey: ['payment-orders', 'one', id], queryFn: () => api<PaymentOrderDTO | null>(`/payments/${id}/erp`), staleTime: 60_000, retry: false })
 
 /** Saldo do QC de material; `except` tira da conta o AP em edição */
 export const useQcPayments = (competitionId: string, except?: string) =>
@@ -41,7 +48,7 @@ export function usePaymentMutations(workId: string) {
     cancel: useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => post(`/payments/${id}/cancel`, { reason }), onSuccess }),
     send: useMutation({
       mutationFn: ({ id, deliveryOn }: { id: string; deliveryOn: string | null }) => api<{ erpNumber: number }>(`/payments/${id}/erp`, { method: 'POST', body: { deliveryOn } }),
-      onSuccess,
+      onSuccess: () => Promise.all([onSuccess(), qc.invalidateQueries({ queryKey: ['payment-orders'] })]),
     }),
   }
 }
