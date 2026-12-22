@@ -4,6 +4,14 @@ const usuario = (n: number) => ({ 'x-demo-user': `00000000-0000-4000-8000-000000
 
 test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({ page }) => {
   await abrirQc(page, 'Pavimentação externa e passeio')
+  const id = page.url().match(/\/qc\/([^/?]+)/)![1]
+  const qc = async () => (await page.request.get(`/api/competitions/${id}`, { headers: usuario(2) })).json()
+  // O 11 deixa uma cotação escolhida pela metade neste QC; aqui vale a vencedora única
+  const inicio = await qc()
+  for (const i of inicio.items.filter((x: { chosenSupplierId: string | null }) => x.chosenSupplierId)) {
+    expect((await page.request.patch(`/api/revisions/${inicio.revision.id}/items/${i.id}`, { headers: usuario(2), data: { chosenSupplierId: null } })).ok()).toBe(true)
+  }
+  await page.reload()
   await page.getByRole('tab', { name: /Dados do QC/ }).click()
   await page.getByLabel('Tipo do pedido').selectOption({ label: 'Material' })
   await page.getByLabel('Início do serviço').fill('2027-01-04')
@@ -18,12 +26,13 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   await page.getByRole('tab', { name: /Pagamentos \(AP\)/ }).click()
   await expect(page.getByRole('tab', { name: /Solicitação de contrato/ })).toHaveCount(0)
   await expect(page.getByText('Saldo disponível depois da aprovação')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Enviar QC para aprovação' })).toBeVisible()
 
   // Envio e aprovação pela API (as telas de aprovação têm teste próprio)
-  const id = page.url().match(/\/qc\/([^/?]+)/)![1]
-  const qc = async () => (await page.request.get(`/api/competitions/${id}`, { headers: usuario(2) })).json()
-  const rid = (await qc()).revision.id
+  const { id: rid, number } = (await qc()).revision
+  // Na suíte completa o 22 já deixou este QC em revisão, e a revisão é enviada pelo mapa
+  if (number > 0) await page.getByRole('tab', { name: /Mapa de cotação/ }).click()
+  await expect(page.getByRole('button', { name: number > 0 ? 'Enviar revisão para aprovação' : 'Enviar QC para aprovação' })).toBeVisible()
+  await page.getByRole('tab', { name: /Pagamentos \(AP\)/ }).click()
   const envio = await page.request.post(`/api/revisions/${rid}/submit`, { headers: usuario(2), data: {} })
   expect(envio.status(), await envio.text()).toBe(200)
   for (const a of (await qc()).approvals) {
