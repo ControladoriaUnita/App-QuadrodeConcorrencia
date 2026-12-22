@@ -1,5 +1,5 @@
 /**
- * Situação real dos APs no UAU (só leitura): cada AP enviado vira uma ordem de compra (OC). Na entrega
+ * Situação real dos GPs no UAU (só leitura): cada GP enviado vira uma ordem de compra (OC). Na entrega
  * parcial o UAU divide a OC em mais processos; o que falta entregar é o que segue na lista de entregas
  * pendentes com o número da OC. Nada é gravado no app.
  */
@@ -56,13 +56,13 @@ async function read(repos: Repositories, erp: ERPProvider, workId: string, recor
   return new Map(sent.map((p) => [p.id, toOrder(p, orders.get(p.erpNumber!))]))
 }
 
-/** APs da obra que já estão no UAU: OC e entrega (sem os pagamentos, que pedem uma leitura por AP) */
+/** GPs da obra que já estão no UAU: OC e entrega (sem os pagamentos, que pedem uma leitura por GP) */
 export async function listPaymentOrders(repos: Repositories, erp: ERPProvider, ctx: RequestContext, workId: string): Promise<Record<string, PaymentOrderDTO>> {
   requirePermission(ctx, 'payment.read', workId)
   return Object.fromEntries(await read(repos, erp, workId, await repos.payments.list({ workId }), false))
 }
 
-/** Um AP, com os processos (entregas) da OC e a situação do pagamento de cada parcela */
+/** Um GP, com os processos (entregas) da OC e a situação do pagamento de cada parcela */
 export async function getPaymentOrder(repos: Repositories, erp: ERPProvider, ctx: RequestContext, id: string): Promise<PaymentOrderDTO | null> {
   const p = await repos.payments.get(id)
   if (!p) throw notFound('Processo de pagamento')

@@ -1,9 +1,9 @@
 import { abrirAlpha, entrarComo, expect, nav, test } from './fixtures'
 
-test('novo AP: tipo padrão, e estoque e entrega se excluem', async ({ page }) => {
+test('novo GP: tipo padrão, e estoque e entrega se excluem', async ({ page }) => {
   await abrirAlpha(page)
   await entrarComo(page, 'Lucas · Controladoria')
-  await nav(page).getByRole('link', { name: 'Assistente de pagamentos' }).click()
+  await nav(page).getByRole('link', { name: 'Gerador de processos' }).click()
   await page.getByRole('button', { name: 'Novo processo' }).click()
   const dialogo = page.getByRole('dialog')
   await expect(dialogo.getByLabel('Tipo do processo')).toHaveValue('general')

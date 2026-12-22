@@ -1,7 +1,7 @@
 /**
- * Assistente de Pagamentos da obra: processos de pagamento ligados às linhas do orçamento, com o
- * plano de aprovação (fluxo "Assistente de pagamento") e o envio ao UAU depois de aprovados.
- * O valor de cada item aparece nas linhas do orçamento com o selo AP-… (consumo da verba).
+ * Gerador de Processos da obra: processos de pagamento ligados às linhas do orçamento, com o
+ * plano de aprovação (fluxo "Gerador de processos") e o envio ao UAU depois de aprovados.
+ * O valor de cada item aparece nas linhas do orçamento com o selo GP-… (consumo da verba).
  */
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router-dom'
@@ -47,7 +47,7 @@ export function PaymentsPage() {
   return (
     <div>
       <WorkHeader
-        section="Assistente de pagamentos"
+        section="Gerador de processos"
         data={data}
         ov={ov}
         strip={false}
@@ -68,7 +68,7 @@ export function PaymentsPage() {
           { label: 'No UAU', value: sum(items.filter((p) => p.erpNumber !== null)) },
         ]}
       />
-      {orders.error && <Alert tone="warning" title="Não deu para consultar a situação dos APs no UAU">{(orders.error as Error).message}</Alert>}
+      {orders.error && <Alert tone="warning" title="Não deu para consultar a situação dos GPs no UAU">{(orders.error as Error).message}</Alert>}
       {list.error && <Alert tone="error" title={(list.error as Error).message} />}
       <Card>
         <CardHeader title="Processos" description="Clique num processo para ver os itens, as parcelas, a aprovação e os anexos." />
@@ -161,7 +161,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
           <span className="flex flex-wrap gap-1">
             {p.can.edit && <Button size="sm" variant="ghost" icon={<Pencil className="size-4" />} onClick={onEdit}>Editar</Button>}
             {p.can.edit && p.status === 'draft' && (
-              <Button size="sm" variant="primary" icon={<Upload className="size-4" />} loading={m.submit.isPending} onClick={() => m.submit.mutate(p.id)}>{p.competition ? 'Concluir AP' : 'Enviar para aprovação'}</Button>
+              <Button size="sm" variant="primary" icon={<Upload className="size-4" />} loading={m.submit.isPending} onClick={() => m.submit.mutate(p.id)}>{p.competition ? 'Concluir GP' : 'Enviar para aprovação'}</Button>
             )}
             {p.can.decide && (
               <>
@@ -196,7 +196,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
         {p.competition && (
           <p className="text-sm text-text-muted">
             Gerado pelo <Link className="font-medium text-primary hover:underline" to={`${workPath.competition(workId, p.competition.id)}?aba=contrato`}>{p.competition.code}</Link>.
-            {(p.status === 'draft' || p.status === 'rejected') && ' Dentro do saldo e dos preços aprovados no QC, “Concluir AP” já libera o envio ao UAU; acima deles, o AP vai para a alçada.'}
+            {(p.status === 'draft' || p.status === 'rejected') && ' Dentro do saldo e dos preços aprovados no QC, “Concluir GP” já libera o envio ao UAU; acima deles, o GP vai para a alçada.'}
             {p.status === 'approved' && !p.approvals.length && ' Vale a aprovação do QC.'}
           </p>
         )}

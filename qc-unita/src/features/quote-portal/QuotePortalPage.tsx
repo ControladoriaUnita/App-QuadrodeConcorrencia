@@ -2,7 +2,7 @@
  * Página do fornecedor no link de cotação (/cotacao/:token), sem login da Unità.
  *  1. Pede o código de 6 dígitos enviado ao e-mail do convite.
  *  2. Preenche o unitário de cada insumo do mapa ou marca "Não possuo", as condições comerciais e
- *     anexa a proposta em PDF. Pode corrigir e reenviar até a data limite.
+ *     anexa o arquivo da proposta (os dois obrigatórios para quem cota algum item). Pode corrigir e reenviar até a data limite.
  * Nunca mostra o orçamento da Unità nem os preços dos concorrentes.
  */
 import { useMemo, useRef, useState, type FormEvent } from 'react'
@@ -10,7 +10,7 @@ import { useParams } from 'react-router-dom'
 import { FileText, KeyRound, Mail, Paperclip, Send } from 'lucide-react'
 import type { QuotePortalDataDTO, QuotePortalTermsDTO } from '@shared/contracts'
 import { businessDaysFromStored, digitsOnly, VALIDITY_PAST_MESSAGE, validityInPast } from '@shared/domain/quote/proposal-terms'
-import { quoteSubmissionErrors, quoteTotal, todayInBrasilia, type QuoteLine } from '@shared/domain/quote/quote-portal'
+import { hasOffer, proposalErrors, quoteSubmissionErrors, quoteTotal, REQUIRED_TERMS, todayInBrasilia, type QuoteLine } from '@shared/domain/quote/quote-portal'
 import logoWhite from '@/assets/brand/logo-unita-white.png'
 import { Alert, Button, Card, CardBody, CardHeader, DecimalInput, Field, Input, Spinner, Textarea } from '@/components/ui'
 import { cn } from '@/utils/cn'
@@ -163,7 +163,10 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
       asLines,
     ),
     ...(validityPast ? [VALIDITY_PAST_MESSAGE] : []),
+    ...proposalErrors(asLines, terms, data.attachments.length),
   ]
+  const required = hasOffer(asLines)
+  const termError = (k: keyof typeof REQUIRED_TERMS) => (tried && required && !terms[k].trim() ? 'Preencha este campo.' : null)
   const total = useMemo(() => quoteTotal(data.items, asLines), [data.items, lines]) // eslint-disable-line react-hooks/exhaustive-deps
   const answered = asLines.filter((l) => l.unavailable || l.unitPrice !== null).length
   const missing = (id: string) => tried && !lines[id]!.unavailable && lines[id]!.unitPrice === null
@@ -287,9 +290,9 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
       </Card>
 
       <Card>
-        <CardHeader title="Condições comerciais" />
+        <CardHeader title="Condições comerciais" description={required ? 'Os campos com * são obrigatórios.' : undefined} />
         <CardBody className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Field label="Prazo de execução (dias úteis)">
+          <Field label="Prazo de execução (dias úteis)" required={required} error={termError('deliveryTerms')}>
             <Input
               inputMode="numeric"
               placeholder="Ex.: 20"
@@ -300,16 +303,16 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
               className="tabular"
             />
           </Field>
-          <Field label="Condição de pagamento">
+          <Field label="Condição de pagamento" required={required} error={termError('paymentTerms')}>
             <Input value={terms.paymentTerms} onChange={setTerm('paymentTerms')} disabled={!editable} maxLength={2000} />
           </Field>
-          <Field label="Forma de reajuste">
+          <Field label="Forma de reajuste" required={required} error={termError('readjustmentTerms')}>
             <Input value={terms.readjustmentTerms} onChange={setTerm('readjustmentTerms')} disabled={!editable} maxLength={2000} />
           </Field>
-          <Field label="Nº da proposta">
+          <Field label="Nº da proposta" hint="Sem número? Escreva S/N" required={required} error={termError('proposalRef') && 'Preencha este campo. Sem número? Escreva S/N.'}>
             <Input value={terms.proposalRef} onChange={setTerm('proposalRef')} disabled={!editable} maxLength={100} />
           </Field>
-          <Field label="Validade da proposta" hint="A partir de hoje" error={validityPast ? VALIDITY_PAST_MESSAGE : null}>
+          <Field label="Validade da proposta" hint="A partir de hoje" required={required} error={validityPast ? VALIDITY_PAST_MESSAGE : termError('proposalValidUntil')}>
             <Input
               type="date"
               min={today}
@@ -326,7 +329,7 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
       </Card>
 
       <Card>
-        <CardHeader title="Proposta em PDF" description="Anexe a proposta da sua empresa (PDF, até 20 MB)." />
+        <CardHeader title={required ? 'Arquivo da proposta *' : 'Arquivo da proposta'} description={`Anexe a proposta da sua empresa em qualquer formato, até 20 MB.${required ? ' Obrigatório para enviar a cotação.' : ''}`} />
         <CardBody className="grid gap-3">
           {data.attachments.length > 0 ? (
             <ul className="grid gap-1 text-sm">
@@ -339,14 +342,13 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
               ))}
             </ul>
           ) : (
-            <p className="text-sm text-text-muted">Nenhum arquivo anexado.</p>
+            <p className={cn('text-sm', tried && required ? 'text-error' : 'text-text-muted')}>Nenhum arquivo anexado.</p>
           )}
           {editable && (
             <div>
               <input
                 ref={fileRef}
                 type="file"
-                accept="application/pdf,.pdf"
                 className="hidden"
                 aria-label="Arquivo da proposta"
                 onChange={(e) => {
@@ -356,7 +358,7 @@ function QuoteFormBody({ token, data, justSent }: { token: string; data: QuotePo
                 }}
               />
               <Button variant="secondary" icon={<Paperclip className="size-4" />} loading={m.upload.isPending} onClick={() => fileRef.current?.click()}>
-                Anexar PDF
+                Anexar arquivo
               </Button>
             </div>
           )}

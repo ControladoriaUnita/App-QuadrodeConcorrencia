@@ -1,6 +1,6 @@
 /**
- * Aba "Pagamentos (AP)" do QC de material: no lugar do contrato, o quadro aprovado vira um saldo por
- * fornecedor e insumo, e cada AP gerado abate dele. Antes da aprovação, só os dados e o envio do QC.
+ * Aba "Ordens de compra" do QC de material: no lugar do contrato, o quadro aprovado vira um saldo por
+ * fornecedor e insumo, e cada GP gerado abate dele. Antes da aprovação, só os dados e o envio do QC.
  */
 import type { ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
@@ -27,11 +27,11 @@ export function QcPaymentsPanel({ competitionId, workId, qcSubmit, dataForm }: {
 
   return (
     <div className="grid gap-3">
-      <QcSubmitBar action={qcSubmit}>Este QC é de material: depois de aprovado, gera processos de pagamento (AP), não contrato.</QcSubmitBar>
+      <QcSubmitBar action={qcSubmit}>Este QC é de material: depois de aprovado, gera ordens de compra, não contrato.</QcSubmitBar>
       {create.error && <Alert tone="error" title={(create.error as Error).message} />}
       {!suppliers.length && (
         <Card>
-          <EmptyState title="Saldo disponível depois da aprovação" description="Com o QC aprovado, aparece aqui o saldo de cada fornecedor vencedor. Cada entrega ou nota vira um AP, até o saldo acabar." />
+          <EmptyState title="Saldo disponível depois da aprovação" description="Com o QC aprovado, aparece aqui o saldo de cada fornecedor vencedor. Cada entrega ou nota vira uma ordem de compra, até o saldo acabar." />
         </Card>
       )}
       {suppliers.map((s) => {
@@ -40,7 +40,7 @@ export function QcPaymentsPanel({ competitionId, workId, qcSubmit, dataForm }: {
           <Card key={s.id}>
             <CardHeader
               title={s.name}
-              description={`Aprovado no QC ${formatBRL(Decimal.sum(s.items.map((i) => Decimal.from(i.quantity).times(i.unitPrice))))} · em AP ${formatBRL(Decimal.sum(s.items.map((i) => i.usedAmount)))} · saldo ${formatBRL(left)}`}
+              description={`Aprovado no QC ${formatBRL(Decimal.sum(s.items.map((i) => Decimal.from(i.quantity).times(i.unitPrice))))} · em ordem de compra ${formatBRL(Decimal.sum(s.items.map((i) => i.usedAmount)))} · saldo ${formatBRL(left)}`}
               actions={canManage && (
                 <Button
                   size="sm"
@@ -53,7 +53,7 @@ export function QcPaymentsPanel({ competitionId, workId, qcSubmit, dataForm }: {
                     if (ap) navigate(`${workPath.payments(workId)}?p=${ap.id}`)
                   }}
                 >
-                  Gerar AP do saldo
+                  Gerar ordem de compra
                 </Button>
               )}
             />
@@ -62,7 +62,7 @@ export function QcPaymentsPanel({ competitionId, workId, qcSubmit, dataForm }: {
                 <thead>
                   <tr>
                     <th className={th}>Insumo</th>
-                    {['Preço aprovado', 'Aprovado', 'Em AP', 'Saldo', 'Saldo (R$)'].map((h) => <th key={h} className={cn(th, 'text-right')}>{h}</th>)}
+                    {['Preço aprovado', 'Aprovado', 'Em ordem de compra', 'Saldo', 'Saldo (R$)'].map((h) => <th key={h} className={cn(th, 'text-right')}>{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -87,7 +87,7 @@ export function QcPaymentsPanel({ competitionId, workId, qcSubmit, dataForm }: {
       })}
       {payments.length > 0 && (
         <Card>
-          <CardHeader title="APs deste QC" description="Cancelados e reprovados devolvem o saldo." />
+          <CardHeader title="Ordens de compra deste QC" description="Ficam no Gerador de processos (GP). Canceladas e reprovadas devolvem o saldo." />
           <ul className="grid gap-1 p-4 text-sm">
             {payments.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center gap-3">

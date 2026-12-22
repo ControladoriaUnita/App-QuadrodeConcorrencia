@@ -45,7 +45,7 @@ export function BackupPage() {
     <div>
       <PageHeader
         title="Backup SharePoint"
-        description="Tudo é gravado também numa pasta do SharePoint, separado por obra: concorrências e contratos, medições, Assistente de Pagamentos, aditivos, distratos e fora de escopo, com anexos, aprovações e histórico de alterações. Nada é apagado lá."
+        description="Tudo é gravado também numa pasta do SharePoint, separado por obra: concorrências e contratos, medições, Gerador de Processos, aditivos, distratos e fora de escopo, com anexos, aprovações e histórico de alterações. Nada é apagado lá."
       />
       {!isAdmin && <Alert tone="info">Só o administrador vê e altera o backup.</Alert>}
       {status.error && <Alert tone="error" title={status.error.message} />}

@@ -20,8 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v90 |
-| dev | v90 |
+| produção | v91 |
+| dev | v91 |
+
+## v91 — produção (2026-12-22)
+
+- **Link de cotação: proposta completa é obrigatória.** Quem cota algum item só envia com o arquivo da proposta e as condições comerciais (prazo, pagamento, reajuste, nº e validade). Quem marca "Não possuo" em tudo pode enviar sem eles. Migration 044.
+  - O arquivo pode ser de qualquer formato, até 20 MB, menos programas e scripts.
+- **Assistente de Pagamentos agora é Gerador de processos (GP).** Os códigos passam de AP-001 para GP-001, com a mesma numeração. Na concorrência de material, a aba é "Ordens de compra" e o botão é "Gerar ordem de compra". Migration 043.
+  - Continuam com o nome antigo: o que já foi ao UAU, as pastas de backup já criadas no SharePoint e o endereço da página.
 
 ## v90 — produção (2026-12-22)
 

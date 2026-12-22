@@ -3,7 +3,7 @@
  * Valores decimais trafegam SEMPRE como string ("1234.5600").
  */
 import { z } from 'zod'
-import { BUSINESS_DAYS_MESSAGE, BUSINESS_DAYS_PATTERN } from '../domain/quote/proposal-terms'
+import { BUSINESS_DAYS_MESSAGE, BUSINESS_DAYS_PATTERN, EXECUTABLE_MESSAGE, isExecutable } from '../domain/quote/proposal-terms'
 import { STOCK_OR_DELIVERY } from '../domain/payment/payment'
 
 // ----------------------------------------------------------------------------- primitivos
@@ -297,9 +297,9 @@ export interface BudgetLineUsageDTO extends BudgetLineDTO {
   balanceShare: string
   /** Verba já puxada da linha */
   committedValue: string
-  /** competitionId/competitionCode = processo do Assistente de Pagamentos quando category = 'payment' */
+  /** competitionId/competitionCode = processo do Gerador de Processos quando category = 'payment' */
   usage: { competitionId: string; competitionCode: string; category: CommitmentCategory | 'payment'; quantity: string; share: string; budgetValue: string
-    /** AP gerado por um QC: o valor dele na linha e o QC que já comprometeu a verba (budgetValue traz só o que passar dela) */
+    /** GP gerado por um QC: o valor dele na linha e o QC que já comprometeu a verba (budgetValue traz só o que passar dela) */
     fromQc?: { code: string; amount: string } }[]
 }
 
@@ -1296,7 +1296,7 @@ export interface ApprovalInboxDTO {
   contracts: ContractListItemDTO[]
   /** Aditivos e distratos em que é a vez do usuário decidir */
   addenda: { id: string; kind: AddendumKind; number: number; contractId: string; contractCode: string; workId: string; workCode: string; supplierName: string; total: string; stepName: string }[]
-  /** Processos do Assistente de Pagamentos em que é a vez do usuário decidir */
+  /** Processos do Gerador de Processos em que é a vez do usuário decidir */
   payments: { id: string; workId: string; workCode: string; code: string; supplierName: string | null; total: string; stepName: string }[]
   /** Medições de contrato em que é a vez do usuário decidir */
   measurements: { id: string; workId: string; workCode: string; contractNumber: number; number: number; total: string; stepName: string }[]
@@ -1654,8 +1654,9 @@ export type QuoteSubmitInput = z.infer<typeof quoteSubmitSchema>
 
 export const QUOTE_ATTACHMENT_MAX_BYTES = 20 * 1024 * 1024
 const quoteFile = {
-  fileName: z.string().trim().min(1).max(200),
-  mimeType: z.literal('application/pdf', { errorMap: () => ({ message: 'Envie a proposta em PDF.' }) }),
+  fileName: z.string().trim().min(1).max(200).refine((n) => !isExecutable(n), EXECUTABLE_MESSAGE),
+  // Qualquer formato: o que não está na lista do bucket sobe como binário genérico (migration 044)
+  mimeType: z.enum([...ATTACHMENT_MIME_TYPES, 'application/octet-stream']),
   sizeBytes: z.number().int().positive().max(QUOTE_ATTACHMENT_MAX_BYTES, 'Arquivo acima de 20 MB.'),
 }
 export const quoteUploadSchema = z.object(quoteFile)
@@ -1787,7 +1788,7 @@ export interface BackupStatusDTO {
   errors: { folderPath: string; message: string; at: string; attempts: number }[]
 }
 
-// ----------------------------------------------------------------------------- assistente de pagamentos
+// ----------------------------------------------------------------------------- gerador de processos
 export const PAYMENT_KINDS = ['general', 'planned', 'asset', 'site_cash'] as const
 export type PaymentStatus = 'draft' | 'submitted' | 'approved' | 'rejected' | 'cancelled'
 
@@ -1800,23 +1801,23 @@ export interface PaymentItemDTO {
   packageCode: string | null
   quantity: string
   amount: string
-  /** AP gerado por QC de material: insumo do QC de onde o item sai (shared/domain/payment/qc-purchase.ts) */
+  /** GP gerado por QC de material: insumo do QC de onde o item sai (shared/domain/payment/qc-purchase.ts) */
   qcKey?: string | null
 }
 
-/** Situação do AP no UAU, lida na hora: a ordem de compra (OC) dele, o que falta entregar e o pagamento */
+/** Situação do GP no UAU, lida na hora: a ordem de compra (OC) dele, o que falta entregar e o pagamento */
 export interface PaymentOrderDTO {
   orderNumber: number | null
-  /** missing: o processo não existe mais no UAU; untracked: AP sem estoque e sem acompanhar entrega */
+  /** missing: o processo não existe mais no UAU; untracked: GP sem estoque e sem acompanhar entrega */
   delivery: 'waiting' | 'partial' | 'done' | 'untracked' | 'missing'
   /** Saldo da OC em R$ */
   pendingAmount: string
   items: { code: string; description: string; unit: string; ordered: string; amount: string; delivered: string; pending: string; pendingAmount: string }[]
-  /** Processos em que o UAU dividiu a OC (um por entrega); só na leitura de um AP */
+  /** Processos em que o UAU dividiu a OC (um por entrega); só na leitura de um GP */
   processes: { number: number; amount: string; pending: boolean; installments: { dueOn: string | null; amount: string; invoice: string | null; status: 'open' | 'issuing' | 'paid' | 'bank' }[] }[]
 }
 
-/** Saldo de compra do QC de material aprovado e os APs que saíram dele */
+/** Saldo de compra do QC de material aprovado e os GPs que saíram dele */
 export interface QcPaymentsDTO {
   suppliers: {
     id: string
@@ -1899,7 +1900,7 @@ export const savePaymentSchema = z.object({
   items: z
     .array(
       z.object({
-        /** Linha do orçamento; no AP de um QC, a chave do insumo do QC (código + descrição) */
+        /** Linha do orçamento; no GP de um QC, a chave do insumo do QC (código + descrição) */
         lineKey: z.string().trim().min(1).max(2500),
         quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
         amount: nonNegativeDecimal('Valor não pode ser negativo'),

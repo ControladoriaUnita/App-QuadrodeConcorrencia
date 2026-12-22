@@ -279,17 +279,17 @@ async function recomputeWithData(repos: Repositories, competitionId: string, rev
   return { map, data }
 }
 
-/** Material termina em AP e mão de obra em contrato: a troca cancela o contrato ainda em rascunho e não deixa AP órfão */
+/** Material termina em GP e mão de obra em contrato: a troca cancela o contrato ainda em rascunho e não deixa GP órfão */
 async function switchRequestKind(repos: Repositories, ctx: RequestContext, competitionId: string, next: 'material' | 'labor' | null) {
   const { competition } = (await repos.competitions.getData(competitionId))!
   if (competition.requestKind === next) return
   if (competition.requestKind === 'material' && (await repos.payments.list({ competitionId })).some((p) => p.status !== 'cancelled' && p.status !== 'rejected')) {
-    throw new DomainError('REQUEST_KIND_PAYMENTS', 'Este QC já gerou processos de pagamento: cancele-os antes de trocar o tipo do pedido.')
+    throw new DomainError('REQUEST_KIND_PAYMENTS', 'Este QC já gerou ordens de compra: cancele-as antes de trocar o tipo do pedido.')
   }
   if (next !== 'material' || !can(ctx.actor, 'contract.manage', competition.workId)) return
   const active = (await repos.contracts.list({ competitionId })).filter((c) => c.status !== 'cancelled')
   if (active.some((c) => c.status !== 'draft')) return
-  for (const c of active) await repos.contracts.update(c.id, { status: 'cancelled', cancelReason: 'O QC passou a ser de material: gera processos de pagamento (AP), não contrato.' })
+  for (const c of active) await repos.contracts.update(c.id, { status: 'cancelled', cancelReason: 'O QC passou a ser de material: gera ordens de compra, não contrato.' })
 }
 
 export async function updateRevision(repos: Repositories, ctx: RequestContext, revisionId: string, input: UpdateRevisionInput) {

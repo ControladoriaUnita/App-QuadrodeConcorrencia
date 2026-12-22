@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { beforeDeadline, inviteStatus, maskEmail, portalLockReason, quoteSubmissionErrors, quoteTotal, todayInBrasilia } from './quote-portal'
+import { beforeDeadline, inviteStatus, maskEmail, portalLockReason, proposalErrors, quoteSubmissionErrors, quoteTotal, todayInBrasilia } from './quote-portal'
 
 const at = (iso: string) => new Date(iso)
 
@@ -63,6 +63,21 @@ describe('envio da cotação', () => {
       [{ itemId: 'a', unitPrice: '10.5', unavailable: false }, { itemId: 'b', unitPrice: null, unavailable: true }],
     )
     expect(t.toFixed(2)).toBe('21.00')
+  })
+})
+
+describe('condições comerciais e arquivo da proposta', () => {
+  const quoted = [{ itemId: 'a', unitPrice: '10', unavailable: false }]
+  const terms = { deliveryTerms: '15', paymentTerms: '28 ddl', readjustmentTerms: 'Fixo', proposalRef: 'S/N', proposalValidUntil: '2027-01-30' }
+  it('completos: pode enviar', () => expect(proposalErrors(quoted, terms, 1)).toEqual([]))
+  it('diz o que falta; só espaços conta como vazio; observações são livres', () => {
+    expect(proposalErrors(quoted, { ...terms, paymentTerms: '  ', proposalRef: null }, 0)).toEqual([
+      'Preencha as condições comerciais: Condição de pagamento, Nº da proposta.',
+      'Anexe o arquivo da proposta.',
+    ])
+  })
+  it('"Não possuo" em tudo é recusa: não exige proposta', () => {
+    expect(proposalErrors([{ itemId: 'a', unitPrice: null, unavailable: true }], {}, 0)).toEqual([])
   })
 })
 

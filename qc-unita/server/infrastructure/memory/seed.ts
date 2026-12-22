@@ -60,8 +60,8 @@ const PERMISSIONS: Record<string, string> = {
   'budget.import': 'Importar orçamento (Excel) da obra',
   'out_of_scope.manage': 'Lançar custos fora de escopo da obra',
   'contract.planning': 'Editar os vínculos de planejamento (IP) dos itens do contrato',
-  'payment.read': 'Ver o Assistente de Pagamentos',
-  'payment.manage': 'Lançar processos no Assistente de Pagamentos',
+  'payment.read': 'Ver o Gerador de Processos',
+  'payment.manage': 'Lançar processos no Gerador de Processos',
   'measurement.manage': 'Lançar medições de contrato',
 }
 const ALL_PERMS = Object.keys(PERMISSIONS)
@@ -145,7 +145,7 @@ async function seed(db: MemoryDb) {
   flow('deviation', 'Desvio de custo ou quantidade', null, [['Diretor responsável (desvio)', 'director', null, true]])
   flow('addendum', 'Aditivo / distrato', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   flow('deadline', 'Aditivo de prazo contratual', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
-  flow('payment', 'Assistente de pagamento (padrão)', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
+  flow('payment', 'Gerador de processos (padrão)', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   flow('measurement', 'Medição de contrato (padrão)', null, [['Gerente / Coordenador de Obra', 'manager', null, false]])
   for (const [code, name] of CONTRACT_TYPES) db.put('contract_types', { id: uid(), code, name, directBilling: code === 'CTD04' || code === 'CTD10' })
 

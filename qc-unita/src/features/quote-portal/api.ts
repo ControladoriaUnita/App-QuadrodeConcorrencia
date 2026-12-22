@@ -4,6 +4,7 @@
  */
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ApiErrorBody, QuotePortalDataDTO, QuotePortalStateDTO, QuoteSubmitInput } from '@shared/contracts'
+import { mimeOf } from '@/features/attachments/api'
 import { ApiError } from '@/lib/api'
 
 async function portalApi<T>(token: string, path: string, init: { method?: string; body?: unknown } = {}): Promise<T> {
@@ -48,7 +49,7 @@ export function usePortalMutations(token: string) {
     }),
     upload: useMutation({
       mutationFn: async (file: File) => {
-        const meta = { fileName: file.name, mimeType: file.type || 'application/pdf', sizeBytes: file.size }
+        const meta = { fileName: file.name, mimeType: mimeOf(file) ?? 'application/octet-stream', sizeBytes: file.size }
         const ticket = await portalApi<{ storagePath: string; uploadUrl: string; headers: Record<string, string> }>(token, '/anexos/envio', { method: 'POST', body: meta })
         const put = await fetch(ticket.uploadUrl, { method: 'PUT', headers: ticket.headers, body: file })
         if (!put.ok) throw new Error('Não foi possível enviar o arquivo. Tente de novo.')

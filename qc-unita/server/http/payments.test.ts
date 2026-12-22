@@ -1,5 +1,5 @@
 /**
- * Assistente de Pagamentos pela API (modo memória): lançamento ligado a linhas do orçamento,
+ * Gerador de Processos pela API (modo memória): lançamento ligado a linhas do orçamento,
  * consumo da verba com selo próprio, aprovação pelo fluxo "payment", trava do envio ao UAU e o
  * envio com um ERP simulado.
  */
@@ -50,7 +50,7 @@ beforeAll(async () => {
   supplierId = (await call<{ id: string; isPlaceholder?: boolean }[]>('GET', '/suppliers')).data.find((s) => !s.isPlaceholder)!.id
 })
 
-describe('assistente de pagamentos', () => {
+describe('gerador de processos', () => {
   it('pendências: fornecedor, itens, parcelas que fecham com o total e data de entrega', () => {
     const ok = { supplierId: 's', controlStock: false, trackDelivery: false, deliveryOn: '2027-01-05', items: [{ code: 'IM1', amount: '10', quantity: '1' }], installments: [{ dueOn: '2027-01-01', amount: '10' }] }
     expect(paymentIssues(ok)).toEqual([])
@@ -60,11 +60,11 @@ describe('assistente de pagamentos', () => {
     expect(paymentIssues({ ...ok, installments: [{ dueOn: '2027-01-01', amount: '9' }] })[0]).toMatch(/somam 9\.00 e os itens 10\.00/)
   })
 
-  it('lança com dados da linha do orçamento e o valor consome a verba da linha com o selo AP', async () => {
+  it('lança com dados da linha do orçamento e o valor consome a verba da linha com o selo GP', async () => {
     const r = await call<{ id: string; number: number }>('POST', `/works/${work}/payments`, input())
     expect(r.status).toBe(201)
     const p = (await list()).items.find((x) => x.id === r.data.id)!
-    expect(p).toMatchObject({ code: `AP-${String(r.data.number).padStart(3, '0')}`, status: 'draft', total: '150.0000', can: { edit: true, decide: false, send: false } })
+    expect(p).toMatchObject({ code: `GP-${String(r.data.number).padStart(3, '0')}`, status: 'draft', total: '150.0000', can: { edit: true, decide: false, send: false } })
     expect(p.items[0]).toMatchObject({ code: line.code, packageCode: line.packageCode, amount: '150.0000' })
 
     const after = (await call<BudgetLineUsageDTO[]>('GET', `/works/${work}/budget-lines`)).data.find((l) => l.lineKey === line.lineKey)!

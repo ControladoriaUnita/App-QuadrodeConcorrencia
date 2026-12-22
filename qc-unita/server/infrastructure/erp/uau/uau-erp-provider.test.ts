@@ -451,7 +451,7 @@ describe('UauERPProvider.readPaymentOrders', () => {
 
 describe('UauERPProvider.pushPayment', () => {
   const payload = {
-    company: '2', work: 'CTEST', supplierCode: '5030', processType: 1, itemType: 0, controlStock: true, trackDelivery: true, deliveryOn: '2027-01-20', notes: 'AP-001',
+    company: '2', work: 'CTEST', supplierCode: '5030', processType: 1, itemType: 0, controlStock: true, trackDelivery: true, deliveryOn: '2027-01-20', notes: 'GP-001',
     items: [{ code: 'IM00012', description: 'Cimento CP II-32 - (NBR 11578)', unit: 'kg', quantity: '3', amount: '100.00', planningCode: 'IP00101' }],
     installments: [{ dueOn: '2027-01-10', amount: '100.00', invoice: { number: '123', series: '1', kind: 'NF', scope: 0, electronic: true, key: null }, barcode: null }],
     files: [{ fileName: 'NF 123.pdf', read: async () => new TextEncoder().encode('pdf') }],
@@ -485,7 +485,7 @@ describe('UauERPProvider.pushPayment', () => {
     const body = sent.find((s) => s.route === 'ProcessoPagamento/GerarProcesso')!.body
     expect(body).toMatchObject({
       Empresa: 2, Obra: 'CTEST', CodigoFornecedor: 5030, TipoProcesso: 1, TipoItem: 0, ControlarEstoque: 1, AcompanhaEntrega: 1, DataPrevisaoEntrega: '2027-01-20T00:00:00',
-      Parcelas: [{ Datavencimento: '2027-01-10T00:00:00', Valor: 100, ObservacaoPagamento: 'AP-001', DocumentoFiscal: { NumeroNota: 123, SerieNota: '1', EspecieNota: 'NF', TipoNota: 0, NFEletronica: 1 } }],
+      Parcelas: [{ Datavencimento: '2027-01-10T00:00:00', Valor: 100, ObservacaoPagamento: 'GP-001', DocumentoFiscal: { NumeroNota: 123, SerieNota: '1', EspecieNota: 'NF', TipoNota: 0, NFEletronica: 1 } }],
       Anexos: [{ Arquivo: 'cGRm', Nome: 'NF 123', Extensao: 'pdf' }],
     })
     const item = (body.Itens as Record<string, unknown>[])[0]!

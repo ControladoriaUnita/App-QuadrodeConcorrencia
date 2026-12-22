@@ -23,7 +23,7 @@ const KIND_HINT: Record<ApprovalFlowKind, string> = {
   deviation: 'Entra no fim do fluxo da contratação quando alguma linha do mapa tem desvio de preço ou de quantidade.',
   addendum: 'Aditivos (inclusive com remanejamento) e distratos, na tela de Contratos.',
   deadline: 'Aditivo só de prazo (sem itens, com nova data de término).',
-  payment: 'Processos do Assistente de Pagamentos. Ligue cada etapa a um cargo e, se quiser, a uma alçada mínima em R$.',
+  payment: 'Processos lançados no Gerador de Processos. Ligue cada etapa a um cargo e, se quiser, a uma alçada mínima em R$.',
   measurement: 'Medições de contrato, antes de irem ao UAU. Ligue cada etapa a um cargo e, se quiser, a uma alçada mínima em R$.',
 }
 
@@ -247,7 +247,7 @@ function FlowDialog({ config, flow, kind, saving, error, onClose, onSave }: {
             </Select>
           </Field>
         </div>
-        {/* O Assistente de Pagamentos não tem origem, tipo nem diretor: vale só a alçada das etapas */}
+        {/* O Gerador de Processos não tem origem, tipo nem diretor: vale só a alçada das etapas */}
         {kind !== 'payment' && kind !== 'measurement' && <div className="grid gap-3 sm:grid-cols-3">
           <Field label="Origem do pedido">
             <Select value={origin} onChange={(e) => setOrigin(e.target.value as RequestOrigin | '')}>

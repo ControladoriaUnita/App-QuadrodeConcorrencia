@@ -43,7 +43,21 @@ test('fornecedor responde a cotação pelo link e o mapa recebe os preços', asy
   await expect(prazo).toHaveValue('20')
   // Validade da proposta: a partir de hoje
   await expect(page.getByLabel('Validade da proposta')).toHaveAttribute('min', /^\d{4}-\d{2}-\d{2}$/)
-  await page.getByRole('button', { name: /Enviar cotação|Reenviar cotação/ }).click()
+  // Sem o arquivo e as condições comerciais não envia, e diz o que falta
+  for (const campo of ['Condição de pagamento', 'Forma de reajuste', 'Nº da proposta', 'Validade da proposta']) await page.getByLabel(campo).fill('')
+  const enviar = page.getByRole('button', { name: /Enviar cotação|Reenviar cotação/ })
+  await enviar.click()
+  await expect(page.getByText(/Preencha as condições comerciais: Condição de pagamento, .*Anexe o arquivo da proposta\./)).toBeVisible()
+  await page.screenshot({ path: 'test-results/cotacao-obrigatorios.png', fullPage: true })
+  await page.getByLabel('Condição de pagamento').fill('28 ddl')
+  await page.getByLabel('Forma de reajuste').fill('Fixo')
+  await page.getByLabel('Nº da proposta').fill('S/N')
+  await page.getByLabel('Validade da proposta').fill('2099-12-31')
+  // Qualquer formato de arquivo; anexar não apaga o que já foi digitado
+  await page.getByLabel('Arquivo da proposta').setInputFiles({ name: 'Proposta.dwg', mimeType: '', buffer: Buffer.from('dwg') })
+  await expect(page.getByText('Proposta.dwg')).toBeVisible()
+  await expect(page.getByLabel('Condição de pagamento')).toHaveValue('28 ddl')
+  await enviar.click()
   await expect(page.getByText('Cotação enviada')).toBeVisible()
 
   // --- de volta à Unità: o mapa mostra "não possui" e a aba Fornecedores, "Respondeu"

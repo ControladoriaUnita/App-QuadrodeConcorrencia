@@ -376,7 +376,7 @@ route('POST', '/measurements/:id/decide', async ({ repos, ctx, params, body }) =
   measurements.decideMeasurement(repos, ctx, parse(uuidParam, params.id), parse(decideAddendumSchema, await body())))
 route('POST', '/measurements/:id/erp', async ({ repos, ctx, params, body }) =>
   measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(sendMeasurementSchema, await body()).planningMonth))
-// Assistente de Pagamentos
+// Gerador de Processos
 route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))
 route('GET', '/works/:id/payments/erp', async ({ repos, ctx, params }) => paymentOrders.listPaymentOrders(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('GET', '/payments/:id/erp', async ({ repos, ctx, params }) => paymentOrders.getPaymentOrder(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))

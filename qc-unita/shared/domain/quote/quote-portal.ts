@@ -5,8 +5,9 @@
  *  - O fornecedor só altera a cotação enquanto a revisão corrente do QC está em rascunho e ele
  *    ainda participa dela; depois disso o link mostra o que foi enviado, só para leitura.
  *  - Ao enviar, cada insumo precisa de um unitário OU da marcação "Não possuo" (nunca os dois).
+ *  - Quem cota ao menos um insumo também precisa das condições comerciais e do arquivo da proposta.
  */
-import type { QuoteInviteStatus, RevisionStatus } from '../../contracts'
+import type { QuoteInviteStatus, QuotePortalTermsDTO, RevisionStatus } from '../../contracts'
 import { Decimal } from '../decimal'
 import { lineTotal } from '../competition/best-condition'
 
@@ -81,6 +82,28 @@ export function quoteSubmissionErrors(itemIds: string[], lines: QuoteLine[]): st
   if (both) errors.push(`${both} insumo(s) com preço e "Não possuo" ao mesmo tempo. Escolha um dos dois.`)
   if (missing) errors.push(`Falta o preço de ${missing} insumo(s). Informe o unitário ou marque "Não possuo".`)
   return errors
+}
+
+/** Condições comerciais obrigatórias no envio (as observações gerais são livres) */
+export const REQUIRED_TERMS = {
+  deliveryTerms: 'Prazo de execução',
+  paymentTerms: 'Condição de pagamento',
+  readjustmentTerms: 'Forma de reajuste',
+  proposalRef: 'Nº da proposta',
+  proposalValidUntil: 'Validade da proposta',
+} as const satisfies Partial<Record<keyof QuotePortalTermsDTO, string>>
+
+/** Quem marcou "Não possuo" em tudo está recusando a cotação: não tem proposta para anexar */
+export const hasOffer = (lines: QuoteLine[]) => lines.some((l) => !l.unavailable)
+
+/** O que falta além dos preços: condições comerciais e o arquivo da proposta (vazio = pode gravar) */
+export function proposalErrors(lines: QuoteLine[], terms: Partial<Record<keyof QuotePortalTermsDTO, string | null>>, attachments: number): string[] {
+  if (!hasOffer(lines)) return []
+  const missing = (Object.keys(REQUIRED_TERMS) as (keyof typeof REQUIRED_TERMS)[]).filter((k) => !terms[k]?.trim()).map((k) => REQUIRED_TERMS[k])
+  return [
+    ...(missing.length ? [`Preencha as condições comerciais: ${missing.join(', ')}.`] : []),
+    ...(attachments ? [] : ['Anexe o arquivo da proposta.']),
+  ]
 }
 
 /** Total da proposta: Σ unitário × quantidade dos insumos cotados (mesma conta do mapa) */

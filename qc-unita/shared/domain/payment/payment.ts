@@ -1,5 +1,5 @@
 /**
- * Assistente de Pagamentos: processo de pagamento da obra, ligado a linhas do orçamento.
+ * Gerador de Processos: processo de pagamento da obra, ligado a linhas do orçamento.
  *
  *   draft ──submit──▶ submitted ──etapas do fluxo "payment"──▶ approved ──Enviar ao UAU──▶ (nº do processo)
  *                                                         └──▶ rejected
@@ -27,7 +27,7 @@ export const INVOICE_SCOPES = { state: 'Estadual (produto)', city: 'Municipal (s
 export type InvoiceScope = keyof typeof INVOICE_SCOPES
 export const INVOICE_SCOPE_CODE: Record<InvoiceScope, number> = { state: 0, city: 1, mixed: 2 }
 
-export const paymentCode = (number: number) => `AP-${String(number).padStart(3, '0')}`
+export const paymentCode = (number: number) => `GP-${String(number).padStart(3, '0')}`
 
 export interface PaymentLike {
   supplierId: string | null

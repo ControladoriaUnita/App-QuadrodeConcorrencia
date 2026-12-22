@@ -137,7 +137,7 @@ export interface ErpMeasurementPayload {
   lines: { item: number; code: string; quantity: string; sequence: string | null; structureItem: string | null; trackingCode: number | null }[]
 }
 
-/** Processo de pagamento do Assistente de Pagamentos (ProcessoPagamento/GerarProcesso no UAU) */
+/** Processo de pagamento do Gerador de Processos (ProcessoPagamento/GerarProcesso no UAU) */
 export interface ErpPaymentPayload {
   company: string
   work: string

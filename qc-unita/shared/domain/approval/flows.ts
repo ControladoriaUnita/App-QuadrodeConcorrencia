@@ -7,7 +7,7 @@
  *  - deviation: desvio de custo ou quantidade. Não se escolhe: quando o mapa tem desvio em alguma
  *    linha, as etapas dele entram no fim do plano da contratação.
  *  - addendum: aditivo / distrato; deadline: aditivo só de prazo. Vêm da tela de Contratos.
- *  - payment: processo do Assistente de Pagamentos (só alçada e cargos; sem origem, tipo ou diretor).
+ *  - payment: processo do Gerador de Processos (só alçada e cargos; sem origem, tipo ou diretor).
  *
  * Regras
  *  - Critério null = qualquer. Um critério preenchido precisa ser igual ao do pedido.
@@ -32,7 +32,7 @@ export const FLOW_KIND_LABEL: Record<FlowKind, string> = {
   deviation: 'Desvio de custo ou quantidade',
   addendum: 'Aditivo / distrato',
   deadline: 'Aditivo de prazo contratual',
-  payment: 'Assistente de pagamento',
+  payment: 'Gerador de processos',
   measurement: 'Medição de contrato',
 }
 

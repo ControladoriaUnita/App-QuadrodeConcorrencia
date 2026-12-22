@@ -1,6 +1,6 @@
 /**
- * QC de material: em vez de contrato, gera APs (Assistente de Pagamentos) até o saldo aprovado.
- * O saldo é o da revisão aprovada, por fornecedor e insumo, menos os APs ativos do QC.
+ * QC de material: em vez de contrato, gera GPs (Gerador de Processos) até o saldo aprovado.
+ * O saldo é o da revisão aprovada, por fornecedor e insumo, menos os GPs ativos do QC.
  */
 import type { QcPaymentsDTO, SavePaymentInput } from '../../../shared/contracts'
 import { buildQcMap } from '../../../shared/domain/competition/qc-map'
@@ -58,25 +58,25 @@ async function currentIps(repos: Repositories, workId: string) {
   return new Map(lines.map((l) => [l.lineKey ?? '', l.packageCode]))
 }
 
-/** Rascunho de AP com todo o saldo do fornecedor; quem lança ajusta para a entrega ou nota da vez */
+/** Rascunho de GP com todo o saldo do fornecedor; quem lança ajusta para a entrega ou nota da vez */
 export async function createQcPayment(repos: Repositories, ctx: RequestContext, competitionId: string, supplierId: string) {
   const data = await repos.competitions.getData(competitionId)
   if (!data) throw notFound('Concorrência')
   const { workId, requestKind } = data.competition
   requirePermission(ctx, 'payment.manage', workId)
-  if (requestKind !== 'material') throw new DomainError('QC_PAYMENT_KIND', 'Só o QC de material gera processo de pagamento.')
+  if (requestKind !== 'material') throw new DomainError('QC_PAYMENT_KIND', 'Só o QC de material gera ordem de compra.')
   if ((await repos.contracts.list({ competitionId })).some((c) => c.status !== 'cancelled')) {
-    throw new DomainError('QC_PAYMENT_CONTRACT', 'Este QC já tem solicitação de contrato. Cancele-a para gerar processos de pagamento.')
+    throw new DomainError('QC_PAYMENT_CONTRACT', 'Este QC já tem solicitação de contrato. Cancele-a para gerar ordens de compra.')
   }
   const purchase = (await approvedPurchases(repos, competitionId)).find((p) => p.supplierId === supplierId)
-  if (!purchase) throw new DomainError('QC_PAYMENT_NOT_APPROVED', 'O processo de pagamento sai do QC aprovado, para um fornecedor vencedor.')
+  if (!purchase) throw new DomainError('QC_PAYMENT_NOT_APPROVED', 'A ordem de compra sai do QC aprovado, para um fornecedor vencedor.')
   const used = usedOf(await repos.payments.list({ competitionId }), supplierId, ['draft', 'submitted', 'approved'])
   const ips = await currentIps(repos, workId)
   const items = purchase.items.flatMap((i) => {
     const left = i.quantity.minus(used.get(i.key)?.quantity ?? Decimal.ZERO)
     return left.isPositive() ? purchaseRows(i, left, left.times(i.unitPrice).round(2), ips) : []
   })
-  if (!items.length) throw new DomainError('QC_PAYMENT_NO_BALANCE', 'Todo o saldo deste fornecedor já está em processos de pagamento.')
+  if (!items.length) throw new DomainError('QC_PAYMENT_NO_BALANCE', 'Todo o saldo deste fornecedor já está em ordens de compra.')
   const total = paymentTotal(items).toDb()
   return repos.payments.create(
     workId,
@@ -88,7 +88,7 @@ export async function createQcPayment(repos: Repositories, ctx: RequestContext, 
   )
 }
 
-/** Itens do AP do QC a partir do que foi digitado por insumo (lineKey = chave do insumo no QC) */
+/** Itens do GP do QC a partir do que foi digitado por insumo (lineKey = chave do insumo no QC) */
 export async function qcPaymentItems(repos: Repositories, p: PaymentRecord, input: SavePaymentInput['items']) {
   const purchase = (await approvedPurchases(repos, p.competitionId!)).find((x) => x.supplierId === p.supplierId)
   const byKey = new Map(purchase?.items.map((i) => [i.key, i]))
@@ -101,7 +101,7 @@ export async function qcPaymentItems(repos: Repositories, p: PaymentRecord, inpu
 }
 
 /**
- * No envio: itens com o IP atual e se o AP cabe no saldo aprovado (aí vale a aprovação do QC).
+ * No envio: itens com o IP atual e se o GP cabe no saldo aprovado (aí vale a aprovação do QC).
  * shortcut: dois envios no mesmo instante leem o mesmo saldo; travar no banco se acontecer.
  */
 export async function checkQcPayment(repos: Repositories, p: PaymentRecord) {
@@ -112,7 +112,7 @@ export async function checkQcPayment(repos: Repositories, p: PaymentRecord) {
   return { items, within: withinPurchase(purchase.items, ap, used) }
 }
 
-/** QC aprovado com AP aprovado aparece como contratado; sem nenhum, volta à situação da revisão */
+/** QC aprovado com GP aprovado aparece como contratado; sem nenhum, volta à situação da revisão */
 export async function syncQcStatus(repos: Repositories, competitionId: string | null) {
   const data = competitionId ? await repos.competitions.getData(competitionId) : null
   if (!data) return

@@ -2,7 +2,7 @@ import { abrirQc, expect, nav, test } from './fixtures'
 
 const usuario = (n: number) => ({ 'x-demo-user': `00000000-0000-4000-8000-00000000000${n}` })
 
-test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({ page }) => {
+test('QC de material: aprovado, gera GP do saldo no lugar do contrato', async ({ page }) => {
   await abrirQc(page, 'Pavimentação externa e passeio')
   const id = page.url().match(/\/qc\/([^/?]+)/)![1]
   const qc = async () => (await page.request.get(`/api/competitions/${id}`, { headers: usuario(2) })).json()
@@ -23,7 +23,7 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   await page.getByRole('button', { name: 'Salvar' }).click()
 
   // A aba do contrato dá lugar à dos pagamentos, com o envio do QC
-  await page.getByRole('tab', { name: /Pagamentos \(AP\)/ }).click()
+  await page.getByRole('tab', { name: /Ordens de compra/ }).click()
   await expect(page.getByRole('tab', { name: /Solicitação de contrato/ })).toHaveCount(0)
   await expect(page.getByText('Saldo disponível depois da aprovação')).toBeVisible()
 
@@ -32,7 +32,7 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   // Na suíte completa o 22 já deixou este QC em revisão, e a revisão é enviada pelo mapa
   if (number > 0) await page.getByRole('tab', { name: /Mapa de cotação/ }).click()
   await expect(page.getByRole('button', { name: number > 0 ? 'Enviar revisão para aprovação' : 'Enviar QC para aprovação' })).toBeVisible()
-  await page.getByRole('tab', { name: /Pagamentos \(AP\)/ }).click()
+  await page.getByRole('tab', { name: /Ordens de compra/ }).click()
   const envio = await page.request.post(`/api/revisions/${rid}/submit`, { headers: usuario(2), data: {} })
   expect(envio.status(), await envio.text()).toBe(200)
   for (const a of (await qc()).approvals) {
@@ -44,7 +44,8 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   expect((await qc()).revision.status).toBe('approved')
 
   await page.reload()
-  await page.getByRole('button', { name: 'Gerar AP do saldo' }).click()
+  await page.screenshot({ path: 'test-results/qc-ordens.png', fullPage: true })
+  await page.getByRole('button', { name: 'Gerar ordem de compra' }).click()
   await expect(page).toHaveURL(/assistente-de-pagamentos\?p=/)
   await page.getByRole('button', { name: 'Editar' }).click()
   const dialogo = page.getByRole('dialog')
@@ -58,25 +59,25 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   await dialogo.getByLabel('Previsão de entrega').fill('2027-01-20')
   await dialogo.getByRole('button', { name: 'Salvar rascunho' }).click()
   await expect(dialogo).toHaveCount(0)
-  await page.getByRole('button', { name: 'Concluir AP' }).click()
+  await page.getByRole('button', { name: 'Concluir GP' }).click()
   await expect(page.getByText('Vale a aprovação do QC.')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Enviar ao UAU' })).toBeVisible()
 
-  // De volta ao QC, o AP aparece e o saldo diminuiu
+  // De volta ao QC, o GP aparece e o saldo diminuiu
   await page.getByRole('link', { name: /^QC-/ }).click()
-  await expect(page.getByRole('link', { name: /^AP-/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Gerar AP do saldo' })).toBeEnabled()
+  await expect(page.getByRole('link', { name: /^GP-/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Gerar ordem de compra' })).toBeEnabled()
 
-  // O orçamento mostra o AP na linha, dentro da verba já comprometida pelo QC
+  // O orçamento mostra o GP na linha, dentro da verba já comprometida pelo QC
   await nav(page).getByRole('link', { name: 'Orçamento' }).click()
   await page.getByRole('textbox', { name: 'Buscar no orçamento' }).fill('Mini guia de concreto')
-  const selo = page.getByText(/^AP-\d+$/).first()
+  const selo = page.getByText(/^GP-\d+$/).first()
   await expect(selo).toHaveAttribute('title', /na verba já comprometida pelo QC-/)
   // O selo cabe inteiro na coluna, ao lado do selo do QC
   expect(await selo.evaluate((e) => e.getBoundingClientRect().right <= e.parentElement!.getBoundingClientRect().right)).toBe(true)
   await page.screenshot({ path: 'test-results/orcamento-ap.png' })
 
-  // AP no UAU: OC, saldo a entregar e pagamento (respostas do UAU simuladas)
+  // GP no UAU: OC, saldo a entregar e pagamento (respostas do UAU simuladas)
   const uau = {
     orderNumber: 30, delivery: 'partial', pendingAmount: '60.94',
     items: [{ code: 'IM00012', description: 'Cimento', unit: 'kg', ordered: '100', amount: '100', delivered: '39.06', pending: '60.94', pendingAmount: '60.94' }],
@@ -96,7 +97,7 @@ test('QC de material: aprovado, gera AP do saldo no lugar do contrato', async ({
   })
   await page.route(/\/api\/works\/[^/]+\/payments\/erp$/, (r) => r.fulfill({ json: { [ap]: { ...uau, processes: [] } } }))
   await page.route(/\/api\/payments\/[^/]+\/erp$/, (r) => r.fulfill({ json: uau }))
-  await nav(page).getByRole('link', { name: 'Assistente de pagamentos' }).click()
+  await nav(page).getByRole('link', { name: 'Gerador de processos' }).click()
   await expect(page).toHaveURL(/assistente-de-pagamentos/)
   await page.reload()
   const linha = page.getByRole('row', { name: /QC-/ })

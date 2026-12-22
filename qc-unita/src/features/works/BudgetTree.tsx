@@ -62,7 +62,7 @@ export interface BudgetTreeSelection {
   onChange: (next: Map<string, string>) => void
   /** Insumos que não podem ser escolhidos (ex.: já estão no QC) */
   disabledIds?: Set<string>
-  /** Deixa escolher além do saldo livre, até 100% da linha (Assistente de pagamentos: estouro só é avisado) */
+  /** Deixa escolher além do saldo livre, até 100% da linha (Gerador de processos: estouro só é avisado) */
   allowOver?: boolean
 }
 

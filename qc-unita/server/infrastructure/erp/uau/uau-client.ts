@@ -46,7 +46,7 @@ export const WRITE_ROUTES: ReadonlySet<string> = new Set([
   'Medicao/ManterMedicao',
   // Executa uma Consulta Geral já salva no UAU (só leitura; o SQL fica no UAU): estrutura dos contratos
   'RotinasGerais/ExecutarConsultaGeral',
-  // Assistente de Pagamentos (processo aprovado no app)
+  // Gerador de Processos (processo aprovado no app)
   'ProcessoPagamento/GerarProcesso',
 ])
 

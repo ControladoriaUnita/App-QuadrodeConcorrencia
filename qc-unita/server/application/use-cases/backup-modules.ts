@@ -1,6 +1,6 @@
 /**
  * O que cada módulo grava no backup do SharePoint além dos QCs: um registro por pasta, separado por
- * módulo dentro da pasta da obra (Medições, Assistente de Pagamentos, Aditivos, Distratos e Fora de
+ * módulo dentro da pasta da obra (Medições, Gerador de Processos, Aditivos, Distratos e Fora de
  * escopo). O envio, a fila e a marca de apagado são os mesmos do QC (backup.ts).
  */
 import type { ApprovalInstance } from '../../../shared/domain/approval/approval-flow'
@@ -76,7 +76,7 @@ const payment: BackupSource = {
     const code = paymentCode(p.number)
     const record = { ...p, approvals: people.approvals(p.approvals), createdByName: people.name(p.createdBy) }
     return {
-      path: [`${work.code} - ${work.name}`, 'Assistente de Pagamentos', code],
+      path: [`${work.code} - ${work.name}`, 'Gerador de Processos', code],
       code,
       attachments,
       content: { format: 'qc-unita-backup-pagamento/1', generatedAt: now.toISOString(), work, supplier, payment: record, attachments, history } as BackupUnit['content'],

@@ -1,4 +1,4 @@
-/** QC de material pela API (modo memória): em vez de contrato, gera APs até o saldo aprovado. */
+/** QC de material pela API (modo memória): em vez de contrato, gera GPs até o saldo aprovado. */
 import { beforeAll, expect, it } from 'vitest'
 import type { BudgetLineUsageDTO, CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, PaymentListDTO, QcPaymentsDTO, WorkDTO } from '../../shared/contracts'
 import { buildSnapshot } from '../application/use-cases/backup'
@@ -57,7 +57,7 @@ beforeAll(async () => {
   expect(await contracts()).toHaveLength(0)
 })
 
-it('não gera contrato nem AP antes da aprovação; o envio não pede tipo de contrato', async () => {
+it('não gera contrato nem GP antes da aprovação; o envio não pede tipo de contrato', async () => {
   expect((await call('POST', '/contracts', { competitionId: id })).data.error.code).toBe('CONTRACT_MATERIAL')
   const winner = (await qc()).revision.winnerSupplierId
   expect((await call('POST', `/competitions/${id}/payments`, { supplierId: winner })).data.error.code).toBe('QC_PAYMENT_NOT_APPROVED')
@@ -72,7 +72,7 @@ it('não gera contrato nem AP antes da aprovação; o envio não pede tipo de co
   expect((await qc()).revision.status).toBe('approved')
 })
 
-it('AP parcial dentro do saldo vale a aprovação do QC, não consome a verba de novo e abate do saldo', async () => {
+it('GP parcial dentro do saldo vale a aprovação do QC, não consome a verba de novo e abate do saldo', async () => {
   const usage = async () => (await call<BudgetLineUsageDTO[]>('GET', `/works/${work}/budget-lines`)).data.map((l) => l.committedValue)
   const before = await usage()
   const supplierId = (await balance()).suppliers[0]!.id
@@ -91,7 +91,7 @@ it('AP parcial dentro do saldo vale a aprovação do QC, não consome a verba de
   expect((await call('POST', `/payments/${data.id}/submit`)).data).toEqual({ status: 'approved', steps: 0 })
   expect((await payment(data.id)).can.send).toBe(true)
   expect(await usage()).toEqual(before)
-  // A linha mostra o AP, dentro da verba que o QC já comprometeu
+  // A linha mostra o GP, dentro da verba que o QC já comprometeu
   const lines = (await call<BudgetLineUsageDTO[]>('GET', `/works/${work}/budget-lines`)).data
   const shown = lines.flatMap((l) => l.usage).filter((u) => u.competitionId === data.id)
   expect(shown.length).toBeGreaterThan(0)
@@ -100,7 +100,7 @@ it('AP parcial dentro do saldo vale a aprovação do QC, não consome a verba de
   for (const i of (await balance()).suppliers[0]!.items) expect(Number(i.usedQuantity)).toBeCloseTo(Number(i.quantity) / 2, 3)
 })
 
-it('o AP vai ao UAU só com os anexos dele: os da concorrência ficam no backup do SharePoint', async () => {
+it('o GP vai ao UAU só com os anexos dele: os da concorrência ficam no backup do SharePoint', async () => {
   const pid = (await balance()).payments[0]!.id
   const d = await qc()
   const winner = d.suppliers.find((s) => s.supplierId === d.revision.winnerSupplierId)!
@@ -146,7 +146,7 @@ it('acima do saldo ou do preço vai para a alçada; insumo fora do QC é recusad
   expect([bad.status, bad.data.error.code]).toEqual([422, 'PAYMENT_LINE'])
 })
 
-it('cancelado o último AP aprovado, o QC volta a aprovado e o saldo volta', async () => {
+it('cancelado o último GP aprovado, o QC volta a aprovado e o saldo volta', async () => {
   const active = (await balance()).payments.find((p) => p.status === 'approved')!
   expect((await call('POST', `/payments/${active.id}/cancel`, { reason: 'Compra desfeita' })).status).toBe(200)
   expect((await qc()).competition.status).toBe('approved')

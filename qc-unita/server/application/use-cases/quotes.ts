@@ -26,6 +26,7 @@ import {
   inviteStatus,
   maskEmail,
   portalLockReason,
+  proposalErrors,
   quoteSubmissionErrors,
   todayInBrasilia,
 } from '../../../shared/domain/quote/quote-portal'
@@ -305,6 +306,8 @@ export async function submitQuote(
     data.items.map((i) => i.id),
     input.prices,
   )
+  const { attachments } = await buildPortalData(repos, inv, now)
+  errors.push(...proposalErrors(input.prices, input.terms, attachments.length))
   if (errors.length) throw new AppError('QUOTE_INVALID', errors.join(' '), 422)
 
   const revisionId = data.revision.id

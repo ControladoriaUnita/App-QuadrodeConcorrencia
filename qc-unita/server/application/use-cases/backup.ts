@@ -309,7 +309,7 @@ export async function saveBackupSettings(repos: Repositories, ctx: RequestContex
   const folder = await drive.resolveFolder(input.folderUrl)
   const text =
     'Backup automático do Quadro de Concorrência (Unità).\r\n' +
-    'Uma pasta por obra e, dentro dela, uma por concorrência, além de Medições, Assistente de Pagamentos, Aditivos, Distratos e Fora de escopo.\r\n' +
+    'Uma pasta por obra e, dentro dela, uma por concorrência, além de Medições, Gerador de Processos, Aditivos, Distratos e Fora de escopo.\r\n' +
     'Cada registro tem JSON completo, Excel para leitura, histórico de alterações e anexos.\r\n' +
     'Não apague nem renomeie estas pastas: o app grava nelas a cada alteração.\r\n' +
     `Pasta ligada em ${brasilia(ctx.now())} por ${ctx.actor.fullName}.\r\n`

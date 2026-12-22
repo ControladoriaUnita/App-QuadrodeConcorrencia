@@ -143,6 +143,30 @@ describe('link de cotação — fornecedor', () => {
     expect(text.data.error.message).toMatch(/dias úteis, só números/)
   })
 
+  it('quem cota precisa das condições comerciais e do arquivo da proposta', async () => {
+    const prices = qc.items.map((i) => ({ itemId: i.id, unitPrice: '10', unavailable: false, notes: null }))
+    const r = await portal<{ error: { code: string; message: string } }>('PUT', `${token}/proposta`, {
+      prices, terms: { deliveryTerms: '15', paymentTerms: null, readjustmentTerms: 'Fixo', notes: null, proposalRef: 'S/N', proposalValidUntil: future(5) },
+    }, cookie)
+    expect(r.status).toBe(422)
+    expect(r.data.error.message).toBe('Preencha as condições comerciais: Condição de pagamento. Anexe o arquivo da proposta.')
+  })
+
+  it('anexa a proposta em qualquer formato, menos programas', async () => {
+    const send = async (fileName: string, mimeType: string) => {
+      const t = await portal<{ storagePath: string; uploadUrl: string; headers: Record<string, string> }>('POST', `${token}/anexos/envio`, { fileName, mimeType, sizeBytes: 4 }, cookie)
+      expect(t.status).toBe(200)
+      await handle(new Request(`http://localhost${t.data.uploadUrl}`, { method: 'PUT', headers: t.data.headers, body: new Uint8Array([37, 80, 68, 70]) }))
+      return portal<QuotePortalDataDTO>('POST', `${token}/anexos`, { storagePath: t.data.storagePath, fileName, mimeType, sizeBytes: 4 }, cookie)
+    }
+    expect((await send('Proposta.pdf', 'application/pdf')).status).toBe(201)
+    const c = await send('Proposta.dwg', 'application/octet-stream')
+    expect(c.data.attachments.map((a) => a.fileName).sort()).toEqual(['Proposta.dwg', 'Proposta.pdf'])
+    const exe = await portal<{ error: { message: string } }>('POST', `${token}/anexos/envio`, { fileName: 'proposta.pdf.exe', mimeType: 'application/octet-stream', sizeBytes: 4 }, cookie)
+    expect(exe.status).toBe(422)
+    expect(exe.data.error.message).toMatch(/Programas e scripts/)
+  })
+
   it('envia preços e "Não possuo": entram no mapa, fornecedor vira "respondeu" com as condições', async () => {
     const [first, ...rest] = qc.items
     const r = await portal<QuotePortalDataDTO>('PUT', `${token}/proposta`, {
@@ -150,7 +174,7 @@ describe('link de cotação — fornecedor', () => {
         { itemId: first!.id, unitPrice: '12.34', unavailable: false, notes: 'Marca X' },
         ...rest.map((i) => ({ itemId: i.id, unitPrice: null, unavailable: true, notes: null })),
       ],
-      terms: { deliveryTerms: '15', paymentTerms: '28 ddl', readjustmentTerms: null, notes: null, proposalRef: 'PROP-77', proposalValidUntil: future(30) },
+      terms: { deliveryTerms: '15', paymentTerms: '28 ddl', readjustmentTerms: 'Fixo', notes: null, proposalRef: 'PROP-77', proposalValidUntil: future(30) },
     }, cookie)
     expect(r.status).toBe(200)
     expect(r.data.submittedAt).not.toBeNull()
@@ -180,16 +204,6 @@ describe('link de cotação — fornecedor', () => {
     expect((await call('PATCH', path, { proposalValidUntil: future(0) })).status).toBe(200)
     expect((await call('PATCH', path, { deliveryTerms: 'trinta' })).status).toBe(422)
     expect((await call('PATCH', path, { deliveryTerms: '30' })).status).toBe(200)
-  })
-
-  it('anexa a proposta em PDF, que aparece nos anexos do QC', async () => {
-    const t = await portal<{ storagePath: string; uploadUrl: string; headers: Record<string, string> }>('POST', `${token}/anexos/envio`, { fileName: 'Proposta.pdf', mimeType: 'application/pdf', sizeBytes: 4 }, cookie)
-    expect(t.status).toBe(200)
-    await handle(new Request(`http://localhost${t.data.uploadUrl}`, { method: 'PUT', headers: t.data.headers, body: new Uint8Array([37, 80, 68, 70]) }))
-    const c = await portal<QuotePortalDataDTO>('POST', `${token}/anexos`, { storagePath: t.data.storagePath, fileName: 'Proposta.pdf', mimeType: 'application/pdf', sizeBytes: 4 }, cookie)
-    expect(c.status).toBe(201)
-    expect(c.data.attachments.map((a) => a.fileName)).toEqual(['Proposta.pdf'])
-    expect((await portal<{ error: { message: string } }>('POST', `${token}/anexos/envio`, { fileName: 'x.exe', mimeType: 'application/x-msdownload', sizeBytes: 4 }, cookie)).status).toBe(422)
   })
 
   it('link novo cancela o anterior; link cancelado deixa de abrir', async () => {

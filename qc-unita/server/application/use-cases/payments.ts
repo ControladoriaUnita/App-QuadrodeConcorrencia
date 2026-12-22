@@ -1,5 +1,5 @@
 /**
- * Assistente de Pagamentos: processo de pagamento da obra ligado a linhas do orçamento vigente,
+ * Gerador de Processos: processo de pagamento da obra ligado a linhas do orçamento vigente,
  * aprovado pelo fluxo "payment" (Fluxos de aprovação) e enviado ao UAU (GerarProcesso).
  *
  *   draft ──submit──▶ submitted ──etapas──▶ approved ──send──▶ erpNumber
@@ -145,7 +145,7 @@ export async function updatePayment(repos: Repositories, ctx: RequestContext, id
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
   if (p.status !== 'draft' && p.status !== 'rejected') throw new DomainError('PAYMENT_LOCKED', `O ${label(p)} já foi enviado e não muda mais.`)
   // Reprovado volta a rascunho ao ser corrigido; o plano é refeito no próximo envio
-  // AP de QC: fornecedor e insumos são os aprovados no quadro
+  // GP de QC: fornecedor e insumos são os aprovados no quadro
   const items = p.competitionId ? await qcPaymentItems(repos, p, input.items) : null
   const content = items
     ? { ...(await toContent(repos, p.workId, { ...input, supplierId: p.supplierId, items: [] })), items, total: paymentTotal(items).toDb() }
@@ -192,7 +192,7 @@ export async function submitPayment(repos: Repositories, ctx: RequestContext, id
   }
   const plan = planFromFlows(await repos.approvalFlows.listFlows(), 'payment', { origin: null, requestKind: null, directorId: null }, Decimal.from(p.total))
   if (!plan) {
-    throw new DomainError('PAYMENT_NO_FLOW', 'Não há fluxo ativo do Assistente de pagamento. O administrador configura em Fluxos de aprovação.')
+    throw new DomainError('PAYMENT_NO_FLOW', 'Não há fluxo ativo do Gerador de processos. O administrador configura em Fluxos de aprovação.')
   }
   await repos.payments.update(id, { ...submitted, status: 'submitted', approvals: plan.approvals }, ctx.actor.id)
   return { status: 'submitted' as const, steps: plan.approvals.length }
@@ -222,7 +222,7 @@ export async function decidePayment(repos: Repositories, ctx: RequestContext, id
 }
 
 // ----------------------------------------------------------------------------- UAU
-/** AP de QC tem uma linha por linha do orçamento: o mesmo insumo no mesmo IP vai ao UAU como um item só */
+/** GP de QC tem uma linha por linha do orçamento: o mesmo insumo no mesmo IP vai ao UAU como um item só */
 function erpItems(items: PaymentRecord['items']) {
   const out = new Map<string, { code: string; description: string; unit: string; quantity: string; amount: string; planningCode: string }>()
   for (const [k, i] of items.entries()) {

@@ -25,3 +25,7 @@ export function businessDaysFromStored(value: string | null | undefined): string
 export function validityInPast(validUntil: string | null | undefined, today: string): boolean {
   return !!validUntil && validUntil < today
 }
+
+/** Programas e scripts: o único tipo de arquivo que a proposta não aceita */
+export const isExecutable = (fileName: string) => /\.(exe|msi|bat|cmd|com|scr|pif|cpl|js|jse|vbs|vbe|wsf|hta|ps1|jar|lnk|reg)$/i.test(fileName.trim())
+export const EXECUTABLE_MESSAGE = 'Programas e scripts (.exe, .bat, .js…) não são aceitos. Envie a proposta em outro formato.'

@@ -253,7 +253,7 @@ export async function createContractRequest(repos: Repositories, ctx: RequestCon
   if (!data) throw new DomainError('CONTRACT_NO_REVISION', 'A concorrência não tem revisão em rascunho, em aprovação ou aprovada para gerar a solicitação.')
   const active = (await repos.contracts.list({ competitionId })).filter((c) => c.status !== 'cancelled')
   if (data.competition.requestKind === 'material' && !active.length) {
-    throw new DomainError('CONTRACT_MATERIAL', 'QC de material não gera contrato: depois de aprovado, gere os processos de pagamento (AP) na aba Pagamentos.')
+    throw new DomainError('CONTRACT_MATERIAL', 'QC de material não gera contrato: depois de aprovado, gere as ordens de compra na aba Ordens de compra.')
   }
   const r = data.revision
   const chosen = hasChosenQuotation(data)
@@ -353,7 +353,7 @@ export async function syncContractRequests(
     await repos.contracts.update(ac.id, { revisionId: r.id, ...totalsOf(draft, map, chosen), notes: notes || null })
     result.updated++
   }
-  // QC de material vira AP; só segue no contrato o que já tinha solicitação
+  // QC de material vira GP; só segue no contrato o que já tinha solicitação
   const contracts = data.competition.requestKind !== 'material' || active.length > 0
   if (opts.create && contracts && r.contractTypeId && r.serviceStartOn && r.serviceEndOn) {
     // Empresa cujo rascunho saiu agora (troca de vencedora) deixa o lugar para a nova

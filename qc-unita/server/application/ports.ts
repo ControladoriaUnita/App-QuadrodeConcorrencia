@@ -545,8 +545,8 @@ export interface OutOfScopeRepository {
   delete(id: string): Promise<void>
 }
 
-// ----------------------------------------------------------------------------- assistente de pagamentos
-/** Processo do Assistente de Pagamentos como fica gravado (migration 039); o plano de aprovação vai junto */
+// ----------------------------------------------------------------------------- gerador de processos
+/** Processo do Gerador de Processos como fica gravado (migration 039); o plano de aprovação vai junto */
 export interface PaymentRecord {
   id: string
   /** QC de material que gerou o processo (migration 042) */

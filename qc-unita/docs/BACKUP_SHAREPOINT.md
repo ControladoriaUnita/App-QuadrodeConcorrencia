@@ -1,6 +1,6 @@
 # Backup no SharePoint
 
-Cada concorrência (QC), medição, processo do Assistente de Pagamentos, aditivo, distrato e custo fora de escopo é gravado também numa pasta do SharePoint, separado por obra. Essa pasta é uma fonte de armazenamento separada do banco do app (Supabase): se o banco perder dados, eles continuam lá.
+Cada concorrência (QC), medição, processo do Gerador de Processos, aditivo, distrato e custo fora de escopo é gravado também numa pasta do SharePoint, separado por obra. Essa pasta é uma fonte de armazenamento separada do banco do app (Supabase): se o banco perder dados, eles continuam lá.
 
 ## O que vai para a pasta
 
@@ -20,7 +20,7 @@ Cada concorrência (QC), medição, processo do Assistente de Pagamentos, aditiv
       Contrato\SC-...\    PDF do fluxo de aprovação e anexos da solicitação e dos aditivos
       APAGADO NO APP.txt  só se o QC for apagado no app: quando e por quem
     Medições\Contrato <nº no UAU>\Medição 01\
-    Assistente de Pagamentos\AP-001\
+    Gerador de Processos\GP-001\
     Aditivos\SC-... - Aditivo 01\
     Distratos\SC-... - Distrato 01\
     Fora de escopo\FE-001\

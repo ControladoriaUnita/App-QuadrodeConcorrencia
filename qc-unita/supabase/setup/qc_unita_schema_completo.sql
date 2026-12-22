@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Quadro de Concorrência · Unità Engenharia — schema completo
--- GERADO por scripts/build-db-setup.mjs a partir de 42 migrations
--- (001_initial_schema.sql … 042_payment_from_qc.sql). Não edite à mão: altere a migration e rode npm run db:bundle.
+-- GERADO por scripts/build-db-setup.mjs a partir de 44 migrations
+-- (001_initial_schema.sql … 044_proposal_any_file.sql). Não edite à mão: altere a migration e rode npm run db:bundle.
 --
 -- Como usar: Supabase → SQL Editor → New query → cole tudo → Run.
 -- Roda numa única transação: se algo falhar, nada fica pela metade.
@@ -5027,6 +5027,33 @@ create index if not exists payment_requests_competition_idx on public.payment_re
 
 notify pgrst, 'reload schema';
 
+-- >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 043_process_generator_names.sql
+-- =============================================================================
+-- 043_process_generator_names.sql
+-- O Assistente de Pagamentos passa a se chamar Gerador de Processos (GP): nome das permissões e do
+-- fluxo de aprovação padrão. Só textos; fluxo que já foi renomeado no app fica como está.
+-- Idempotente. Pode rodar antes ou depois de publicar.
+-- =============================================================================
+
+update public.permissions set description = 'Ver o Gerador de Processos' where key = 'payment.read';
+update public.permissions set description = 'Lançar processos no Gerador de Processos' where key = 'payment.manage';
+update public.approval_flows set name = 'Gerador de processos (padrão)'
+ where kind = 'payment' and name = 'Assistente de pagamento (padrão)';
+
+-- >>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>> 044_proposal_any_file.sql
+-- =============================================================================
+-- 044_proposal_any_file.sql
+-- Proposta do fornecedor (link de cotação) em qualquer formato: o que não está na lista de tipos do
+-- bucket sobe como 'application/octet-stream'. Os anexos da equipe seguem a lista do app.
+-- Idempotente. Rodar ANTES de publicar a versão que aceita outros formatos.
+-- =============================================================================
+
+update storage.buckets
+   set allowed_mime_types = array_append(allowed_mime_types, 'application/octet-stream')
+ where id = 'qc-attachments'
+   and allowed_mime_types is not null
+   and not ('application/octet-stream' = any (allowed_mime_types));
+
 -- Registro das migrations aplicadas (para o Supabase CLI não reaplicar com db push)
 create schema if not exists supabase_migrations;
 create table if not exists supabase_migrations.schema_migrations (version text primary key, statements text[], name text);
@@ -5072,7 +5099,9 @@ insert into supabase_migrations.schema_migrations (version, name) values
   ('039', 'payment_assistant'),
   ('040', 'measurements_uau'),
   ('041', 'backup_modules'),
-  ('042', 'payment_from_qc')
+  ('042', 'payment_from_qc'),
+  ('043', 'process_generator_names'),
+  ('044', 'proposal_any_file')
 on conflict (version) do nothing;
 
 commit;

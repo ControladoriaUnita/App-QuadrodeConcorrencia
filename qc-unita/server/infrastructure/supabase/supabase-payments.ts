@@ -1,5 +1,5 @@
 /**
- * Processos do Assistente de Pagamentos no Supabase (migration 039). Client do usuário: o RLS
+ * Processos do Gerador de Processos no Supabase (migration 039). Client do usuário: o RLS
  * reaplica payment.read (leitura) e payment.manage / approval.decide (gravação). Itens, parcelas e
  * plano de aprovação em JSON na própria linha; número sequencial e auditoria pelos triggers.
  */

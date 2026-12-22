@@ -1,7 +1,7 @@
 /**
  * Fila do aprovador ("Minhas aprovações"): os QCs em que é a vez dele decidir e os contratos
  * dos QCs em que ele decidiu a última etapa, ainda não enviados ao UAU; e os aditivos e
- * distratos, os processos do Assistente de Pagamentos e as medições de contrato em que é a vez dele.
+ * distratos, os processos do Gerador de Processos e as medições de contrato em que é a vez dele.
  */
 import type { ApprovalDTO, ApprovalInboxDTO } from '../../../shared/contracts'
 import { can, type RequestContext } from '../context'

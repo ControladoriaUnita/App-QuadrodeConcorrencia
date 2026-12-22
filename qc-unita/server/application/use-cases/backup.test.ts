@@ -121,11 +121,11 @@ it('medição, pagamento, aditivo, distrato e fora de escopo: pasta do módulo d
   const noQc = parsed(`${safeName(contract.competitionCode)}.json`).contracts.flatMap((k: { addenda: { id: string }[] }) => k.addenda).find((a: { id: string }) => a.id === aditivo)
   expect(noQc.approvals).toHaveLength(1)
 
-  const ap = `AP-${String(pay.number).padStart(3, '0')}`
+  const ap = `GP-${String(pay.number).padStart(3, '0')}`
   const number = (await repos.measurements.get(med))!.number
   const medicao = `Medição ${String(number).padStart(2, '0')}`
   const folders: [string, string, string, boolean][] = [
-    [pay.id, `${obra}/Assistente de Pagamentos/${ap}`, ap, true],
+    [pay.id, `${obra}/Gerador de Processos/${ap}`, ap, true],
     [med, `${obra}/Medições/Contrato 501/${medicao}`, medicao, true],
     [aditivo, `${obra}/Aditivos/${contract.code} - Aditivo 91`, `${contract.code} - Aditivo 91`, true],
     [distrato, `${obra}/Distratos/${contract.code} - Distrato 92`, `${contract.code} - Distrato 92`, false],

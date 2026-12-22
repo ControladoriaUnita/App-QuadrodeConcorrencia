@@ -1,8 +1,8 @@
 /**
- * Lançar / editar um processo do Assistente de Pagamentos: tipo, fornecedor, estoque e entrega,
+ * Lançar / editar um processo do Gerador de Processos: tipo, fornecedor, estoque e entrega,
  * itens (linhas do orçamento vigente, com o IP da linha, quantidade e valor) e parcelas (vencimento,
  * valor, nota fiscal e código de barras). Mostra o saldo de cada linha e avisa quando o valor passa
- * dele (deixa salvar). No AP gerado por um QC de material, fornecedor e insumos são os aprovados no
+ * dele (deixa salvar). No GP gerado por um QC de material, fornecedor e insumos são os aprovados no
  * quadro, com o saldo dele no lugar do saldo da linha. Validação pelo mesmo schema da API.
  */
 import { useMemo, useState } from 'react'
@@ -192,7 +192,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
                 <div className="text-sm">
                   <p className="font-medium">{it.lineKey.replace('|', ' — ')}</p>
                   <p className="text-xs text-text-muted">{i ? `Aprovado a ${formatBRL(i.unitPrice)} · saldo ${formatQuantity(free!.toDb())} ${i.unit}` : balance.isLoading ? 'Carregando o saldo do QC…' : 'Fora do aprovado no QC'}</p>
-                  {over && <p className="text-xs font-medium text-warning">Passa do saldo ou do preço aprovado no QC: o AP irá para a alçada.</p>}
+                  {over && <p className="text-xs font-medium text-warning">Passa do saldo ou do preço aprovado no QC: o GP irá para a alçada.</p>}
                 </div>
                 <Field label="Quantidade">
                   <DecimalInput value={it.quantity} fractionDigits={4} trimZeros onCommit={(v) => setItem(k, { quantity: v, ...(i && { amount: Decimal.from(v || '0').times(i.unitPrice).toFixed(2) }) })} placeholder="0" aria-label={`Quantidade de ${it.lineKey.split('|')[0]}`} className="border-border bg-surface" />

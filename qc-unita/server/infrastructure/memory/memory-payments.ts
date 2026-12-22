@@ -1,5 +1,5 @@
 /**
- * Processos do Assistente de Pagamentos em memória (modo demonstração). Mesmo formato da tabela
+ * Processos do Gerador de Processos em memória (modo demonstração). Mesmo formato da tabela
  * payment_requests (migration 039): itens, parcelas e plano de aprovação em JSON na própria linha.
  */
 import type { PaymentRecord, PaymentRepository } from '../../application/ports'

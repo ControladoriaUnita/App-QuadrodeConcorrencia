@@ -48,7 +48,7 @@ export function CompetitionPage() {
   // Com cotação escolhida pode haver uma solicitação por empresa
   const activeContracts = contracts.data?.filter((x) => x.status !== 'cancelled') ?? []
 
-  // QC de material termina em processos de pagamento (AP); o que já tinha contrato segue nele
+  // QC de material termina em ordens de compra (GP); o que já tinha contrato segue nele
   const purchase = detail?.competition.requestKind === 'material' && !activeContracts.length
   const endTab = can(purchase ? 'payment.read' : 'contract.read')
 
@@ -215,7 +215,7 @@ export function CompetitionPage() {
             { key: 'fornecedores', label: 'Fornecedores e condições', icon: <Users className="size-4" />, count: detail.suppliers.length },
             { key: 'dados', label: 'Dados do QC', icon: <ClipboardList className="size-4" /> },
             { key: 'anexos', label: 'Anexos', icon: <Paperclip className="size-4" /> },
-            ...(endTab ? [{ key: 'contrato' as const, label: purchase ? 'Pagamentos (AP)' : 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
+            ...(endTab ? [{ key: 'contrato' as const, label: purchase ? 'Ordens de compra' : 'Solicitação de contrato', icon: <FileSignature className="size-4" />, count: activeContracts.length || undefined }] : []),
             { key: 'aprovacoes', label: 'Aprovações', icon: <ShieldCheck className="size-4" /> },
             { key: 'historico', label: 'Histórico', icon: <History className="size-4" /> },
           ]}

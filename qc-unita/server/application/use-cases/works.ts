@@ -115,9 +115,9 @@ export async function listBudgetLinesUsage(
   const q = filter.search?.trim().toLowerCase()
   const codeOf = new Map(comps.map((c) => [c.id, c.code]))
   const links = commitments.links.filter((l) => l.competitionId !== filter.excludeCompetitionId)
-  // Assistente de Pagamentos: o valor do item consome a linha (rascunho também, para o saldo não enganar)
+  // Gerador de Processos: o valor do item consome a linha (rascunho também, para o saldo não enganar)
   const paid = payments.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected' && p.id !== filter.excludeCompetitionId && (!p.competitionId || p.competitionId !== filter.excludeCompetitionId))
-  // AP de um QC gasta a verba que o QC já puxou da linha; só o que passa dela consome de novo
+  // GP de um QC gasta a verba que o QC já puxou da linha; só o que passa dela consome de novo
   const covered = new Map<string, Decimal>()
   for (const l of links) covered.set(`${l.competitionId}|${l.lineKey}`, (covered.get(`${l.competitionId}|${l.lineKey}`) ?? Decimal.ZERO).plus(l.budgetValue))
   return lines
@@ -140,7 +140,7 @@ export async function listBudgetLinesUsage(
           const left = covered.get(key) ?? Decimal.ZERO
           const amount = Decimal.max(Decimal.ZERO, Decimal.from(i.amount).minus(left))
           if (covered.has(key)) covered.set(key, Decimal.max(Decimal.ZERO, left.minus(i.amount)))
-          // O AP do QC aparece na linha mesmo sem consumir de novo: a verba dele já está comprometida pelo QC
+          // O GP do QC aparece na linha mesmo sem consumir de novo: a verba dele já está comprometida pelo QC
           const fromQc = covered.has(key) ? { code: codeOf.get(p.competitionId!) ?? '—', amount: i.amount } : undefined
           usage.push({
             competitionId: p.id,

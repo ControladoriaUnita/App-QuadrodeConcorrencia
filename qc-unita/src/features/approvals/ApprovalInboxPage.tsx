@@ -90,7 +90,7 @@ export function ApprovalInboxPage() {
           )}
         </Card>
         <Card>
-          <CardHeader title="Assistente de pagamentos" description="Processos de pagamento na sua vez de decidir." />
+          <CardHeader title="Gerador de processos" description="Processos de pagamento na sua vez de decidir." />
           {q.isLoading ? loading : !q.data?.payments.length ? (
             <EmptyState title="Nenhum pagamento na sua vez" />
           ) : (

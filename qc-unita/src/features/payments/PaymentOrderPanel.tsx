@@ -1,5 +1,5 @@
 /**
- * Situação do AP no UAU, lida na hora: a ordem de compra (OC), quanto dela falta entregar por insumo e
+ * Situação do GP no UAU, lida na hora: a ordem de compra (OC), quanto dela falta entregar por insumo e
  * os processos em que o UAU a dividiu, com nota e pagamento. Só consulta.
  */
 import { RefreshCw } from 'lucide-react'
@@ -28,7 +28,7 @@ export function PaymentOrderPanel({ paymentId }: { paymentId: string }) {
       {q.isLoading && <Skeleton className="h-16" />}
       {q.error && <Alert tone="error" title={(q.error as Error).message} />}
       {o?.delivery === 'missing' && <p className="text-sm text-text-muted">O UAU não devolveu este processo. Confira se ele foi excluído lá.</p>}
-      {o?.delivery === 'untracked' && <p className="text-sm text-text-muted">Este AP não controla estoque nem acompanha entrega, então o UAU não guarda saldo a entregar.</p>}
+      {o?.delivery === 'untracked' && <p className="text-sm text-text-muted">Este GP não controla estoque nem acompanha entrega, então o UAU não guarda saldo a entregar.</p>}
       {tracked && (
         <div className="overflow-auto">
           <table className="tabular w-full border-separate border-spacing-0 text-sm" aria-label="Saldo da ordem de compra">

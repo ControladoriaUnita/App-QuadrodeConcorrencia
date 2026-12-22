@@ -1,5 +1,5 @@
 /**
- * QC de material: o quadro aprovado vira um saldo de compra (por fornecedor e insumo) e cada AP
+ * QC de material: o quadro aprovado vira um saldo de compra (por fornecedor e insumo) e cada GP
  * gerado abate dele, em vez de virar contrato.
  */
 import { buildChosenContractDrafts, buildContractDraft, hasChosenQuotation } from '../contract/contract-request'
@@ -72,7 +72,7 @@ export function amountsByKey(rows: { qcKey?: string | null; quantity: string; am
   return out
 }
 
-/** Linhas do AP para um insumo do QC: quantidade e valor rateados pela verba de cada linha do orçamento */
+/** Linhas do GP para um insumo do QC: quantidade e valor rateados pela verba de cada linha do orçamento */
 export function purchaseRows(item: PurchaseItem, quantity: Decimal, amount: Decimal, currentIp: Map<string, string | null>): PurchaseRow[] {
   const weights = item.lines.map((l) => l.weight)
   const quantities = rebalance(weights, quantity)
@@ -94,7 +94,7 @@ export function purchaseRows(item: PurchaseItem, quantity: Decimal, amount: Deci
     .filter((r, _, all) => all.length === 1 || Decimal.from(r.quantity).isPositive() || Decimal.from(r.amount).isPositive())
 }
 
-/** O AP cabe no que o QC aprovou? (quantidade no saldo e preço até o aprovado, com 1 centavo de arredondamento) */
+/** O GP cabe no que o QC aprovou? (quantidade no saldo e preço até o aprovado, com 1 centavo de arredondamento) */
 export function withinPurchase(items: PurchaseItem[], ap: Amounts, used: Amounts): boolean {
   const byKey = new Map(items.map((i) => [i.key, i]))
   return [...ap].every(([key, a]) => {
