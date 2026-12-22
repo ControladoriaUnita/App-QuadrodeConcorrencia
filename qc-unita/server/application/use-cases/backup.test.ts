@@ -113,7 +113,13 @@ it('medição, pagamento, aditivo, distrato e fora de escopo: pasta do módulo d
   for (const [entityType, entityId] of [['payment_request', pay.id], ['contract_measurement', med], ['contract_addendum', aditivo]]) {
     await repos.attachments.create({ workId, entityType, entityId, category: 'other', fileName: 'nota.pdf', mimeType: 'application/pdf', sizeBytes: 3, description: null, competitionSupplierId: null, storagePath: `p/${entityId}` } as never, null)
   }
+  await repos.approvalFlows.createAddendumPlan(aditivo, [{ stepOrder: 1, stepName: 'Gerência', roleId: (await repos.approvalFlows.listRoles())[0]!.id, status: 'pending', decidedBy: null, decidedAt: null, comment: null }])
   expect(await run()).toMatchObject({ failed: 0, remaining: 0 })
+  // As etapas de aprovação do aditivo vão na pasta dele e na do QC (saíam vazias até a v84)
+  const parsed = (suffix: string) => JSON.parse(new TextDecoder().decode([...files].find(([p]) => p.endsWith(suffix))![1]))
+  expect(parsed('Aditivo 91.json').addendum.approvals).toMatchObject([{ stepName: 'Gerência' }])
+  const noQc = parsed(`${safeName(contract.competitionCode)}.json`).contracts.flatMap((k: { addenda: { id: string }[] }) => k.addenda).find((a: { id: string }) => a.id === aditivo)
+  expect(noQc.approvals).toHaveLength(1)
 
   const ap = `AP-${String(pay.number).padStart(3, '0')}`
   const number = (await repos.measurements.get(med))!.number

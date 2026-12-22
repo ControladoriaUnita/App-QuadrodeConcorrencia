@@ -330,9 +330,13 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
       return a ? { contractId: a.contract_request_id as string, status: a.status as AddendumDTO['status'] } : null
     },
 
-    async listAddendumIds() {
-      const rows = await allPages<{ id: string }>((from, to) => db.from('contract_addenda').select('id').order('id').range(from, to))
-      return rows.map((r) => r.id)
+    async listAddenda(filter) {
+      const rows = await allPages<{ id: string; contract_request_id: string }>((from, to) => {
+        let q = db.from('contract_addenda').select('id, contract_request_id')
+        if (filter.status) q = q.eq('status', filter.status)
+        return q.order('id').range(from, to)
+      })
+      return rows.map((r) => ({ id: r.id, contractId: r.contract_request_id }))
     },
 
     async approvedAddendaTotals(workId) {

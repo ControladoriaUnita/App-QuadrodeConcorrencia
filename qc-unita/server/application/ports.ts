@@ -485,7 +485,7 @@ export interface ContractRepository {
   deleteAddendum(addendumId: string): Promise<void>
   getAddendumRef(addendumId: string): Promise<{ contractId: string; status: AddendumStatus } | null>
   /** Aditivos e distratos de todos os contratos */
-  listAddendumIds(): Promise<string[]>
+  listAddenda(filter: { status?: AddendumStatus }): Promise<{ id: string; contractId: string }[]>
   /** Σ aditivos aprovados por concorrência da obra */
   approvedAddendaTotals(workId: string): Promise<{ competitionId: string; total: string }[]>
 }

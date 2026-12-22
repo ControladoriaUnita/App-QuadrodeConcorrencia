@@ -62,9 +62,11 @@ test('o Planejamento edita os vínculos de planejamento do contrato concluído',
 })
 
 test('a Gerência aprova o aditivo e ele entra no novo total do contrato', async ({ page }) => {
-  await abrirContrato(page)
+  // O pedido chega em Minhas aprovações e abre o contrato na aba de aditivos
+  await abrirAlpha(page)
   await entrarComo(page, 'Roberto Lima')
-  await page.getByRole('tab', { name: /Aditivos e distratos/ }).click()
+  await nav(page).getByRole('link', { name: 'Minhas aprovações' }).click()
+  await page.getByRole('row').filter({ hasText: 'SC-2041-002 · 1º aditivo' }).click()
   await expect(page.getByText('Volume adicional de bota-fora apontado pela engenharia após sondagem complementar.')).toBeVisible()
 
   await page.getByRole('button', { name: /^Aprovar/ }).click()

@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto'
 import type { AttachmentRecord, BackupDrive, BackupFolder, BackupKind, BackupState, CompetitionData, ContractData, MeasurementRecord, Repositories } from '../ports'
 import type { BackupStatusDTO, OutOfScopeCostDTO, AuditLogDTO } from '../../../shared/contracts'
 import { AppError, requireGlobalAdmin, type RequestContext } from '../context'
+import { addendaWithApprovals } from './contracts'
 import { approvalFlowPdf } from './approval-pdf'
 import { MODULE_SOURCES, type BackupSource } from './backup-modules'
 import { historyWorkbook, qcWorkbook } from './backup-workbook'
@@ -53,11 +54,15 @@ export async function buildSnapshot(repos: Repositories, competitionId: string, 
     }),
   )
   const contracts = await Promise.all(
-    (await repos.contracts.list({ competitionId })).map(async (k) => ({
-      ...(await repos.contracts.get(k.id))!,
-      // Medições do contrato no UAU lançadas pelo app
-      measurements: k.erpContractId && /^\d+$/.test(k.erpContractId) ? await repos.measurements.list({ workId, contractNumber: Number(k.erpContractId) }) : [],
-    })),
+    (await repos.contracts.list({ competitionId })).map(async (k) => {
+      const contract = (await repos.contracts.get(k.id))!
+      return {
+        ...contract,
+        addenda: await addendaWithApprovals(repos, contract),
+        // Medições do contrato no UAU lançadas pelo app
+        measurements: k.erpContractId && /^\d+$/.test(k.erpContractId) ? await repos.measurements.list({ workId, contractNumber: Number(k.erpContractId) }) : [],
+      }
+    }),
   )
   const revisionIds = new Set(revisions.map((r) => r.revision.id))
   const supplierIds = new Set(revisions.flatMap((r) => r.suppliers.map((s) => s.id)))

@@ -1,16 +1,18 @@
 /**
  * Fila do aprovador ("Minhas aprovações"): os QCs em que é a vez dele decidir e os contratos
- * dos QCs em que ele decidiu a última etapa, ainda não enviados ao UAU; e os processos do Assistente
- * de Pagamentos e as medições de contrato em que é a vez dele.
+ * dos QCs em que ele decidiu a última etapa, ainda não enviados ao UAU; e os aditivos e
+ * distratos, os processos do Assistente de Pagamentos e as medições de contrato em que é a vez dele.
  */
-import type { ApprovalInboxDTO } from '../../../shared/contracts'
+import type { ApprovalDTO, ApprovalInboxDTO } from '../../../shared/contracts'
 import { can, type RequestContext } from '../context'
 import type { Repositories } from '../ports'
 import { directorUsers } from './approval-flows'
 import { withCapabilities } from './competitions'
-import { isLastApprover } from './contracts'
+import { addendaWithApprovals, isAddendumTurn, isLastApprover } from './contracts'
 import { toDtos as measurementDtos } from './measurements'
 import { toDtos } from './payments'
+
+const currentStepName = (approvals: ApprovalDTO[]) => approvals.filter((a) => a.status === 'pending').sort((a, b) => a.stepOrder - b.stepOrder)[0]?.stepName
 
 export async function getApprovalInbox(repos: Repositories, ctx: RequestContext): Promise<ApprovalInboxDTO> {
   const [inApproval, contracts, users] = await Promise.all([
@@ -34,6 +36,26 @@ export async function getApprovalInbox(repos: Repositories, ctx: RequestContext)
         const data = await repos.contracts.get(c.id)
         return data && (await isLastApprover(repos, ctx, data)) ? c : null
       }),
+  )
+  const addenda = await Promise.all(
+    (await repos.contracts.listAddenda({ status: 'submitted' })).map(async ({ id, contractId }) => {
+      const c = await repos.contracts.get(contractId)
+      if (!c || c.status === 'cancelled' || !can(ctx.actor, 'contract.read', c.work.id)) return null
+      const a = (await addendaWithApprovals(repos, c)).find((x) => x.id === id)
+      if (!a || !isAddendumTurn(ctx, c.work.id, a, users)) return null
+      return {
+        id,
+        kind: a.kind,
+        number: a.number,
+        contractId,
+        contractCode: c.code,
+        workId: c.work.id,
+        workCode: c.work.code,
+        supplierName: c.supplier.tradeName || c.supplier.legalName,
+        total: a.totalDelta,
+        stepName: currentStepName(a.approvals) ?? 'Gerência ou Diretoria',
+      }
+    }),
   )
   const submitted = (await repos.payments.list({ status: 'submitted' })).filter((p) => can(ctx.actor, 'payment.read', p.workId))
   const works = new Map((await repos.catalog.listWorks()).map((w) => [w.id, w.code]))
@@ -60,5 +82,5 @@ export async function getApprovalInbox(repos: Repositories, ctx: RequestContext)
       total: m.total,
       stepName: m.approvals.find((a) => a.status === 'pending')?.stepName ?? '',
     }))
-  return { competitions: competitions.filter((c) => c !== null), contracts: toSend.filter((c) => c !== null), payments, measurements }
+  return { competitions: competitions.filter((c) => c !== null), contracts: toSend.filter((c) => c !== null), addenda: addenda.filter((a) => a !== null), payments, measurements }
 }

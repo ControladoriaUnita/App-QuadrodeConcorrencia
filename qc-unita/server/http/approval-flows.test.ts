@@ -3,7 +3,7 @@
  * aditivo aprovado em etapas.
  */
 import { beforeAll, describe, expect, it } from 'vitest'
-import type { ApprovalConfigDTO, CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO, WorkDTO } from '../../shared/contracts'
+import type { ApprovalConfigDTO, ApprovalInboxDTO, CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, ContractRequestDTO, WorkDTO } from '../../shared/contracts'
 import { DEMO_USERS } from '../infrastructure/memory/seed'
 import { handle } from './router'
 import { demoOutbox } from '../infrastructure/email/mailer'
@@ -196,14 +196,19 @@ describe('aditivo em etapas', () => {
     expect((await call('POST', `/addenda/${add.data.id}/submit`)).status).toBe(200)
     expect((await contract()).addenda.find((a) => a.id === add.data.id)!.approvals.map((a) => a.stepName)).toEqual(['Gerente / Coordenador de Obra', 'Diretor responsável'])
     expect((await contract(DIR)).can.decideAddendum).toBe(false) // a etapa atual é do Gerente
+    // Minhas aprovações: só aparece para quem decide a etapa atual
+    const fila = async (user: typeof PROC) => (await call<ApprovalInboxDTO>('GET', '/approvals/inbox', undefined, user)).data.addenda.filter((x) => x.id === add.data.id).map((x) => [x.kind, x.stepName])
+    expect([await fila(MGR), await fila(DIR), await fila(PROC)]).toEqual([[['addendum', 'Gerente / Coordenador de Obra']], [], []])
     expect((await call<{ status: string }>('POST', `/addenda/${add.data.id}/decide`, { decision: 'approved' }, MGR)).data.status).toBe('submitted')
     expect((await call<{ status: string }>('POST', `/addenda/${add.data.id}/decide`, { decision: 'returned', comment: 'Rever prazo' }, DIR)).data.status).toBe('submitted')
     expect((await contract(DIR)).can.decideAddendum).toBe(false) // voltou para o Gerente
     expect((await contract(DIR)).addenda.find((a) => a.id === add.data.id)!.approvals[0]).toMatchObject({ status: 'pending', comment: 'Rever prazo' })
     expect((await call('POST', `/addenda/${add.data.id}/decide`, { decision: 'approved' }, MGR)).status).toBe(200)
     expect((await contract(DIR)).can.decideAddendum).toBe(true)
+    expect([await fila(MGR), await fila(DIR)]).toEqual([[], [['addendum', 'Diretor responsável']]])
     expect((await call<{ status: string }>('POST', `/addenda/${add.data.id}/decide`, { decision: 'approved' }, DIR)).data.status).toBe('approved')
     const done = (await contract()).addenda.find((a) => a.id === add.data.id)!
     expect([done.status, done.approvals.map((a) => a.status)]).toEqual(['approved', ['approved', 'approved']])
+    expect(await fila(DIR)).toEqual([])
   })
 })

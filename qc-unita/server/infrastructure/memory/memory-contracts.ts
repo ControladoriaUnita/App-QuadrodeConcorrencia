@@ -300,8 +300,8 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
       return a ? { contractId: a.contractRequestId as string, status: a.status as AddendumDTO['status'] } : null
     },
 
-    async listAddendumIds() {
-      return db.all('contract_addenda').map((a) => a.id)
+    async listAddenda(filter) {
+      return db.find('contract_addenda', (a) => !filter.status || a.status === filter.status).map((a) => ({ id: a.id, contractId: a.contractRequestId as string }))
     },
 
     async approvedAddendaTotals(workId) {

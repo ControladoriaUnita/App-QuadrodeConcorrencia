@@ -1291,6 +1291,8 @@ export interface ApprovalInboxDTO {
   competitions: (CompetitionListItemDTO & { stepName: string })[]
   /** Contratos dos QCs em que o usuário decidiu a última etapa, ainda não enviados ao UAU */
   contracts: ContractListItemDTO[]
+  /** Aditivos e distratos em que é a vez do usuário decidir */
+  addenda: { id: string; kind: AddendumKind; number: number; contractId: string; contractCode: string; workId: string; workCode: string; supplierName: string; total: string; stepName: string }[]
   /** Processos do Assistente de Pagamentos em que é a vez do usuário decidir */
   payments: { id: string; workId: string; workCode: string; code: string; supplierName: string | null; total: string; stepName: string }[]
   /** Medições de contrato em que é a vez do usuário decidir */

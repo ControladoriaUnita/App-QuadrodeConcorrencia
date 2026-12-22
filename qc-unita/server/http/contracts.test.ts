@@ -260,6 +260,9 @@ describe('aditivos', () => {
     expect(Number(t.totalDelta)).toBeLessThan(0)
     expect((await call('POST', `/contracts/${id}/addenda`, { reason: 'Outro aditivo', items: [] })).status).toBe(409)
     expect((await call('POST', `/addenda/${created.data.id}/submit`)).status).toBe(200)
+    // O distrato entra em Minhas aprovações da Gerência, com o valor negativo
+    const fila = (await call<{ addenda: { id: string; kind: string; total: string }[] }>('GET', '/approvals/inbox', undefined, MGR)).data.addenda.find((x) => x.id === created.data.id)!
+    expect([fila.kind, Number(fila.total) < 0]).toEqual(['termination', true])
     const before = await contracted()
     expect((await call('POST', `/addenda/${created.data.id}/decide`, { decision: 'approved', comment: 'De acordo.' }, MGR)).status).toBe(200)
     expect(await contracted()).toBeCloseTo(before + Number(t.totalDelta), 2) // distrato reduz o contratado

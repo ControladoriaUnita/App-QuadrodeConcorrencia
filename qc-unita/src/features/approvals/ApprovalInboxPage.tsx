@@ -1,4 +1,4 @@
-/** Fila do aprovador: QCs, processos de pagamento e medições na vez dele, e contratos dos QCs em que ele decidiu a última etapa (envio ao UAU). */
+/** Fila do aprovador: QCs, aditivos, distratos, processos de pagamento e medições na vez dele, e contratos dos QCs em que ele decidiu a última etapa (envio ao UAU). */
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import type { ApprovalInboxDTO } from '@shared/contracts'
@@ -7,6 +7,7 @@ import { Alert, Card, CardHeader, EmptyState, Skeleton } from '@/components/ui'
 import { api } from '@/lib/api'
 import { cn } from '@/utils/cn'
 import { EMPTY, formatBRL, formatDate, formatRevision } from '@/utils/format'
+import { addendumTitle } from '@/features/contracts/addendum-model'
 import { workPath } from '@/features/works/currentWork'
 
 const th = 'sticky top-0 z-10 border-b border-border bg-ink-50 px-3 py-2 text-left text-xs font-semibold text-text-muted whitespace-nowrap'
@@ -22,7 +23,7 @@ export function ApprovalInboxPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Aprovações" title="Minhas aprovações" description="Concorrências, pagamentos e medições na sua alçada e contratos aprovados por você que ainda não foram para o UAU." />
+      <PageHeader eyebrow="Aprovações" title="Minhas aprovações" description="Concorrências, aditivos, distratos, pagamentos e medições na sua alçada e contratos aprovados por você que ainda não foram para o UAU." />
       {q.error && <Alert tone="error" title={(q.error as Error).message} />}
       <div className="grid gap-4">
         <Card>
@@ -50,6 +51,37 @@ export function ApprovalInboxPage() {
                       <td className={td}>{c.workCode} · {c.workName}</td>
                       <td className={td}>{c.stepName}</td>
                       <td className={cn(td, 'text-right')}>{c.winnerTotal ? formatBRL(c.winnerTotal) : EMPTY}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+        <Card>
+          <CardHeader title="Aditivos e distratos" description="Aditivos e distratos de contratos na sua vez de decidir." />
+          {q.isLoading ? loading : !q.data?.addenda.length ? (
+            <EmptyState title="Nenhum aditivo ou distrato na sua vez" />
+          ) : (
+            <div className="overflow-auto">
+              <table className="tabular w-full border-separate border-spacing-0 text-sm">
+                <thead>
+                  <tr>
+                    <th className={th}>Pedido</th>
+                    <th className={th}>Obra</th>
+                    <th className={th}>Contratado</th>
+                    <th className={th}>Etapa</th>
+                    <th className={cn(th, 'text-right')}>Valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {q.data.addenda.map((a) => (
+                    <tr key={a.id} {...row(() => navigate(`${workPath.contract(a.workId, a.contractId)}?aba=aditivos`))}>
+                      <td className={cn(td, 'font-semibold')}>{a.contractCode} · {addendumTitle(a)}</td>
+                      <td className={td}>{a.workCode}</td>
+                      <td className={td}>{a.supplierName}</td>
+                      <td className={td}>{a.stepName}</td>
+                      <td className={cn(td, 'text-right')}>{formatBRL(a.total)}</td>
                     </tr>
                   ))}
                 </tbody>

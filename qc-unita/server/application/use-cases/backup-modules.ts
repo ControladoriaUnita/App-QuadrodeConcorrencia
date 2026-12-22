@@ -7,6 +7,7 @@ import type { ApprovalInstance } from '../../../shared/domain/approval/approval-
 import { OUT_OF_SCOPE_CATEGORIES } from '../../../shared/domain/budget/out-of-scope'
 import { PAYMENT_KIND, paymentCode } from '../../../shared/domain/payment/payment'
 import type { AttachmentRecord, BackupKind, Repositories } from '../ports'
+import { addendaWithApprovals } from './contracts'
 import { recordWorkbook, STATUS_LABEL, type Row } from './backup-workbook'
 
 /** Um registro do app pronto para o envio */
@@ -146,11 +147,11 @@ const measurement: BackupSource = {
 
 const addendum: BackupSource = {
   deletedText: 'Este aditivo ou distrato foi APAGADO NO APP',
-  ids: (repos) => repos.contracts.listAddendumIds(),
+  ids: async (repos) => (await repos.contracts.listAddenda({})).map((a) => a.id),
   async load(repos, id, now) {
     const ref = await repos.contracts.getAddendumRef(id)
     const c = ref && (await repos.contracts.get(ref.contractId))
-    const a = c?.addenda.find((x) => x.id === id)
+    const a = c && (await addendaWithApprovals(repos, c)).find((x) => x.id === id)
     if (!c || !a) return null
     const [attachments, history] = await Promise.all([
       repos.attachments.list({ workId: c.work.id, entityType: 'contract_addendum', entityId: id }),

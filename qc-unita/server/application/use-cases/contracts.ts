@@ -18,7 +18,7 @@
  */
 import { approvalFlowPdf } from './approval-pdf'
 import type {
-  ContractListItemDTO,
+  ContractListItemDTO, AddendumDTO,
   ContractRequestDTO,
   UpdateContractItemInput,
   UpdateContractRequestInput,
@@ -50,6 +50,18 @@ const today = (ctx: RequestContext) => ctx.now().toISOString().slice(0, 10)
 export const ADDENDUM_DECIDERS = new Set<string>(['manager', 'director', 'admin'])
 export function canDecideAddendum(actor: Actor, workId: string) {
   return can(actor, 'approval.decide', workId) && actor.roles.some((r) => ADDENDUM_DECIDERS.has(r.roleKey) && (r.workId === null || r.workId === workId))
+}
+
+/** O aditivo (ou distrato) enviado está na vez do usuário: etapa atual do fluxo ou, sem etapas (enviado antes dos fluxos), decisão única */
+export function isAddendumTurn(ctx: RequestContext, workId: string, a: AddendumDTO, users: Map<string, string | null>): boolean {
+  if (a.status !== 'submitted') return false
+  return a.approvals.length ? can(ctx.actor, 'approval.decide', workId) && canDecideCurrent(ctx.actor, workId, a.approvals, users) : canDecideAddendum(ctx.actor, workId)
+}
+
+/** O repositório devolve os aditivos sem as etapas de aprovação: elas vêm de approvalFlows */
+export async function addendaWithApprovals(repos: Repositories, c: ContractData): Promise<AddendumDTO[]> {
+  const byAddendum = await repos.approvalFlows.listForAddenda(c.addenda.map((a) => a.id))
+  return c.addenda.map((a) => ({ ...a, approvals: byAddendum.get(a.id) ?? [] }))
 }
 
 export async function loadContract(repos: Repositories, ctx: RequestContext, id: string, permission = 'contract.read'): Promise<ContractData> {
@@ -92,19 +104,15 @@ export async function getContract(repos: Repositories, ctx: RequestContext, id: 
   const openAddendum = c.addenda.some((a) => a.status === 'draft' || a.status === 'submitted')
   const issues = c.status === 'draft' ? validateContractRequest(headerOf(c), c.items.map((i) => ({ quantity: Decimal.from(i.quantity) })), today(ctx)) : []
   // Leituras independentes em paralelo (antes, uma após a outra)
-  const [contractTypes, byAddendum, revisionRef, items] = await Promise.all([
+  const [contractTypes, addenda, revisionRef, items] = await Promise.all([
     repos.catalog.listContractTypes(),
-    // Etapas de aprovação de cada aditivo; sem etapas (enviado antes dos fluxos), decisão única antiga
-    repos.approvalFlows.listForAddenda(c.addenda.map((a) => a.id)),
+    addendaWithApprovals(repos, c),
     repos.competitions.getRevisionRef(c.revision.id),
     withBudgetItems(repos, c),
   ])
-  const addenda = c.addenda.map((a) => ({ ...a, approvals: byAddendum.get(a.id) ?? [] }))
   const submitted = addenda.find((a) => a.status === 'submitted')
   const users = submitted?.approvals.length ? await directorUsers(repos) : new Map<string, string | null>()
-  const decideAddendum = !!submitted && (submitted.approvals.length
-    ? can(ctx.actor, 'approval.decide', workId) && canDecideCurrent(ctx.actor, workId, submitted.approvals, users)
-    : canDecideAddendum(ctx.actor, workId))
+  const decideAddendum = !!submitted && isAddendumTurn(ctx, workId, submitted, users)
   const qcApproved = revisionRef?.status === 'approved'
   const planning = canEditPlanning(ctx, workId, revisionRef?.status)
   return {
