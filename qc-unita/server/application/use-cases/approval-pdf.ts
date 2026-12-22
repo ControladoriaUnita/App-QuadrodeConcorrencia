@@ -1,5 +1,5 @@
 /**
- * PDF do fluxo de aprovação do QC de origem, anexado a todo contrato (e AP de QC) enviado ao UAU. Segue o visual
+ * PDF do fluxo de aprovação do QC de origem, anexado a todo contrato enviado ao UAU. Segue o visual
  * do painel de aprovações do app (linha do tempo, selos, comentário em destaque) em página A4.
  */
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from 'pdf-lib'
@@ -82,17 +82,7 @@ function wrap(text: string, font: PDFFont, size: number, width: number): string[
   return out
 }
 
-/** O contrato, ou o AP gerado pelo QC (sem tipo de contrato) */
-type FlowSubject = Pick<ContractData, 'code' | 'totalAmount' | 'otherSuppliers'> & {
-  competition: Pick<ContractData['competition'], 'code' | 'title'>
-  work: Pick<ContractData['work'], 'code' | 'name'>
-  supplier: Pick<ContractData['supplier'], 'legalName' | 'taxId' | 'erpId'>
-  revision: Pick<ContractData['revision'], 'number'>
-  contractType?: Pick<ContractData['contractType'], 'name'>
-  erpContractId?: string | null
-}
-
-export async function approvalFlowPdf(c: FlowSubject, steps: ApprovalDTO[], generatedAt: string, erpContractId?: string | null): Promise<Uint8Array> {
+export async function approvalFlowPdf(c: ContractData, steps: ApprovalDTO[], generatedAt: string, erpContractId?: string | null): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
   doc.setTitle(pdfText(`Fluxo de aprovação — ${c.competition.code}`))
   doc.setAuthor('QC Unità')
@@ -134,16 +124,12 @@ export async function approvalFlowPdf(c: FlowSubject, steps: ApprovalDTO[], gene
   const fields: [string, string][] = [
     ['QC', c.competition.code],
     ['Obra', `${c.work.code} · ${c.work.name}`],
-    ...(c.contractType
-      ? ([
-          ['Solicitação de contrato', c.code],
-          ['Contrato no UAU', erpContractId ? `nº ${erpContractId}` : (c.erpContractId ? `nº ${c.erpContractId}` : '—')],
-        ] as [string, string][])
-      : ([['Processo de pagamento', c.code]] as [string, string][])),
+    ['Solicitação de contrato', c.code],
+    ['Contrato no UAU', erpContractId ? `nº ${erpContractId}` : (c.erpContractId ? `nº ${c.erpContractId}` : '—')],
     ['Fornecedor', c.supplier.legalName],
-    [c.contractType ? 'Valor do contrato' : 'Valor do processo', brl(c.totalAmount)],
+    ['Valor do contrato', brl(c.totalAmount)],
     ['Revisão aprovada', String(c.revision.number).padStart(2, '0')],
-    ...(c.contractType ? ([['Tipo de contrato', c.contractType.name]] as [string, string][]) : []),
+    ['Tipo de contrato', c.contractType.name],
   ]
   const colW = (CONTENT_W - 32) / 2
   const cells = fields.map(([k, v]) => ({ k, lines: wrap(v, bold, 10, colW - 8) }))

@@ -43,8 +43,7 @@ export async function recordWorkbook(resumo: Row[], sheets: [name: string, heade
   ]).toBuffer()
 }
 
-/** Também vai ao UAU com o AP do QC, só com a revisão aprovada */
-export async function qcWorkbook(s: Pick<QcSnapshot, 'revisions' | 'currentRevisionId' | 'contracts' | 'attachments' | 'generatedAt'>): Promise<Uint8Array> {
+export async function qcWorkbook(s: QcSnapshot): Promise<Uint8Array> {
   const writeXlsxFile = await excel()
   const cur = s.revisions.find((r) => r.revision.id === s.currentRevisionId) ?? s.revisions.at(-1)!
   const c = cur.competition
@@ -56,7 +55,7 @@ export async function qcWorkbook(s: Pick<QcSnapshot, 'revisions' | 'currentRevis
     ['Engenharia', c.engineeringOwnerName ?? c.engineeringOwner?.fullName ?? null], ['Suprimentos', c.procurementOwnerName ?? c.procurementOwner?.fullName ?? null],
     ['Diretor', c.directorName], ['Revisão atual', cur.revision.number], ['Verba', num(cur.revision.budgetAmount)],
     ['Vencedora', cur.revision.winnerSupplierId ? supplierName.get(cur.revision.winnerSupplierId) ?? cur.revision.winnerSupplierId : null],
-    ['Justificativa da vencedora', cur.revision.winnerJustification], ['Gerado em', s.generatedAt],
+    ['Justificativa da vencedora', cur.revision.winnerJustification], ['Backup gerado em', s.generatedAt],
   ]
 
   const mapa: Row[] = []

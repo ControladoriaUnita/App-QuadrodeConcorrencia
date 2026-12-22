@@ -2,7 +2,7 @@
  * QC de material: em vez de contrato, gera APs (Assistente de Pagamentos) até o saldo aprovado.
  * O saldo é o da revisão aprovada, por fornecedor e insumo, menos os APs ativos do QC.
  */
-import type { QcPaymentsDTO, SavePaymentInput, SupplierDTO } from '../../../shared/contracts'
+import type { QcPaymentsDTO, SavePaymentInput } from '../../../shared/contracts'
 import { buildQcMap } from '../../../shared/domain/competition/qc-map'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
@@ -10,9 +10,7 @@ import { paymentCode, paymentTotal } from '../../../shared/domain/payment/paymen
 import { amountsByKey, purchaseRows, purchasesOf, withinPurchase } from '../../../shared/domain/payment/qc-purchase'
 import { AppError, can, notFound, requirePermission, type RequestContext } from '../context'
 import type { PaymentRecord, Repositories } from '../ports'
-import { approvalFlowPdf } from './approval-pdf'
-import { qcWorkbook } from './backup-workbook'
-import { competitionAttachments, contractSourceRevision } from './contracts'
+import { contractSourceRevision } from './contracts'
 
 /** Compras aprovadas do QC; vazio enquanto não houver revisão aprovada */
 async function approvedPurchases(repos: Repositories, competitionId: string) {
@@ -112,26 +110,6 @@ export async function checkQcPayment(repos: Repositories, p: PaymentRecord) {
   const purchase = (await approvedPurchases(repos, p.competitionId!)).find((x) => x.supplierId === p.supplierId)!
   const used = usedOf(await repos.payments.list({ competitionId: p.competitionId! }), p.supplierId, ['submitted', 'approved'], p.id)
   return { items, within: withinPurchase(purchase.items, ap, used) }
-}
-
-/**
- * A concorrência que vai ao UAU com o AP: o quadro aprovado (planilha), o PDF das aprovações e os
- * anexos do QC (os gerais e os do fornecedor do AP, como no contrato).
- */
-export async function qcErpFiles(repos: Repositories, ctx: RequestContext, p: PaymentRecord, supplier: SupplierDTO) {
-  const data = await contractSourceRevision(repos, p.competitionId!)
-  if (!data) throw new AppError('PAYMENT_QC_FILES', 'Não deu para ler a concorrência deste processo e anexá-la. Nada foi enviado ao UAU.', 422)
-  const { competition: c, revision } = data
-  const generatedAt = ctx.now().toISOString()
-  const attachments = await competitionAttachments(repos, p.workId, c.id, [supplier.id])
-  const flow = {
-    code: paymentCode(p.number), totalAmount: p.total, otherSuppliers: [], competition: c, supplier, revision, work: { code: c.workCode, name: c.workName },
-  }
-  return [
-    { fileName: `Concorrência ${c.code}.xlsx`, read: () => qcWorkbook({ revisions: [data], currentRevisionId: revision.id, contracts: [], attachments, generatedAt }) },
-    { fileName: `Fluxo de aprovação - ${c.code}.pdf`, read: () => approvalFlowPdf(flow, data.approvals, generatedAt) },
-    ...attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
-  ]
 }
 
 /** QC aprovado com AP aprovado aparece como contratado; sem nenhum, volta à situação da revisão */

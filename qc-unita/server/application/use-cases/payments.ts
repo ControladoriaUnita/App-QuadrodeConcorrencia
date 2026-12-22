@@ -20,7 +20,7 @@ import { AppError, can, isGlobalAdmin, notFound, requirePermission, roleIdsFor, 
 import type { PaymentContent, PaymentRecord, Repositories } from '../ports'
 import { canDecideCurrent, directorUsers } from './approval-flows'
 import { purgeAttachments } from './attachments'
-import { checkQcPayment, qcErpFiles, qcPaymentItems, syncQcStatus } from './qc-payments'
+import { checkQcPayment, qcPaymentItems, syncQcStatus } from './qc-payments'
 
 async function loadWork(repos: Repositories, workId: string) {
   const work = await repos.catalog.getWork(workId)
@@ -252,7 +252,6 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
   if (problems.length) throw new AppError('PAYMENT_ERP_INVALID', `Não dá para enviar ao UAU: ${problems.join(' ')}`, 422)
 
   const attachments = await repos.attachments.list({ workId: p.workId, entityType: 'payment_request', entityId: p.id })
-  const qcFiles = p.competitionId ? await qcErpFiles(repos, ctx, p, supplier!) : []
   const kind = PAYMENT_KIND[p.kind]
   const { erpNumber } = await erp.pushPayment!({
     company: company!,
@@ -271,7 +270,7 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
       barcode: i.barcode,
       invoice: i.invoice && { ...i.invoice, scope: INVOICE_SCOPE_CODE[i.invoice.scope] },
     })),
-    files: [...attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })), ...qcFiles],
+    files: attachments.map((a) => ({ fileName: a.fileName, read: () => repos.storage.read(a.storagePath) })),
   })
   await repos.payments.update(id, { erpNumber, sentAt: ctx.now().toISOString(), deliveryOn: p.deliveryOn ?? deliveryOn }, ctx.actor.id)
   return { erpNumber }

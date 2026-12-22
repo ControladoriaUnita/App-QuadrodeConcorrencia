@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v88 |
-| dev | v88 |
+| produção | v89 |
+| dev | v89 |
+
+## v89 — produção (2026-12-22)
+
+- **AP de QC não leva mais a concorrência ao UAU.** O UAU recusava o processo por falta de permissão do serviço dele na pasta `#Arquivos`. A concorrência fica só no backup do SharePoint. Os anexos do próprio AP (nota, boleto) continuam indo, e dependem dessa permissão no UAU. Sem migration.
 
 ## v88 — produção (2026-12-22)
 

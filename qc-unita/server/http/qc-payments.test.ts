@@ -1,6 +1,7 @@
 /** QC de material pela API (modo memória): em vez de contrato, gera APs até o saldo aprovado. */
 import { beforeAll, expect, it } from 'vitest'
 import type { BudgetLineUsageDTO, CompetitionDetailDTO, CompetitionListItemDTO, ContractListItemDTO, PaymentListDTO, QcPaymentsDTO, WorkDTO } from '../../shared/contracts'
+import { buildSnapshot } from '../application/use-cases/backup'
 import { sendPaymentToErp } from '../application/use-cases/payments'
 import type { ERPProvider, ErpPaymentPayload } from '../infrastructure/erp/erp-provider'
 import { createMemoryRepositories } from '../infrastructure/memory/memory-repositories'
@@ -94,11 +95,10 @@ it('AP parcial dentro do saldo vale a aprovação do QC, não consome a verba de
   for (const i of (await balance()).suppliers[0]!.items) expect(Number(i.usedQuantity)).toBeCloseTo(Number(i.quantity) / 2, 3)
 })
 
-it('o AP vai ao UAU com a concorrência: quadro, aprovações e anexos do QC, sem a proposta de quem não venceu', async () => {
+it('o AP vai ao UAU só com os anexos dele: os da concorrência ficam no backup do SharePoint', async () => {
   const pid = (await balance()).payments[0]!.id
   const d = await qc()
   const winner = d.suppliers.find((s) => s.supplierId === d.revision.winnerSupplierId)!
-  const other = d.suppliers.find((s) => !s.isPlaceholder && s.id !== winner.id)!
   const db = getMemoryDb()
   const base = createMemoryRepositories(db, { actorId: PROC!, origin: 'system', correlationId: 't' })
   const repos = { ...base, storage: { ...base.storage, read: async (path: string) => new TextEncoder().encode(path) } }
@@ -107,7 +107,6 @@ it('o AP vai ao UAU com a concorrência: quadro, aprovações e anexos do QC, se
   await attach('payment_request', pid, 'NF.pdf', 'other', null)
   await attach('competition', id, 'Escopo.pdf', 'other', null)
   await attach('competition', id, 'Proposta vencedora.pdf', 'proposal', winner.id)
-  await attach('competition', id, 'Proposta perdedora.pdf', 'proposal', other.id)
   const [w, s] = [db.get('works', work)!, db.get('suppliers', winner.supplierId)!]
   db.put('works', { ...w, erpId: '71:P071C' })
   db.put('suppliers', { ...s, erpId: '5030' })
@@ -116,13 +115,9 @@ it('o AP vai ao UAU com a concorrência: quadro, aprovações e anexos do QC, se
   const erp = { pushPayment: async (p: ErpPaymentPayload) => { sent = p; return { erpNumber: 900 } } } as unknown as ERPProvider
   const actor = { id: PROC!, fullName: 'x', email: null, roles: [], permissions: [{ key: 'payment.manage', workId: null }] }
   await sendPaymentToErp(repos, erp, { correlationId: 't', actor, origin: 'ui', now: () => new Date('2026-12-22T12:00:00Z') }, pid)
-  const { code } = d.competition
-  const names = sent!.files.map((f) => f.fileName)
-  expect(names.slice(0, 3)).toEqual(['NF.pdf', `Concorrência ${code}.xlsx`, `Fluxo de aprovação - ${code}.pdf`])
-  expect(names.slice(3).sort()).toEqual(['Escopo.pdf', 'Proposta vencedora.pdf'])
-  const text = async (k: number, n: number) => new TextDecoder().decode((await sent!.files[k]!.read()).slice(0, n))
-  expect(await text(1, 2)).toBe('PK')
-  expect(await text(2, 5)).toBe('%PDF-')
+  expect(sent!.files.map((f) => f.fileName)).toEqual(['NF.pdf'])
+  const backup = await buildSnapshot(repos, id, new Date())
+  expect(backup!.attachments.map((a) => a.fileName)).toEqual(expect.arrayContaining(['Escopo.pdf', 'Proposta vencedora.pdf']))
 
   db.put('works', w)
   db.put('suppliers', s)

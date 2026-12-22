@@ -251,7 +251,7 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
           categories={['other']}
           defaultCategory="other"
           title="Anexos (nota fiscal, boleto)"
-          description={p.competition ? `Vão ao UAU junto com o processo, e a concorrência ${p.competition.code} vai também: o quadro, as aprovações e os anexos dela.` : 'Vão ao UAU junto com o processo.'}
+          description="Vão ao UAU junto com o processo."
         />
       </div>
 
