@@ -20,14 +20,14 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v82 |
+| produção | v84 |
 | dev | v84 |
 
-## v84 — dev (2026-12-22)
+## v84 — produção (2026-12-22)
 
 - **Versão do app na tela de entrar.** Aparece no rodapé, ao lado de "Unità Engenharia · uso interno". O número fica em `src/lib/version.ts`; um teste falha se ele não for o da versão mais nova deste arquivo.
 
-## v83 — dev (2026-12-22)
+## v83 — produção (2026-12-22)
 
 - **Backup no SharePoint de todos os módulos.** Medições, Assistente de Pagamentos, aditivos, distratos e custos fora de escopo passam a ser gravados como os QCs (JSON, Excel, histórico, anexos), cada módulo na sua pasta dentro da obra. O histórico passa a trazer também a inclusão e a exclusão de anexos; por isso cada QC com anexos sobe uma vez de novo.
   - **Rodar a migration `041_backup_modules.sql` no Supabase antes de publicar**: sem ela o backup para.
