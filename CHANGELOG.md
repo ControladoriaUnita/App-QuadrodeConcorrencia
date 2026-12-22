@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v85 |
+| produção | v86 |
 | dev | v86 |
 
-## v86 — dev (2026-12-22)
+## v86 — produção (2026-12-22)
 
 - **Administrador exclui medições e APs em qualquer situação**, inclusive já enviados ao UAU. O registro sai do app com os anexos, a verba do AP volta a ficar livre e o histórico guarda quem excluiu. Nada muda no UAU, e a tela avisa antes de confirmar. Os demais usuários seguem com as regras de antes.
 - O botão "Apagar (dev)" das medições saiu: não funcionava com as medições lidas do UAU, e o novo Excluir ocupa o lugar dele. Sem migration.
