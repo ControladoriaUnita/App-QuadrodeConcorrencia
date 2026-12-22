@@ -20,10 +20,10 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v86 |
+| produção | v87 |
 | dev | v87 |
 
-## v87 — dev (2026-12-22)
+## v87 — produção (2026-12-22)
 
 - **QC de material gera processo de pagamento (AP), não contrato.** Com o Tipo do pedido = Material, a aba "Solicitação de contrato" vira "Pagamentos (AP)" e o tipo de contrato deixa de ser exigido no envio.
   - O QC aprovado vira um saldo por fornecedor e insumo. Cada AP abate dele, rascunho inclusive; cancelado ou reprovado devolve.
