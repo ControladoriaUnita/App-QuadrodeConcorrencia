@@ -359,7 +359,8 @@ export class UauERPProvider implements ERPProvider {
   async listContractStructures(key: { company: string; work: string }): Promise<Map<number, ErpContractStructure>> {
     const out = new Map<number, ErpContractStructure>()
     if (!this.structureQueryId) return out
-    const body = { Id: Number(this.structureQueryId), Personalizado: 1, Parameters: ['Empresa', key.company, 'Obra', `'${key.work.replace(/'/g, '')}'`] }
+    // Filtra só pela empresa (EstruturaContrato não tem obra): o app pega os contratos da obra pelo número
+    const body = { Id: Number(this.structureQueryId), Personalizado: 1, Parameters: ['Empresa', key.company] }
     const res = await this.client.call(SAVED_QUERY_ROUTE, body, { timeoutMs: 30_000 })
     if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} na Consulta Geral das estruturas (Id ${this.structureQueryId}).${describe(res.data)}`)
     for (const raw of extractRows(res.data)) {

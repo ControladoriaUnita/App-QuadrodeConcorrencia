@@ -20,8 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v81 |
-| dev | v81 |
+| produção | v82 |
+| dev | v82 |
+
+## v82 — produção (2026-12-22)
+
+- **Medição por estrutura do contrato.** O app lê a estrutura copiada para cada contrato no UAU (tabela `EstruturaContrato`) pela Consulta Geral nº 28, "QC Unita - Estruturas dos contratos de servico (medicoes)", cadastrada pelo app na pasta Personalizado (parâmetro Empresa). Contratos com estrutura abrem a grade e o mapa por pavimento ou apartamento.
+  - Cada acompanhamento vai ao UAU com a sequência e o código do item da estrutura (`cod_estrutura`).
+  - Se a consulta falhar, a medição fica no total com um aviso; linha lançada num pavimento que a estrutura não tem mais barra o envio antes de gravar.
+  - `UAU_CONSULTA_ESTRUTURA_ID` passa a ser opcional (padrão 28).
 
 ## v81 — produção (2026-12-22)
 

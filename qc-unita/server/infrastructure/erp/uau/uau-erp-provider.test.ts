@@ -362,7 +362,7 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
       { sequence: '01.02', kind: 'item', itemCode: 'P2', itemDescription: '2º pav' },
     ] })
     expect(all.get(9)!.entries[0]).toMatchObject({ kind: 'item', itemDescription: 'U' })
-    expect(sent[0]!.body).toEqual({ Id: 45, Personalizado: 1, Parameters: ['Empresa', '2', 'Obra', "'CTEST'"] })
+    expect(sent[0]!.body).toEqual({ Id: 45, Personalizado: 1, Parameters: ['Empresa', '2'] })
   })
 
   it('medição: acompanhamento de cada item (código lido de volta no UAU) e a medição em aberto com eles', async () => {
