@@ -3,6 +3,7 @@
  * O que vale para restaurar é o JSON; aqui vai o essencial de cada parte, uma aba por assunto.
  */
 import type { AuditLogDTO } from '../../../shared/contracts'
+import type { AttachmentRecord } from '../ports'
 import type { QcSnapshot } from './backup'
 
 /**
@@ -12,13 +13,34 @@ import type { QcSnapshot } from './backup'
 const excel = async () => (await import('write-excel-file/node')).default
 
 type Cell = string | number | null
-type Row = Cell[]
+export type Row = Cell[]
 
 const num = (v: string | null | undefined): number | null => (v == null || v === '' ? null : Number(v))
 const bold = (row: string[]) => row.map((value) => ({ value, fontWeight: 'bold' as const }))
 
 function sheet(name: string, header: string[], rows: Row[]) {
   return { sheet: name, data: [bold(header), ...rows], stickyRowsCount: 1, columns: header.map((h) => ({ width: Math.max(12, Math.min(40, h.length + 4)) })) }
+}
+
+const attachmentSheet = (list: AttachmentRecord[]) =>
+  sheet(
+    'Anexos',
+    ['Arquivo', 'Onde', 'Categoria', 'Descrição', 'Enviado por', 'Em', 'Bytes'],
+    list.map((a) => [a.fileName, a.entityType, a.category, a.description, a.uploadedBy?.fullName ?? null, a.uploadedAt, a.sizeBytes]),
+  )
+
+export const STATUS_LABEL: Record<string, string> = {
+  draft: 'Rascunho', submitted: 'Em aprovação', approved: 'Aprovado', rejected: 'Reprovado', cancelled: 'Cancelado', pending: 'Pendente', skipped: 'Não aplicável',
+}
+
+/** Excel de um registro dos outros módulos: Resumo, as abas dele e os anexos */
+export async function recordWorkbook(resumo: Row[], sheets: [name: string, header: string[], rows: Row[]][], attachments: AttachmentRecord[]): Promise<Uint8Array> {
+  const writeXlsxFile = await excel()
+  return writeXlsxFile([
+    { sheet: 'Resumo', data: resumo, columns: [{ width: 28 }, { width: 60 }] },
+    ...sheets.map((s) => sheet(...s)),
+    attachmentSheet(attachments),
+  ]).toBuffer()
 }
 
 export async function qcWorkbook(s: QcSnapshot): Promise<Uint8Array> {
@@ -77,8 +99,6 @@ export async function qcWorkbook(s: QcSnapshot): Promise<Uint8Array> {
     }
   }
 
-  const anexos: Row[] = s.attachments.map((a) => [a.fileName, a.entityType, a.category, a.description, a.uploadedBy?.fullName ?? null, a.uploadedAt, a.sizeBytes])
-
   return writeXlsxFile([
     { sheet: 'Resumo', data: resumo, columns: [{ width: 28 }, { width: 60 }] },
     sheet('Mapa', ['Revisão', 'Código', 'Descrição', 'Un', 'Quantidade', 'IP', 'Fornecedor', 'Unitário', 'Total', 'Escolhido', 'Observação'], mapa),
@@ -88,11 +108,11 @@ export async function qcWorkbook(s: QcSnapshot): Promise<Uint8Array> {
     sheet('Contratos', ['Contrato', 'Situação', 'Fornecedor', 'CNPJ', 'Tipo', 'Início', 'Fim', 'Total', 'Nº UAU', 'Enviado em', 'Motivo do cancelamento'], contratos),
     sheet('Itens do contrato', ['Contrato', 'Código', 'Descrição', 'Un', 'Quantidade', 'Unitário', 'Total', 'IPs'], contratoItens),
     sheet('Aditivos', ['Contrato', 'Nº', 'Tipo', 'Situação', 'Motivo', 'Valor', 'Novo término', 'Decidido por', 'Em', 'Comentário'], aditivos),
-    sheet('Anexos', ['Arquivo', 'Onde', 'Categoria', 'Descrição', 'Enviado por', 'Em', 'Bytes'], anexos),
+    attachmentSheet(s.attachments),
   ]).toBuffer()
 }
 
-/** Todas as alterações do QC, campo a campo (auditoria do app) */
+/** Todas as alterações do registro, campo a campo (auditoria do app) */
 export async function historyWorkbook(history: AuditLogDTO[]): Promise<Uint8Array> {
   const writeXlsxFile = await excel()
   const text = (v: unknown) => (v == null ? null : typeof v === 'string' ? v : JSON.stringify(v).slice(0, 32_000))

@@ -1,19 +1,22 @@
 /**
- * Backup de cada concorrência numa pasta do SharePoint, fonte independente do banco do app.
+ * Backup numa pasta do SharePoint, fonte independente do banco do app: cada concorrência e cada
+ * registro dos outros módulos (medições, pagamentos, aditivos, distratos, fora de escopo — ver
+ * backup-modules.ts) tem a sua pasta dentro da pasta da obra.
  *
  * Pasta do QC: <obra>/<QC - título>/ com o JSON completo (restaurável), o Excel legível, o histórico
  * de alterações, os anexos (Anexos/, e Contrato/<código>/ para os do contrato) e o PDF do fluxo de
  * aprovação de cada contrato. Nada é apagado no SharePoint: anexo removido vai para Removidos/ e
- * QC apagado recebe o arquivo "APAGADO NO APP.txt".
+ * registro apagado recebe o arquivo "APAGADO NO APP.txt".
  *
- * Quando: os gatilhos do banco põem o QC na fila a cada gravação e a API envia logo depois; a rotina
- * diária confere todos os QCs (o conteúdo é comparado pelo hash, só o que mudou sobe de novo).
+ * Quando: os gatilhos do banco põem o registro na fila a cada gravação e a API envia logo depois; a rotina
+ * diária confere todos os registros (o conteúdo é comparado pelo hash, só o que mudou sobe de novo).
  */
 import { createHash } from 'node:crypto'
-import type { AttachmentRecord, BackupDrive, BackupFolder, BackupState, CompetitionData, ContractData, MeasurementRecord, Repositories } from '../ports'
+import type { AttachmentRecord, BackupDrive, BackupFolder, BackupKind, BackupState, CompetitionData, ContractData, MeasurementRecord, Repositories } from '../ports'
 import type { BackupStatusDTO, OutOfScopeCostDTO, AuditLogDTO } from '../../../shared/contracts'
 import { AppError, requireGlobalAdmin, type RequestContext } from '../context'
 import { approvalFlowPdf } from './approval-pdf'
+import { MODULE_SOURCES, type BackupSource } from './backup-modules'
 import { historyWorkbook, qcWorkbook } from './backup-workbook'
 
 /** Pasta escolhida pelo usuário em 2026-12-21 (site intra-controladoria) — vem preenchida na tela */
@@ -85,8 +88,8 @@ export async function buildSnapshot(repos: Repositories, competitionId: string, 
   }
 }
 
-/** Hash do conteúdo, sem a hora da geração: sem mudança no QC, nada sobe de novo */
-export function snapshotHash(s: QcSnapshot): string {
+/** Hash do conteúdo, sem a hora da geração: sem mudança no registro, nada sobe de novo */
+export function snapshotHash(s: { generatedAt: string }): string {
   const { generatedAt: _g, ...content } = s
   return createHash('sha256').update(JSON.stringify(content)).digest('hex')
 }
@@ -96,11 +99,6 @@ export function snapshotHash(s: QcSnapshot): string {
 export function safeName(name: string): string {
   const clean = name.replace(/["*:<>?/\\|#%\u0000-\u001f]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, '')
   return clean || 'sem nome'
-}
-
-export function qcFolderPath(s: QcSnapshot): string {
-  const c = s.revisions.find((r) => r.revision.id === s.currentRevisionId)!.competition
-  return `${safeName(`${c.workCode} - ${c.workName}`)}/${safeName(`${c.code} - ${c.title}`)}`
 }
 
 /** Subpasta do anexo dentro da pasta do QC */
@@ -125,37 +123,71 @@ function attachmentPath(dir: string, a: AttachmentRecord, used: Set<string>): st
   return path
 }
 
-// ----------------------------------------------------------------------------- envio de um QC
+// ----------------------------------------------------------------------------- tipos de registro
+const competitionSource: BackupSource = {
+  deletedText: 'Esta concorrência foi APAGADA NO APP',
+  ids: async (repos) => (await repos.competitions.list({})).map((c) => c.id),
+  async load(repos, id, now) {
+    const snap = await buildSnapshot(repos, id, now)
+    if (!snap) return null
+    const c = snap.revisions.find((r) => r.revision.id === snap.currentRevisionId)!.competition
+    return {
+      path: [`${c.workCode} - ${c.workName}`, `${c.code} - ${c.title}`],
+      code: c.code,
+      attachments: snap.attachments,
+      attachmentDir: (a) => attachmentDir(a, snap),
+      content: snap,
+      workbook: () => qcWorkbook(snap),
+      async *documents() {
+        for (const k of snap.contracts) {
+          const steps = snap.revisions.find((r) => r.revision.id === k.revision.id)?.approvals ?? []
+          yield [`Contrato/${safeName(k.code)}/Fluxo de aprovação - ${safeName(c.code)}.pdf`, await approvalFlowPdf(k, steps, now.toISOString(), k.erpContractId)]
+        }
+      },
+    }
+  },
+}
+
+const SOURCES: Record<BackupKind, BackupSource> = { competition: competitionSource, ...MODULE_SOURCES }
+
+// ----------------------------------------------------------------------------- envio de um registro
 const encoder = new TextEncoder()
 
-/** Envia o que mudou no QC; devolve o novo estado (null = nada a registrar) e se algo subiu */
-async function backupOne(repos: Repositories, drive: BackupDrive, folder: BackupFolder, id: string, state: BackupState | undefined, deletedBy: string | null, now: Date): Promise<{ state: BackupState | null; changed: boolean }> {
-  const snap = await buildSnapshot(repos, id, now)
-  if (!snap) {
-    // QC apagado no app: a pasta fica, com a marca de quando e por quem
+/** Pasta livre: o número de um rascunho apagado volta a ser usado, e a pasta do apagado não pode ser sobrescrita */
+function freeFolder(path: string[], id: string, taken: Set<string>): string {
+  const base = path.map(safeName).join('/')
+  return taken.has(base.toLowerCase()) ? `${base} (${id.slice(0, 8)})` : base
+}
+
+/** Envia o que mudou no registro; devolve o novo estado (null = nada a registrar) e se algo subiu */
+async function backupOne(repos: Repositories, drive: BackupDrive, folder: BackupFolder, kind: BackupKind, id: string, state: BackupState | undefined, deletedBy: string | null, taken: Set<string>, now: Date): Promise<{ state: BackupState | null; changed: boolean }> {
+  const unit = await SOURCES[kind].load(repos, id, now)
+  if (!unit) {
+    // Apagado no app: a pasta fica, com a marca de quando e por quem
     if (!state || state.deletedAt) return { state: null, changed: false }
     const who = deletedBy ? (await repos.identity.listPeople()).find((p) => p.id === deletedBy)?.fullName ?? deletedBy : 'não registrado'
-    const text = `Esta concorrência foi APAGADA NO APP em ${brasilia(now)} por ${who}.\r\nOs arquivos desta pasta são o último backup antes da exclusão.\r\n`
+    const text = `${SOURCES[kind].deletedText} em ${brasilia(now)} por ${who}.\r\nOs arquivos desta pasta são o último backup antes da exclusão.\r\n`
     await drive.upload(folder, `${state.folderPath}/APAGADO NO APP.txt`, encoder.encode(text))
     return { state: { ...state, deletedAt: now.toISOString(), lastError: null, lastErrorAt: null, attempts: 0 }, changed: true }
   }
 
   const next: BackupState = state
     ? { ...state, files: { ...state.files } }
-    : { competitionId: id, folderPath: qcFolderPath(snap), contentHash: null, files: {}, backedUpAt: null, deletedAt: null, lastError: null, lastErrorAt: null, attempts: 0 }
+    : { kind, entityId: id, folderPath: freeFolder(unit.path, id, taken), contentHash: null, files: {}, backedUpAt: null, deletedAt: null, lastError: null, lastErrorAt: null, attempts: 0 }
   const base = next.folderPath
+  taken.add(base.toLowerCase())
   let changed = false
   try {
     // Anexos novos (cada um sobe uma vez só) e removidos (vão para Removidos/)
     const used = new Set(Object.values(next.files).map((f) => f.path.toLowerCase()))
-    for (const a of snap.attachments) {
+    for (const a of unit.attachments) {
       if (next.files[a.id]) continue
-      const path = attachmentPath(attachmentDir(a, snap), a, used)
+      const path = attachmentPath(unit.attachmentDir?.(a) ?? 'Anexos', a, used)
       await drive.upload(folder, `${base}/${path}`, await repos.storage.read(a.storagePath))
       next.files[a.id] = { path, removed: false }
       changed = true
     }
-    const current = new Set(snap.attachments.map((a) => a.id))
+    const current = new Set(unit.attachments.map((a) => a.id))
     for (const [attId, f] of Object.entries(next.files)) {
       if (f.removed || current.has(attId)) continue
       const dir = f.path.slice(0, f.path.lastIndexOf('/'))
@@ -164,17 +196,14 @@ async function backupOne(repos: Repositories, drive: BackupDrive, folder: Backup
       changed = true
     }
 
-    const hash = snapshotHash(snap)
+    const hash = snapshotHash(unit.content)
     if (hash !== next.contentHash) {
-      const code = safeName(snap.revisions.find((r) => r.revision.id === snap.currentRevisionId)!.competition.code)
+      const code = safeName(unit.code)
       // O JSON vai primeiro: é ele que garante os dados se algo falhar depois
-      await drive.upload(folder, `${base}/${code}.json`, encoder.encode(JSON.stringify(snap, null, 2)))
-      await drive.upload(folder, `${base}/${code}.xlsx`, await qcWorkbook(snap))
-      await drive.upload(folder, `${base}/Historico.xlsx`, await historyWorkbook(snap.history))
-      for (const k of snap.contracts) {
-        const steps = snap.revisions.find((r) => r.revision.id === k.revision.id)?.approvals ?? []
-        await drive.upload(folder, `${base}/Contrato/${safeName(k.code)}/Fluxo de aprovação - ${code}.pdf`, await approvalFlowPdf(k, steps, now.toISOString(), k.erpContractId))
-      }
+      await drive.upload(folder, `${base}/${code}.json`, encoder.encode(JSON.stringify(unit.content, null, 2)))
+      await drive.upload(folder, `${base}/${code}.xlsx`, await unit.workbook())
+      await drive.upload(folder, `${base}/Historico.xlsx`, await historyWorkbook(unit.content.history))
+      for await (const [path, bytes] of unit.documents?.() ?? []) await drive.upload(folder, `${base}/${path}`, bytes)
       next.contentHash = hash
       changed = true
     }
@@ -198,7 +227,7 @@ export interface BackupRunResult {
 }
 
 /**
- * Uma rodada de backup. `full`: confere todos os QCs (rotina diária e botão "Enviar tudo agora"),
+ * Uma rodada de backup. `full`: confere todos os registros (rotina diária e botão "Enviar tudo agora"),
  * dos conferidos há mais tempo para os mais recentes; senão, só os da fila.
  */
 export async function runBackup(repos: Repositories, drive: BackupDrive | null, opts: { full: boolean; now?: () => Date; budgetMs?: number }): Promise<BackupRunResult | null> {
@@ -206,12 +235,21 @@ export async function runBackup(repos: Repositories, drive: BackupDrive | null, 
   if (!settings?.enabled || !drive) return null
   const now = opts.now ?? (() => new Date())
   const folder = { driveId: settings.driveId, folderId: settings.folderId }
-  const dirty = new Map((await repos.backup.listDirty()).map((d) => [d.competitionId, d]))
-  const states = new Map((await repos.backup.listStates()).map((s) => [s.competitionId, s]))
+  const dirty = new Map((await repos.backup.listDirty()).map((d) => [d.entityId, d]))
+  const states = new Map((await repos.backup.listStates()).map((s) => [s.entityId, s]))
 
+  const taken = new Set([...states.values()].map((s) => s.folderPath.toLowerCase()))
+
+  const kinds = new Map<string, BackupKind>([...states.values(), ...dirty.values()].map((x) => [x.entityId, x.kind]))
   let ids = [...dirty.keys()]
   if (opts.full) {
-    const all = new Set([...ids, ...(await repos.competitions.list({})).map((c) => c.id), ...[...states.values()].filter((s) => !s.deletedAt).map((s) => s.competitionId)])
+    const all = new Set([...ids, ...[...states.values()].filter((s) => !s.deletedAt).map((s) => s.entityId)])
+    for (const kind of Object.keys(SOURCES) as BackupKind[]) {
+      for (const id of await SOURCES[kind].ids(repos)) {
+        all.add(id)
+        kinds.set(id, kind)
+      }
+    }
     const checked = (id: string) => (dirty.has(id) ? '' : states.get(id)?.backedUpAt ?? '')
     ids = [...all].sort((a, b) => checked(a).localeCompare(checked(b)))
   }
@@ -225,7 +263,7 @@ export async function runBackup(repos: Repositories, drive: BackupDrive | null, 
     }
     const before = states.get(id)
     try {
-      const { state, changed } = await backupOne(repos, drive, folder, id, before, dirty.get(id)?.deletedBy ?? null, now())
+      const { state, changed } = await backupOne(repos, drive, folder, kinds.get(id)!, id, before, dirty.get(id)?.deletedBy ?? null, taken, now())
       if (state) await repos.backup.saveState(state)
       if (changed) result.sent++
       else result.unchanged++
@@ -233,7 +271,7 @@ export async function runBackup(repos: Repositories, drive: BackupDrive | null, 
       if (d) await repos.backup.clearDirty(id, d.dirtyAt)
     } catch (e) {
       result.failed++
-      console.error(`[backup] QC ${id}:`, (e as Error).message)
+      console.error(`[backup] ${kinds.get(id)} ${id}:`, (e as Error).message)
     }
   }
   return result
@@ -266,7 +304,8 @@ export async function saveBackupSettings(repos: Repositories, ctx: RequestContex
   const folder = await drive.resolveFolder(input.folderUrl)
   const text =
     'Backup automático do Quadro de Concorrência (Unità).\r\n' +
-    'Uma pasta por obra e, dentro dela, uma por concorrência: JSON completo, Excel para leitura, histórico de alterações, anexos e contratos.\r\n' +
+    'Uma pasta por obra e, dentro dela, uma por concorrência, além de Medições, Assistente de Pagamentos, Aditivos, Distratos e Fora de escopo.\r\n' +
+    'Cada registro tem JSON completo, Excel para leitura, histórico de alterações e anexos.\r\n' +
     'Não apague nem renomeie estas pastas: o app grava nelas a cada alteração.\r\n' +
     `Pasta ligada em ${brasilia(ctx.now())} por ${ctx.actor.fullName}.\r\n`
   await drive.upload(folder, 'LEIA-ME.txt', encoder.encode(text))

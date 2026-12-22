@@ -484,6 +484,8 @@ export interface ContractRepository {
   updateAddendum(addendumId: string, patch: AddendumPatch): Promise<void>
   deleteAddendum(addendumId: string): Promise<void>
   getAddendumRef(addendumId: string): Promise<{ contractId: string; status: AddendumStatus } | null>
+  /** Aditivos e distratos de todos os contratos */
+  listAddendumIds(): Promise<string[]>
   /** Σ aditivos aprovados por concorrência da obra */
   approvedAddendaTotals(workId: string): Promise<{ competitionId: string; total: string }[]>
 }
@@ -662,9 +664,13 @@ export interface BackupSettings {
   updatedAt: string
 }
 
+/** Tipos de registro com pasta própria no backup */
+export type BackupKind = 'competition' | 'payment' | 'measurement' | 'addendum' | 'out_of_scope'
+
 export interface BackupState {
-  competitionId: string
-  /** Caminho da pasta do QC dentro da pasta de backup (fixado no 1º envio) */
+  kind: BackupKind
+  entityId: string
+  /** Caminho da pasta do registro dentro da pasta de backup (fixado no 1º envio) */
   folderPath: string
   contentHash: string | null
   /** Anexos enviados, por id do anexo */
@@ -680,14 +686,14 @@ export interface BackupState {
 export interface BackupRepository {
   getSettings(): Promise<BackupSettings | null>
   saveSettings(s: Omit<BackupSettings, 'updatedAt'>, actorId: string): Promise<void>
-  /** QCs alterados desde o último envio (marcados pelos gatilhos do banco) */
-  listDirty(): Promise<{ competitionId: string; dirtyAt: string; deletedBy: string | null }[]>
-  /** Tira o QC da fila, se nada mudou depois de `upTo` */
-  clearDirty(competitionId: string, upTo: string): Promise<void>
+  /** Registros alterados desde o último envio (marcados pelos gatilhos do banco) */
+  listDirty(): Promise<{ kind: BackupKind; entityId: string; dirtyAt: string; deletedBy: string | null }[]>
+  /** Tira o registro da fila, se nada mudou depois de `upTo` */
+  clearDirty(entityId: string, upTo: string): Promise<void>
   listStates(): Promise<BackupState[]>
   saveState(state: BackupState): Promise<void>
-  /** Histórico completo de alterações do QC (auditoria), do mais antigo ao mais novo */
-  history(competitionId: string): Promise<AuditLogDTO[]>
+  /** Histórico completo de alterações do registro (auditoria), do mais antigo ao mais novo */
+  history(entityId: string): Promise<AuditLogDTO[]>
 }
 
 /** Pasta no SharePoint/OneDrive onde o backup é gravado */

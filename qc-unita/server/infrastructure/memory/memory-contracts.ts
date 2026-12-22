@@ -300,6 +300,10 @@ export function createMemoryContracts(db: MemoryDb, audit: AuditCtx): ContractRe
       return a ? { contractId: a.contractRequestId as string, status: a.status as AddendumDTO['status'] } : null
     },
 
+    async listAddendumIds() {
+      return db.all('contract_addenda').map((a) => a.id)
+    },
+
     async approvedAddendaTotals(workId) {
       const totals = new Map<string, Decimal>()
       for (const cr of db.all('contract_requests')) {

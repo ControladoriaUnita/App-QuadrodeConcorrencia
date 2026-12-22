@@ -1,5 +1,5 @@
 /**
- * Backup no SharePoint (só o administrador global): a pasta onde cada concorrência é gravada,
+ * Backup no SharePoint (só o administrador global): a pasta onde cada concorrência e cada registro dos outros módulos é gravado,
  * independente do banco do app, e como estão os envios.
  */
 import { useEffect, useState } from 'react'
@@ -45,7 +45,7 @@ export function BackupPage() {
     <div>
       <PageHeader
         title="Backup SharePoint"
-        description="Cada concorrência é gravada também numa pasta do SharePoint: mapa, verbas, IPs, fornecedores, aprovações, contratos, aditivos, anexos e o histórico de alterações. Nada é apagado lá."
+        description="Tudo é gravado também numa pasta do SharePoint, separado por obra: concorrências e contratos, medições, Assistente de Pagamentos, aditivos, distratos e fora de escopo, com anexos, aprovações e histórico de alterações. Nada é apagado lá."
       />
       {!isAdmin && <Alert tone="info">Só o administrador vê e altera o backup.</Alert>}
       {status.error && <Alert tone="error" title={status.error.message} />}
@@ -59,7 +59,7 @@ export function BackupPage() {
           )}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Kpi label="Situação" value={d.settings?.enabled ? 'Ligado' : 'Desligado'} tone={d.settings?.enabled ? 'success' : 'warning'} hint={d.settings ? d.settings.folderName : 'pasta não escolhida'} />
-            <Kpi label="QCs no backup" value={d.backedUp} />
+            <Kpi label="Registros no backup" value={d.backedUp} />
             <Kpi label="Esperando envio" value={d.pending} />
             <Kpi label="Último envio" value={d.lastBackupAt ? formatDateTime(d.lastBackupAt) : '—'} />
           </div>
@@ -92,14 +92,14 @@ export function BackupPage() {
                 </Alert>
               )}
               <p className="text-xs text-text-muted">
-                O envio é automático: cada QC alterado sobe em instantes, e uma rotina diária confere todos e reenvia o que falhou.
+                O envio é automático: cada registro alterado sobe em instantes, e uma rotina diária confere todos e reenvia o que falhou.
               </p>
             </CardBody>
           </Card>
 
           {d.errors.length > 0 && (
             <Card>
-              <CardHeader title="Erros recentes" description="O app tenta de novo a cada alteração do QC e na rotina diária." />
+              <CardHeader title="Erros recentes" description="O app tenta de novo a cada alteração do registro e na rotina diária." />
               <ul className="divide-y divide-border text-sm">
                 {d.errors.map((e) => (
                   <li key={e.folderPath} className="px-4 py-2">

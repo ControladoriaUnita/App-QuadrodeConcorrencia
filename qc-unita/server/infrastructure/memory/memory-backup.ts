@@ -1,6 +1,6 @@
 /**
  * Backup no SharePoint em memória (modo demonstração e testes). Sem os gatilhos do banco a fila fica
- * vazia: aqui só a varredura completa (que compara o conteúdo de todos os QCs) envia.
+ * vazia: aqui só a varredura completa (que compara o conteúdo de todos os registros) envia.
  */
 import type { BackupRepository, BackupSettings, BackupState } from '../../application/ports'
 import type { MemoryDb } from './memory-db'
@@ -22,11 +22,11 @@ export function createMemoryBackup(db: MemoryDb): BackupRepository {
     },
     async saveState(state) {
       // Id e campos próprios: a exclusão do dev em memória leva toda linha ligada ao QC, e no banco o estado sobrevive a ele
-      db.put('backup_state', { id: `backup:${state.competitionId}`, state: structuredClone(state) })
+      db.put('backup_state', { id: `backup:${state.entityId}`, state: structuredClone(state) })
     },
-    async history(competitionId) {
-      const revs = new Set(db.find('competition_revisions', (r) => r.competitionId === competitionId).map((r) => r.id))
-      return db.auditLogs.filter((l) => l.entityId === competitionId || (l.revisionId && revs.has(l.revisionId)))
+    async history(entityId) {
+      const revs = new Set(db.find('competition_revisions', (r) => r.competitionId === entityId).map((r) => r.id))
+      return db.auditLogs.filter((l) => l.entityId === entityId || (l.revisionId && revs.has(l.revisionId)))
     },
   }
 }

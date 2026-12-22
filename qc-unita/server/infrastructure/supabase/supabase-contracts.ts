@@ -8,6 +8,7 @@ import { Decimal } from '../../../shared/domain/decimal'
 import { lineTotal } from '../../../shared/domain/competition/best-condition'
 import { nextContractCode, otherContractors } from '../../../shared/domain/contract/contract-request'
 import type { AddendumContent, ContractData, ContractRepository, NewContractItem } from '../../application/ports'
+import { allPages } from './pages'
 
 type Json = Record<string, unknown>
 
@@ -327,6 +328,11 @@ export function createSupabaseContracts(db: SupabaseClient): ContractRepository 
     async getAddendumRef(addendumId) {
       const a = must(await db.from('contract_addenda').select('contract_request_id, status').eq('id', addendumId).maybeSingle()) as Json | null
       return a ? { contractId: a.contract_request_id as string, status: a.status as AddendumDTO['status'] } : null
+    },
+
+    async listAddendumIds() {
+      const rows = await allPages<{ id: string }>((from, to) => db.from('contract_addenda').select('id').order('id').range(from, to))
+      return rows.map((r) => r.id)
     },
 
     async approvedAddendaTotals(workId) {

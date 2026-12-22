@@ -23,7 +23,11 @@ test('medição: engenheira lança por pavimento, gerente aprova e a medição v
   await expect(linha).toContainText('Em aprovação')
   await expect(linha).toContainText('2º pavimento')
 
+  // A pendência chega em Minhas aprovações e abre a medição
   await entrarComo(page, 'Roberto Lima')
+  await nav(page).getByRole('link', { name: 'Minhas aprovações' }).click()
+  await expect(page.getByText('Nenhum pagamento na sua vez')).toBeVisible()
+  await page.getByRole('row').filter({ hasText: 'Contrato 501 · medição' }).click()
   await linha.getByRole('button', { name: 'Aprovar' }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Aprovar' }).click()
   await expect(linha).toContainText('Aprovada')

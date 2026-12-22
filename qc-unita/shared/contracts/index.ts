@@ -1775,7 +1775,7 @@ export interface BackupStatusDTO {
   configured: boolean
   settings: { folderUrl: string; folderName: string; enabled: boolean; updatedAt: string } | null
   defaultFolderUrl: string
-  /** QCs alterados esperando envio */
+  /** Registros alterados esperando envio */
   pending: number
   backedUp: number
   lastBackupAt: string | null

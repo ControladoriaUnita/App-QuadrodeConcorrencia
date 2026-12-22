@@ -1,6 +1,6 @@
-# Backup das concorrências no SharePoint
+# Backup no SharePoint
 
-Cada concorrência (QC) é gravada também numa pasta do SharePoint. Essa pasta é uma fonte de armazenamento separada do banco do app (Supabase): se o banco perder dados, eles continuam lá.
+Cada concorrência (QC), medição, processo do Assistente de Pagamentos, aditivo, distrato e custo fora de escopo é gravado também numa pasta do SharePoint, separado por obra. Essa pasta é uma fonte de armazenamento separada do banco do app (Supabase): se o banco perder dados, eles continuam lá.
 
 ## O que vai para a pasta
 
@@ -19,25 +19,36 @@ Cada concorrência (QC) é gravada também numa pasta do SharePoint. Essa pasta 
         Removidos\        anexos apagados no app (nada é apagado no SharePoint)
       Contrato\SC-...\    PDF do fluxo de aprovação e anexos da solicitação e dos aditivos
       APAGADO NO APP.txt  só se o QC for apagado no app: quando e por quem
+    Medições\Contrato <nº no UAU>\Medição 01\
+    Assistente de Pagamentos\AP-001\
+    Aditivos\SC-... - Aditivo 01\
+    Distratos\SC-... - Distrato 01\
+    Fora de escopo\FE-001\
 ```
 
+- Cada pasta dos módulos tem o JSON completo, o Excel (resumo, itens, aprovações, anexos), o `Historico.xlsx`, os `Anexos\` e a marca de apagado, como no QC. Rascunhos também entram.
+- O aditivo e o distrato continuam também dentro da pasta do QC: ela segue completa sozinha.
+- Se um rascunho for apagado e o número dele for usado de novo, o registro novo ganha outra pasta, com um código entre parênteses no nome.
+- O orçamento da obra não entra: a fonte dele é a planilha ou o UAU.
 - O nome da pasta do QC é fixado no primeiro envio. Se o título mudar depois, a pasta continua com o nome antigo.
 - Os arquivos são substituídos a cada envio, e o SharePoint guarda as versões anteriores (Histórico de versões do arquivo).
 - O JSON tem tudo o que é preciso para reconstruir o QC no app. A tela de restaurar ainda não existe.
 
 ## Quando grava
 
-- **A cada alteração.** Gatilhos no banco (migration 038) colocam o QC na fila (`backup_queue`) sempre que algo ligado a ele muda. Depois de cada gravação, a API envia os QCs da fila sem atrasar a resposta.
-- **Rotina diária**, às 03:00 de Brasília (`vercel.json` → `crons`). Ela confere todos os QCs e só envia o que mudou (o conteúdo é comparado pelo hash). Também reenvia o que falhou. Cada rodada dura até 40 s; o que sobrar fica para a próxima, começando pelos QCs conferidos há mais tempo.
+- **A cada alteração.** Gatilhos no banco (migrations 038 e 041) colocam o registro na fila (`backup_queue`) sempre que algo ligado a ele muda. Depois de cada gravação, a API envia os registros da fila sem atrasar a resposta.
+- **Rotina diária**, às 03:00 de Brasília (`vercel.json` → `crons`). Ela confere todos os registros e só envia o que mudou (o conteúdo é comparado pelo hash). Também reenvia o que falhou. Cada rodada dura até 40 s; o que sobrar fica para a próxima, começando pelos conferidos há mais tempo.
 - **Botão "Enviar tudo agora"** na tela Configurações › Backup SharePoint (só o administrador). Faz uma rodada completa.
 
-Se o SharePoint estiver fora do ar, o app continua funcionando e o QC fica na fila. Os erros aparecem na tela do backup.
+Se o SharePoint estiver fora do ar, o app continua funcionando e o registro fica na fila. Os erros aparecem na tela do backup.
 
 ## Configuração (uma vez)
 
 ### 1. Banco
 
 Rodar `supabase/migrations/038_backup_sharepoint.sql` no Supabase de produção. A própria migration já coloca todos os QCs existentes na fila.
+
+Depois, rodar `041_backup_modules.sql` (medições, pagamentos, aditivos, distratos e fora de escopo) **antes** de publicar a versão que a usa: sem ela, o backup inteiro para, inclusive o dos QCs. Ela também coloca na fila o que já existe.
 
 ### 2. Permissão de escrita no SharePoint (Entra ID)
 
