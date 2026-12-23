@@ -1,5 +1,5 @@
 /**
- * Estruturas de contrato da obra: torres, pavimentos e apartamentos montados no app (à mão ou pelo
+ * Estruturas de contrato da obra: torres, pavimentos, halls e áreas comuns montados no app (à mão ou pelo
  * gerador) e gravados no UAU. A ligação com o contrato é feita na tela do contrato no UAU, que não tem
  * API para isso; a partir daí a medição do app já abre pelos pavimentos.
  */
@@ -46,7 +46,7 @@ export function StructuresPage() {
         <Card>
           <CardHeader
             title="Estruturas da obra"
-            description="Torres, pavimentos e apartamentos para medir os contratos. Depois de enviar ao UAU, ligue a estrutura ao contrato na tela do contrato lá; a medição do app passa a abrir por ela."
+            description="Torres, pavimentos, halls e áreas comuns para medir os contratos. Depois de enviar ao UAU, ligue a estrutura ao contrato na tela do contrato lá; a medição do app passa a abrir por ela."
             actions={canManage && <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => { m.save.reset(); setEditing('new') }}>Nova estrutura</Button>}
           />
           {list.isLoading ? (
@@ -122,14 +122,14 @@ function Editor({ structure, readOnly, saving, error, onClose, onSave }: {
   const [description, setDescription] = useState(structure?.description ?? '')
   const [rows, setRows] = useState<Row[]>(() => (structure?.entries ?? []).map(toRow))
   const [touched, setTouched] = useState(false)
-  const [tower, setTower] = useState({ blocks: '1', floors: '', apartments: '0', groundFloor: true, roof: false })
+  const [tower, setTower] = useState({ towers: '1', floors: '', halls: '0', commonAreas: '0', groundFloor: false, roof: false })
   const change = useCallback((key: number, patch: Partial<Row>) => setRows((list) => list.map((r) => (r.key === key ? { ...r, ...patch } : r))), [])
   const remove = useCallback((key: number) => setRows((list) => list.filter((r) => r.key !== key)), [])
   const parsed = saveStructureSchema.safeParse({ description, entries: rows })
   const int = (v: string) => (/^\d{1,2}$/.test(v.trim()) ? Number(v) : -1)
-  const plan = { blocks: int(tower.blocks), floors: int(tower.floors), apartments: int(tower.apartments), groundFloor: tower.groundFloor, roof: tower.roof }
-  const canGenerate = plan.blocks > 0 && plan.floors > 0 && plan.apartments >= 0
-  const number = (k: 'blocks' | 'floors' | 'apartments', label: string) => (
+  const plan = { towers: int(tower.towers), floors: int(tower.floors), halls: int(tower.halls), commonAreas: int(tower.commonAreas), groundFloor: tower.groundFloor, roof: tower.roof }
+  const canGenerate = plan.towers > 0 && plan.floors > 0 && plan.halls >= 0 && plan.commonAreas >= 0
+  const number = (k: 'towers' | 'floors' | 'halls' | 'commonAreas', label: string) => (
     <Field label={label} className="w-36"><Input inputMode="numeric" value={tower[k]} onChange={(e) => setTower({ ...tower, [k]: e.target.value })} /></Field>
   )
 
@@ -137,7 +137,7 @@ function Editor({ structure, readOnly, saving, error, onClose, onSave }: {
     <Card>
       <CardHeader
         title={readOnly ? structure?.description ?? '' : structure ? 'Editar estrutura' : 'Nova estrutura'}
-        description={`Nível agrupa (bloco, pavimento com apartamentos); item é onde se mede. ${rows.length} linha(s).`}
+        description={`Nível agrupa (torre); item é onde se mede. ${rows.length} linha(s).`}
         actions={
           <div className="flex gap-2">
             <Button size="sm" variant="ghost" onClick={onClose}>{readOnly ? 'Voltar' : 'Cancelar'}</Button>
@@ -166,19 +166,20 @@ function Editor({ structure, readOnly, saving, error, onClose, onSave }: {
         {!readOnly && (
           <>
             <Field label="Descrição" required>
-              <Input value={description} disabled={structure?.erpCode != null} maxLength={120} placeholder="Ex.: P077C - Blocos A e B" onChange={(e) => setDescription(e.target.value)} />
+              <Input value={description} disabled={structure?.erpCode != null} maxLength={120} placeholder="Ex.: P077C - Torre 1" onChange={(e) => setDescription(e.target.value)} />
             </Field>
             <section className="grid gap-2 rounded-control border border-border bg-ink-50 p-3" aria-label="Gerar torres">
-              <p className="text-sm font-medium text-ink-700">Gerar torres no padrão do UAU (BL001, PVT-01, APT0101)</p>
+              <p className="text-sm font-medium text-ink-700">Gerar torres no padrão do UAU (PVT-01, HALL-01, AC-01)</p>
               <div className="flex flex-wrap items-end gap-3">
-                {number('blocks', 'Blocos')}
+                {number('towers', 'Torres')}
                 {number('floors', 'Pavimentos')}
-                {number('apartments', 'Aptos por pavimento')}
+                {number('halls', 'Halls')}
+                {number('commonAreas', 'Áreas comuns')}
                 <label className="inline-flex h-10 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={tower.groundFloor} onChange={(e) => setTower({ ...tower, groundFloor: e.target.checked })} /> Térreo</label>
                 <label className="inline-flex h-10 items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-primary" checked={tower.roof} onChange={(e) => setTower({ ...tower, roof: e.target.checked })} /> Cobertura</label>
                 <Button icon={<Building2 className="size-4" />} disabled={!canGenerate} onClick={() => setRows((list) => [...list, ...towerEntries(plan, list).map(toRow)])}>Gerar linhas</Button>
               </div>
-              <p className="text-xs text-text-muted">Com 0 apartamentos, mede por pavimento. Cada clique acrescenta blocos depois dos que já estão na lista. O item é único no UAU para todas as obras: se o código já existir lá, vale a descrição de lá.</p>
+              <p className="text-xs text-text-muted">Quantidades por torre, todas logo abaixo dela. Cada clique acrescenta torres depois das que já estão na lista. O item é único no UAU para todas as obras: se o código já existir lá, vale a descrição de lá.</p>
             </section>
           </>
         )}

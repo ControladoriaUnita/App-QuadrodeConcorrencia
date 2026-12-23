@@ -14,7 +14,7 @@ async function call<T = { error: { code: string } }>(method: string, path: strin
 }
 let work: string
 const list = async () => (await call<WorkStructureDTO[]>('GET', `/works/${work}/structures`)).data
-const entries = towerEntries({ blocks: 1, floors: 14, apartments: 0, groundFloor: true, roof: false })
+const entries = towerEntries({ towers: 1, floors: 14, halls: 0, commonAreas: 0, groundFloor: true, roof: false })
 
 beforeAll(async () => {
   process.env.DATA_SOURCE = 'memory'

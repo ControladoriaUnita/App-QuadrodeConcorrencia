@@ -20,8 +20,12 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v97 |
-| dev | v97 |
+| produção | v98 |
+| dev | v98 |
+
+## v98 — produção (2026-12-23)
+
+- **Gerador de estruturas por torre e pavimentos.** Informa torres, pavimentos, halls e áreas comuns (térreo e cobertura opcionais), todos no último nível, direto abaixo da torre: TORRE-01, PVT-01, HALL-01, AC-01. Os apartamentos saíram do gerador. Sem migration.
 
 ## v97 — produção (2026-12-23)
 
