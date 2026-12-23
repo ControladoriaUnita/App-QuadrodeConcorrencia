@@ -106,6 +106,7 @@ export function AppShell() {
       icon: FileText,
       items: [
         { label: 'Contratos e aditivos', to: wid && workPath.contracts(wid), match: /^\/obras\/[^/]+\/contratos/, permission: 'contract.read' },
+        { label: 'Estruturas de contrato', to: wid && workPath.structures(wid), match: /^\/obras\/[^/]+\/estruturas/, permission: 'contract.read' },
         { label: 'Acordos corporativos', to: wid && workPath.agreements(wid), match: /^\/obras\/[^/]+\/acordos-corporativos/, permission: 'payment.read' },
         { label: 'Gerador de processos', to: wid && workPath.payments(wid), match: /^\/obras\/[^/]+\/assistente-de-pagamentos/, permission: 'payment.read' },
       ],

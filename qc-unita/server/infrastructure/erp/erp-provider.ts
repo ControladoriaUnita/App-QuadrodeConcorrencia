@@ -139,6 +139,13 @@ export interface ErpContractStructure {
   entries: { sequence: string; kind: 'level' | 'item'; itemCode: string; itemDescription: string }[]
 }
 
+/** Estrutura montada no app a gravar no ERP; linhas com sent já estão lá */
+export interface ErpStructurePayload {
+  description: string
+  erpCode: number | null
+  entries: { sequence: string; kind: 'level' | 'item'; itemCode: string; itemDescription: string; sent?: boolean }[]
+}
+
 /** Medição de um contrato do ERP: acompanhamento de cada linha e a medição em aberto em cima deles */
 export interface ErpMeasurementPayload {
   company: string
@@ -237,6 +244,8 @@ export interface ERPProvider {
   pushPayment?(payload: ErpPaymentPayload): Promise<{ erpNumber: number }>
   /** Situação dos processos no ERP (só leitura); processo que não existe mais fica de fora. withProcesses: também os demais processos da ordem */
   readPaymentOrders?(key: { company: string; work: string }, erpNumbers: number[], withProcesses: boolean): Promise<ErpPaymentOrder[]>
+  /** Cria a estrutura e grava as linhas que faltam, avisando cada passo para a retomada; onEntry false = para por aqui */
+  pushStructure?(payload: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<boolean> }): Promise<void>
   /** Insumos do orçamento da obra no ERP (inclui os IPs); ausente = o provider não oferece */
   listWorkMaterials?(key: { company: string; work: string; budget: string }): Promise<ErpWorkMaterial[]>
 }

@@ -40,6 +40,7 @@ import { createSupabaseQuotes } from './supabase-quotes'
 import { createSupabaseBackup } from './supabase-backup'
 import { createSupabaseMeasurements } from './supabase-measurements'
 import { createSupabaseAgreements } from './supabase-agreements'
+import { createSupabaseStructures } from './supabase-structures'
 import { createSupabasePayments } from './supabase-payments'
 import { allPages, inParallel } from './pages'
 
@@ -305,6 +306,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
     measurements: createSupabaseMeasurements(db),
     payments: createSupabasePayments(db),
     agreements: createSupabaseAgreements(db),
+    structures: createSupabaseStructures(db),
     async devAction(entity, id, action, actorId, reason) {
       // Função SQL só para a service_role: as travas são suspensas dentro dela (036)
       return must(await service.rpc('qc_dev_action', { p_entity: entity, p_id: id, p_action: action, p_actor: actorId, p_reason: reason })) as string[]

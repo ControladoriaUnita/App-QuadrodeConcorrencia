@@ -274,6 +274,28 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
     return sent
   }
 
+  it('estrutura: item, estrutura e linhas na ordem; item já cadastrado e linha que já entrou seguem; para quando pedem', async () => {
+    const sent = fakeRoutes({
+      'Estrutura/InserirItemDeEstrutura': (b) => (b.codigoItem === 'P2' ? json(400, { Mensagem: 'Item de estrutura já existe' }) : 'ok'),
+      'Estrutura/InserirEstrutura': () => ({ codigoEstrutura: 12 }),
+      'Estrutura/InserirItemNaEstrutura': (b) => (b.sequencia === '01.02' ? json(400, { Mensagem: 'Sequência já cadastrada na estrutura' }) : 'ok'),
+    })
+    const done: string[] = []
+    const e = (sequence: string, kind: 'level' | 'item', itemCode: string, was = false) => ({ sequence, kind, itemCode, itemDescription: itemCode, sent: was })
+    const push = (erpCode: number | null, stopAt = '') => new UauERPProvider(config).pushStructure(
+      { description: 'Torre A', erpCode, entries: [e('01.03', 'item', 'P3'), e('01.02', 'item', 'P2'), e('01', 'level', 'TA'), e('01.01', 'item', 'P1', true)] },
+      { onCreated: async (c) => { done.push(`nº ${c}`) }, onEntry: async (s) => { done.push(s); return s !== stopAt } },
+    )
+    await push(null, '01.02')
+    expect(done).toEqual(['nº 12', '01', '01.02'])
+    expect(sent.filter((s) => s.route === 'Estrutura/InserirItemNaEstrutura').map((s) => s.body)).toEqual([
+      { codigoEstrutura: 12, tipoEstrutura: 0, sequencia: '01', codigoItem: 'TA' },
+      { codigoEstrutura: 12, tipoEstrutura: 1, sequencia: '01.02', codigoItem: 'P2' },
+    ])
+    fakeRoutes({ 'Estrutura/InserirItemDeEstrutura': () => 'ok', 'Estrutura/InserirItemNaEstrutura': () => json(400, { Mensagem: 'Item não cadastrado' }) })
+    await expect(push(12)).rejects.toThrow(/recusou a linha 01 /)
+  })
+
   it('anexos: vão para a pasta de contratos da obra, com a chave "Contrato <nº>", sem repetir o que já está no contrato', async () => {
     const sent = fakeRoutes({
       'Anexo/ListaArquivoPorChave': () => ({ Chave: 'Contrato 28', Arquivos: [{ CaminhoCompleto: '\\\\srv\\#Arquivos\\x\\Proposta.pdf', Origem: 1 }] }),

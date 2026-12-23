@@ -25,6 +25,7 @@ import { BackupPage } from '@/features/backup/BackupPage'
 import { ApprovalInboxPage } from '@/features/approvals/ApprovalInboxPage'
 import { OutOfScopePage } from '@/features/out-of-scope/OutOfScopePage'
 import { AgreementsPage } from '@/features/agreements/AgreementsPage'
+import { StructuresPage } from '@/features/structures/StructuresPage'
 import { PaymentsPage } from '@/features/payments/PaymentsPage'
 import { useAuth } from '@/lib/auth'
 
@@ -80,6 +81,7 @@ export function App() {
         <Route path="/obras/:workId/orcamento" element={<BudgetPage />} />
         <Route path="/obras/:workId/fora-de-escopo" element={<OutOfScopePage />} />
         <Route path="/obras/:workId/acordos-corporativos" element={<AgreementsPage />} />
+        <Route path="/obras/:workId/estruturas" element={<StructuresPage />} />
         <Route path="/obras/:workId/assistente-de-pagamentos" element={<PaymentsPage />} />
         <Route path="/obras/:workId/concorrencias" element={<CompetitionsBoardPage />} />
         <Route path="/obras/:workId/concorrencias/nova" element={<NewCompetitionPage />} />

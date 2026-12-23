@@ -20,8 +20,15 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v96 |
-| dev | v96 |
+| produção | v97 |
+| dev | v97 |
+
+## v97 — produção (2026-12-23)
+
+- **Estruturas de contrato criadas pelo app** (módulo Contratos). A tela, que saiu na v75, voltou. Sem migration: usa a tabela `work_structures` (031).
+  - Gerador de torres no padrão de códigos do UAU (BL001, TÉRREO, PVT-01, APT0101, COB-01): blocos, pavimentos, apartamentos por pavimento, térreo e cobertura. As linhas podem ser ajustadas à mão.
+  - O envio ao UAU vai em partes e mostra o andamento. Se o UAU recusar uma linha, dá para corrigir as que faltam e continuar de onde parou. Depois de enviada, a estrutura não muda pelo app.
+  - A ligação da estrutura com o contrato continua na tela do contrato no UAU, que não tem rota de API para isso; a medição lê o resultado.
 
 ## v96 — produção (2026-12-23)
 

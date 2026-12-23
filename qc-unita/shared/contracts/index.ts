@@ -2,6 +2,7 @@
  * Contratos da API (DTOs + schemas Zod) compartilhados entre UI e servidor.
  * Valores decimais trafegam SEMPRE como string ("1234.5600").
  */
+import { structureIssues } from '../domain/structure/tower'
 import { z } from 'zod'
 import { BUSINESS_DAYS_MESSAGE, BUSINESS_DAYS_PATTERN, EXECUTABLE_MESSAGE, isExecutable } from '../domain/quote/proposal-terms'
 import { STOCK_OR_DELIVERY } from '../domain/payment/payment'
@@ -1669,7 +1670,38 @@ export interface StructureEntryDTO {
   kind: 'level' | 'item'
   itemCode: string
   itemDescription: string
+  /** Estrutura montada no app: linha já gravada no UAU */
+  sent?: boolean
 }
+
+/** Estrutura de contrato montada no app (tela Estruturas); erpCode = nº no UAU */
+export interface WorkStructureDTO {
+  id: string
+  workId: string
+  description: string
+  entries: StructureEntryDTO[]
+  erpCode: number | null
+  /** Todas as linhas gravadas no UAU */
+  sentAt: string | null
+  updatedAt: string
+}
+
+export const saveStructureSchema = z.object({
+  description: z.string().trim().min(1, 'Informe a descrição').max(120),
+  entries: z
+    .array(
+      z.object({
+        sequence: z.string().trim().regex(/^\d{2,3}(\.\d{2,3})*$/, 'Sequência como 01, 01.01, 01.01.01'),
+        kind: z.enum(['level', 'item']),
+        itemCode: z.string().trim().min(1, 'Informe o código do item').max(20),
+        itemDescription: z.string().trim().min(1, 'Informe a descrição do item').max(120),
+      }),
+    )
+    .min(1, 'Inclua ao menos uma linha')
+    .max(2000)
+    .superRefine((entries, c) => structureIssues(entries).forEach((message) => c.addIssue({ code: 'custom', message }))),
+})
+export type SaveStructureInput = z.infer<typeof saveStructureSchema>
 
 /** Contrato de serviço da obra lido do UAU (lista para escolher) */
 export interface MeasurementContractSummaryDTO {

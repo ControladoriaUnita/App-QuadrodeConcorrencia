@@ -42,6 +42,10 @@ export const WRITE_ROUTES: ReadonlySet<string> = new Set([
   // Anexos do contrato (a consulta "ListaArquivoPorChave" não começa com um prefixo de leitura)
   'Anexo/ListaArquivoPorChave',
   'Anexo/AnexarArquivosBase64Request',
+  // Tela Estruturas
+  'Estrutura/InserirItemDeEstrutura',
+  'Estrutura/InserirEstrutura',
+  'Estrutura/InserirItemNaEstrutura',
   'AcompanhamentosServicos/AcompanharServicoContrato',
   'Medicao/ManterMedicao',
   // Executa uma Consulta Geral já salva no UAU (só leitura; o SQL fica no UAU): estrutura dos contratos

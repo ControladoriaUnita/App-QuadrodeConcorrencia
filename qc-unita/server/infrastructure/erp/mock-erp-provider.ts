@@ -5,7 +5,7 @@
  * revestimentos, esquadrias, pintura e grua).
  */
 import budgetFixture from './fixtures/budget-sample.json'
-import { byCompanyAndCode, type ErpAgreement, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpContractStructure, type ErpMeasurementPayload, type ErpMaterial, type ErpServiceContract, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
+import { byCompanyAndCode, type ErpAgreement, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpContractStructure, type ErpMeasurementPayload, type ErpMaterial, type ErpServiceContract, type ErpStructurePayload, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
 
 const WORKS: ErpWork[] = [
   { erpId: 'UAU-OBRA-2041', code: '2041', name: 'Residencial Alpha', clientName: 'SPE Alpha Empreendimentos', city: 'São Paulo', state: 'SP', status: 'active', costCenter: 'CC-2041' },
@@ -156,6 +156,11 @@ export class MockERPProvider implements ERPProvider {
   async listContractStructures(): Promise<Map<number, ErpContractStructure>> {
     await this.delay()
     return new Map([[501, structuredClone(STRUCTURE_501)]])
+  }
+
+  async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<boolean> }): Promise<void> {
+    if (p.erpCode === null) await progress.onCreated(100 + p.description.length)
+    for (const e of p.entries.filter((x) => !x.sent)) if (!(await progress.onEntry(e.sequence))) return
   }
 
   async pushMeasurement(p: ErpMeasurementPayload, onTracking: (lineIndex: number, code: number) => Promise<void>): Promise<{ erpNumber: number }> {

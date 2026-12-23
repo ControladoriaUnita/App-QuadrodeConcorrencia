@@ -12,6 +12,7 @@ import {
   type ErpAttachmentsPayload,
   type ErpContractPayload,
   type ErpContractStructure,
+  type ErpStructurePayload,
   type ErpMeasurementPayload,
   type ErpPaymentOrder,
   type ErpPaymentPayload,
@@ -67,6 +68,9 @@ const WORK_CONTRACTS_ROUTE = 'ContratoMaterialServico/ConsultarSaldoReajustadoPo
 const MEASURED_ITEMS_ROUTE = 'Medicao/ConsultarItensMedicaoPorContrato'
 /** Consulta Geral salva no UAU (a API não lê a estrutura ligada ao contrato) */
 const SAVED_QUERY_ROUTE = 'RotinasGerais/ExecutarConsultaGeral'
+const STRUCTURE_ITEM_ROUTE = 'Estrutura/InserirItemDeEstrutura'
+const STRUCTURE_ROUTE = 'Estrutura/InserirEstrutura'
+const STRUCTURE_ENTRY_ROUTE = 'Estrutura/InserirItemNaEstrutura'
 const TRACKING_ROUTE = 'AcompanhamentosServicos/AcompanharServicoContrato'
 const TRACKING_READ_ROUTE = 'AcompanhamentosServicos/ConsultarAcompanhamentoContratoServicoPorContratoEServico'
 const MEASUREMENT_ROUTE = 'Medicao/ManterMedicao'
@@ -414,6 +418,35 @@ export class UauERPProvider implements ERPProvider {
       }
       return [...out.values()]
     })
+  }
+
+  /**
+   * Estrutura: cadastra o item (único no UAU; o que já existe segue como está), cria a estrutura e grava
+   * as linhas (nível = 0, item = 1) na ordem da sequência.
+   */
+  async pushStructure(p: ErpStructurePayload, progress: { onCreated(code: number): Promise<void>; onEntry(sequence: string): Promise<boolean> }): Promise<void> {
+    let code = p.erpCode
+    const registered = new Set<string>()
+    for (const e of p.entries.filter((x) => !x.sent).sort((a, b) => a.sequence.localeCompare(b.sequence, 'pt-BR', { numeric: true }))) {
+      if (!registered.has(e.itemCode)) {
+        const res = await this.client.call(STRUCTURE_ITEM_ROUTE, { codigoItem: e.itemCode, descricaoItem: e.itemDescription }, { timeoutMs: 15_000 })
+        if (!res.ok && !/existe|cadastrad/i.test(describe(res.data))) throw uauError(`O UAU recusou o item de estrutura ${e.itemCode} (HTTP ${res.status}).${describe(res.data)}`)
+        registered.add(e.itemCode)
+      }
+      if (code === null) {
+        const res = await this.client.call(STRUCTURE_ROUTE, { descricao: p.description }, { timeoutMs: 15_000 })
+        const row = (Array.isArray(res.data) ? res.data[0] : res.data) as Record<string, unknown> | undefined
+        const created = Number(row?.codigoEstrutura)
+        if (!res.ok || !(created > 0)) throw uauError(`O UAU recusou a estrutura "${p.description}" (HTTP ${res.status}).${describe(res.data)}`)
+        code = created
+        await progress.onCreated(code)
+      }
+      const body = { codigoEstrutura: code, tipoEstrutura: e.kind === 'level' ? 0 : 1, sequencia: e.sequence, codigoItem: e.itemCode }
+      const res = await this.client.call(STRUCTURE_ENTRY_ROUTE, body, { timeoutMs: 15_000 })
+      // Linha que entrou numa chamada anterior sem resposta
+      if (!res.ok && !/já .*(existe|cadastrad)/i.test(describe(res.data))) throw uauError(`O UAU recusou a linha ${e.sequence} da estrutura (HTTP ${res.status}).${describe(res.data)}`)
+      if (!(await progress.onEntry(e.sequence))) return
+    }
   }
 
   /**

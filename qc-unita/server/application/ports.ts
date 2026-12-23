@@ -25,6 +25,8 @@ import type {
   LinkCommitmentDTO,
   MaterialPageDTO,
   MaterialQuery,
+  SaveStructureInput,
+  WorkStructureDTO,
   ApprovalDTO,
   AuditLogDTO,
   BudgetPackageDTO,
@@ -603,6 +605,14 @@ export interface WorkAgreementRecord {
   items: { agreementCode: string; agreementDescription: string; agreementUnit: string; unitPrice: string; lineKey: string; code: string; description: string; unit: string; amount: string }[]
 }
 
+export interface StructureRepository {
+  list(workId: string): Promise<WorkStructureDTO[]>
+  get(id: string): Promise<WorkStructureDTO | null>
+  create(workId: string, data: SaveStructureInput, actorId: string): Promise<string>
+  update(id: string, patch: Partial<Pick<WorkStructureDTO, 'description' | 'entries' | 'erpCode' | 'sentAt'>>, actorId: string): Promise<void>
+  delete(id: string): Promise<void>
+}
+
 export interface AgreementRepository {
   list(workId: string): Promise<WorkAgreementRecord[]>
   get(id: string): Promise<WorkAgreementRecord | null>
@@ -761,6 +771,7 @@ export interface Repositories {
   measurements: MeasurementRepository
   payments: PaymentRepository
   agreements: AgreementRepository
+  structures: StructureRepository
   /** Correção do dev, sem as travas de situação (quem chama confere); devolve os arquivos dos anexos apagados */
   devAction(entity: DevEntity, id: string, action: 'reopen' | 'delete', actorId: string, reason: string): Promise<string[]>
 }

@@ -36,6 +36,7 @@ import { createMemoryOutOfScope } from './memory-out-of-scope'
 import { createMemoryContracts } from './memory-contracts'
 import { createMemoryMeasurements } from './memory-measurements'
 import { createMemoryAgreements } from './memory-agreements'
+import { createMemoryStructures } from './memory-structures'
 import { createMemoryPayments } from './memory-payments'
 
 type R<T> = T & Row
@@ -243,6 +244,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
     measurements: createMemoryMeasurements(db, audit),
     payments: createMemoryPayments(db, audit),
     agreements: createMemoryAgreements(db, audit),
+    structures: createMemoryStructures(db, audit),
     devAction: createMemoryDevAction(db, audit),
 
     // ------------------------------------------------------------------ identidade
