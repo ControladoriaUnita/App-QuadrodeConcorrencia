@@ -28,6 +28,7 @@ export function setLastWorkId(id: string | null) {
 export const workPath = {
   budget: (id: string) => `/obras/${id}/orcamento`,
   outOfScope: (id: string) => `/obras/${id}/fora-de-escopo`,
+  agreements: (id: string) => `/obras/${id}/acordos-corporativos`,
   payments: (id: string) => `/obras/${id}/assistente-de-pagamentos`,
   competitions: (id: string) => `/obras/${id}/concorrencias`,
   newCompetition: (id: string) => `/obras/${id}/concorrencias/nova`,

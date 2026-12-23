@@ -195,6 +195,8 @@ export interface CatalogRepository {
   purgeWork(id: string, actorId: string, opts: { keepWork: boolean }): Promise<{ competitions: number; contracts: number }>
   listSuppliers(search?: string): Promise<SupplierDTO[]>
   getSupplier(id: string): Promise<SupplierDTO | null>
+  /** Pelos códigos do ERP (listSuppliers corta em 500) */
+  listSuppliersByErpId(erpIds: string[]): Promise<SupplierDTO[]>
   /** Fornecedor pelo CNPJ; sem cadastro, cria um manual (fora do UAU) com o CNPJ como nome e o e-mail dado */
   ensureSupplierByTaxId(taxId: string, email: string, actorId: string): Promise<SupplierDTO>
   listContractTypes(): Promise<ContractTypeDTO[]>
@@ -552,6 +554,8 @@ export interface PaymentRecord {
   /** QC de material que gerou o processo (migration 042) */
   competitionId: string | null
   competitionCode: string | null
+  /** Acordo corporativo que gerou o processo (migration 045) */
+  agreementId: string | null
   workId: string
   number: number
   kind: PaymentDTO['kind']
@@ -580,9 +584,27 @@ export interface PaymentRepository {
   list(filter: { workId?: string; status?: PaymentStatus; competitionId?: string }): Promise<PaymentRecord[]>
   get(id: string): Promise<PaymentRecord | null>
   /** Número sequencial da obra atribuído na gravação */
-  create(workId: string, data: PaymentContent & { competitionId?: string }, actorId: string): Promise<{ id: string; number: number }>
+  create(workId: string, data: PaymentContent & { competitionId?: string; agreementId?: string }, actorId: string): Promise<{ id: string; number: number }>
   update(id: string, patch: PaymentPatch, actorId: string): Promise<void>
   delete(id: string): Promise<void>
+}
+
+// ----------------------------------------------------------------------------- acordos corporativos
+/** Acordo do UAU com verba amarrada na obra (migration 045); unitPrice = preço do acordo na última gravação */
+export interface WorkAgreementRecord {
+  id: string
+  workId: string
+  number: number
+  object: string
+  supplierCode: string
+  items: { lineKey: string; code: string; description: string; unit: string; agreementUnit: string; unitPrice: string; amount: string }[]
+}
+
+export interface AgreementRepository {
+  list(workId: string): Promise<WorkAgreementRecord[]>
+  get(id: string): Promise<WorkAgreementRecord | null>
+  /** Cria ou substitui o acordo da obra; devolve o id */
+  save(workId: string, data: Omit<WorkAgreementRecord, 'id' | 'workId'>, actorId: string): Promise<string>
 }
 
 // ----------------------------------------------------------------------------- link de cotação
@@ -735,6 +757,7 @@ export interface Repositories {
   quotes: QuoteRepository
   measurements: MeasurementRepository
   payments: PaymentRepository
+  agreements: AgreementRepository
   /** Correção do dev, sem as travas de situação (quem chama confere); devolve os arquivos dos anexos apagados */
   devAction(entity: DevEntity, id: string, action: 'reopen' | 'delete', actorId: string, reason: string): Promise<string[]>
 }

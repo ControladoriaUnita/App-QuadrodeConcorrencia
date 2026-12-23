@@ -24,6 +24,8 @@ export function createUauProvider(env: NodeJS.ProcessEnv = process.env): UauERPP
     retentionDiscountCode: envValue('UAU_RETENTION_DISCOUNT_CODE', env) || undefined,
     // 28 = Consulta Geral "QC Unita - Estruturas dos contratos de servico (medicoes)", pasta Personalizado
     structureQueryId: envValue('UAU_CONSULTA_ESTRUTURA_ID', env) || '28',
+    // 29 = Consulta Geral "QC Unita - Acordos corporativos (insumos, precos e obras excluidas)", mesma pasta
+    agreementQueryId: envValue('UAU_CONSULTA_ACORDOS_ID', env) || '29',
   })
 }
 

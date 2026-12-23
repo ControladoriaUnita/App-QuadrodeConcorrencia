@@ -366,6 +366,21 @@ describe('UauERPProvider: anexos, contratos, estrutura e medição', () => {
     expect(sent[0]!.body).toEqual({ Id: 45, Personalizado: 1, Parameters: ['Empresa', '2'] })
   })
 
+  it('acordos corporativos: junta os insumos por acordo, lê vigência e obras excluídas e guarda a leitura', async () => {
+    const row = { Acordo: 35, Fornecedor: 1857, Objeto: 'CONCRETO', Inicio: '2026-03-18T00:00:00', Termino: '2027-06-30T00:00:00', AtInat: 0, Confirmado: 1, ControlaEstoque: 0, AcompanhaEntrega: 1, DiasPagamento: 28, Insumo: 'IM00100', Unidade: 'm³ ', Preco: 0.055, ObrasExcluidas: 'P077C,P078C' }
+    const sent = fakeRoutes({ 'RotinasGerais/ExecutarConsultaGeral': () => [row, { ...row, Insumo: 'IM00101', Preco: 410 }, { ...row, Acordo: 4, Confirmado: 0, ObrasExcluidas: null }] })
+    const uau = new UauERPProvider(config, { agreementQueryId: '29' })
+    const [a, b] = await uau.listAgreements('77')
+    expect(a).toEqual({
+      number: 35, object: 'CONCRETO', supplierCode: '1857', startsOn: '2026-03-18', endsOn: '2027-06-30', active: true, controlStock: false, trackDelivery: true, paymentDays: 28,
+      excludedWorks: ['P077C', 'P078C'], items: [{ code: 'IM00100', unit: 'm³', unitPrice: '0.055' }, { code: 'IM00101', unit: 'm³', unitPrice: '410' }],
+    })
+    expect(b).toMatchObject({ number: 4, active: false, excludedWorks: [] })
+    await uau.listAgreements('77')
+    expect(sent.map((s) => s.body)).toEqual([{ Id: 29, Personalizado: 1, Parameters: ['Empresa', '77'] }])
+    await expect(uau.listAgreements('')).rejects.toThrow(/código da empresa/)
+  })
+
   it('medição: acompanhamento de cada item (código lido de volta no UAU) e a medição em aberto com eles', async () => {
     const sent = fakeRoutes({
       'AcompanhamentosServicos/AcompanharServicoContrato': () => 'Acompanhamento gravado',

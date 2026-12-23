@@ -5,7 +5,7 @@
  * revestimentos, esquadrias, pintura e grua).
  */
 import budgetFixture from './fixtures/budget-sample.json'
-import { byCompanyAndCode, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpContractStructure, type ErpMeasurementPayload, type ErpMaterial, type ErpServiceContract, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
+import { byCompanyAndCode, type ErpAgreement, type ERPProvider, type ErpBudget, type ErpCompany, type ErpContractPayload, type ErpContractStructure, type ErpMeasurementPayload, type ErpMaterial, type ErpServiceContract, type ErpSupplier, type ErpWork, type ErpWorkOption } from './erp-provider'
 
 const WORKS: ErpWork[] = [
   { erpId: 'UAU-OBRA-2041', code: '2041', name: 'Residencial Alpha', clientName: 'SPE Alpha Empreendimentos', city: 'São Paulo', state: 'SP', status: 'active', costCenter: 'CC-2041' },
@@ -37,6 +37,18 @@ const SUPPLIERS: ErpSupplier[] = [
   { erpId: 'F-1006', legalName: 'Cor & Arte Pinturas Ltda', tradeName: 'Cor & Arte', taxId: '67890123000145', contactName: 'Juliana Melo', phone: '(11) 4002-1006', email: 'contato@corearte.example', cndValidUntil: inDays(20), city: 'São Paulo', state: 'SP', active: true },
   { erpId: 'F-1007', legalName: 'Içar Locação de Equipamentos S.A.', tradeName: 'Içar Gruas', taxId: '78901234000156', contactName: 'Diego Alves', phone: '(11) 4002-1007', email: 'locacao@icar.example', cndValidUntil: inDays(117), city: 'Jundiaí', state: 'SP', active: true },
   { erpId: 'F-1008', legalName: 'Mineira Obras e Serviços Ltda', tradeName: 'Mineira Obras', taxId: '89012345000167', contactName: 'Tiago Rocha', phone: '(31) 4002-1008', email: 'obras@mineira.example', cndValidUntil: inDays(60), city: 'Belo Horizonte', state: 'MG', active: true },
+]
+
+/** Acordos corporativos simulados: um vigente, um vencido e um em que a obra 2041 está excluída */
+const agreement = (number: number, object: string, over: Partial<ErpAgreement> = {}): ErpAgreement => ({
+  number, object, supplierCode: 'F-1002', startsOn: inDays(-60), endsOn: inDays(300), active: true, controlStock: true, trackDelivery: true, paymentDays: 28, excludedWorks: [],
+  items: [{ code: 'IM00012', unit: 'kg', unitPrice: '0.7' }, { code: 'IM00013', unit: 'm³', unitPrice: '190' }],
+  ...over,
+})
+const AGREEMENTS = [
+  agreement(35, 'CIMENTO E AREIA'),
+  agreement(36, 'AREIA - VENCIDO', { endsOn: inDays(-1) }),
+  agreement(37, 'CIMENTO - OUTRA OBRA', { excludedWorks: ['UAU-OBRA-2041'] }),
 ]
 
 /** Contratos de serviço da obra no UAU simulado (os mesmos em qualquer obra): o 501 tem estrutura, o 502 não */
@@ -133,6 +145,11 @@ export class MockERPProvider implements ERPProvider {
   async measuredQuantities(): Promise<Map<number, string>> {
     await this.delay()
     return new Map()
+  }
+
+  async listAgreements(): Promise<ErpAgreement[]> {
+    await this.delay()
+    return structuredClone(AGREEMENTS)
   }
 
   async listContractStructures(): Promise<Map<number, ErpContractStructure>> {

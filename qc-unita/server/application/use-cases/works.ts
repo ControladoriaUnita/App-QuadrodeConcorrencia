@@ -4,6 +4,7 @@
 import type { BudgetImportInput, BudgetLineDTO, BudgetLineUsageDTO, BudgetStructureDTO, CreateWorkInput, PlanningCodeDTO, SetBudgetGroupNameInput, SetLinePlanningInput, WorkCompetitionDTO, WorkDTO, WorkListDTO, WorkMaterialDTO, WorkOverviewDTO } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import { summarizeWork } from '../../../shared/domain/work/overview'
+import { agreementCode } from '../../../shared/domain/payment/agreement'
 import { paymentCode } from '../../../shared/domain/payment/payment'
 import { mappingResolver, nameGroups } from '../../../shared/domain/budget/mappings'
 import { AppError, can, notFound, requireDev, requirePermission, type RequestContext } from '../context'
@@ -106,20 +107,26 @@ export async function listBudgetLinesUsage(
   const work = await repos.catalog.getWork(workId)
   if (!work) throw notFound('Obra')
   if (!work.currentBudgetId) return []
-  const [lines, commitments, comps, payments] = await Promise.all([
+  const [lines, commitments, comps, payments, allAgreements] = await Promise.all([
     repos.catalog.listBudgetLines(work.currentBudgetId, filter.packages?.length ? filter.packages : undefined),
     repos.competitions.workCommitments(workId),
     repos.competitions.list({ workId }),
     repos.payments.list({ workId }),
+    repos.agreements.list(workId),
   ])
   const q = filter.search?.trim().toLowerCase()
   const codeOf = new Map(comps.map((c) => [c.id, c.code]))
   const links = commitments.links.filter((l) => l.competitionId !== filter.excludeCompetitionId)
   // Gerador de Processos: o valor do item consome a linha (rascunho também, para o saldo não enganar)
-  const paid = payments.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected' && p.id !== filter.excludeCompetitionId && (!p.competitionId || p.competitionId !== filter.excludeCompetitionId))
-  // GP de um QC gasta a verba que o QC já puxou da linha; só o que passa dela consome de novo
+  const paid = payments.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected' && p.id !== filter.excludeCompetitionId && (!p.competitionId || p.competitionId !== filter.excludeCompetitionId) && (!p.agreementId || p.agreementId !== filter.excludeCompetitionId))
+  const agreements = allAgreements.filter((a) => a.id !== filter.excludeCompetitionId)
+  // GP de um QC ou acordo gasta a verba que ele já puxou da linha; só o que passa dela consome de novo
   const covered = new Map<string, Decimal>()
   for (const l of links) covered.set(`${l.competitionId}|${l.lineKey}`, (covered.get(`${l.competitionId}|${l.lineKey}`) ?? Decimal.ZERO).plus(l.budgetValue))
+  for (const a of agreements) {
+    codeOf.set(a.id, agreementCode(a.number))
+    for (const i of a.items) covered.set(`${a.id}|${i.lineKey}`, Decimal.from(i.amount))
+  }
   return lines
     .filter((l) => !q || `${l.code} ${l.description} ${l.activityWbs} ${l.activityDescription} ${l.packageCode ?? ''}`.toLowerCase().includes(q))
     .map((l) => {
@@ -134,21 +141,30 @@ export async function listBudgetLinesUsage(
           budgetValue: c.budgetValue,
         }))
       const lineTotal = Decimal.from(l.total)
+      const inLine = (amount: Decimal) => ({
+        quantity: Decimal.from(l.unitCost).isPositive() ? amount.div(l.unitCost, 4).toDb() : '0',
+        share: lineTotal.isPositive() ? amount.div(lineTotal, 6).toFixed(6) : '0',
+        budgetValue: amount.toDb(),
+      })
+      for (const a of agreements) {
+        for (const i of a.items.filter((x) => x.lineKey === l.lineKey)) {
+          usage.push({ competitionId: a.id, competitionCode: agreementCode(a.number), category: 'agreement', ...inLine(Decimal.from(i.amount)) })
+        }
+      }
       for (const p of paid) {
         for (const i of p.items.filter((x) => x.lineKey === l.lineKey)) {
-          const key = `${p.competitionId}|${l.lineKey}`
+          const source = p.competitionId ?? p.agreementId
+          const key = `${source}|${l.lineKey}`
           const left = covered.get(key) ?? Decimal.ZERO
           const amount = Decimal.max(Decimal.ZERO, Decimal.from(i.amount).minus(left))
           if (covered.has(key)) covered.set(key, Decimal.max(Decimal.ZERO, left.minus(i.amount)))
-          // O GP do QC aparece na linha mesmo sem consumir de novo: a verba dele já está comprometida pelo QC
-          const fromQc = covered.has(key) ? { code: codeOf.get(p.competitionId!) ?? '—', amount: i.amount } : undefined
+          // Esse GP aparece na linha mesmo sem consumir de novo: a verba dele já está comprometida pelo QC ou acordo
+          const fromQc = covered.has(key) ? { code: codeOf.get(source!) ?? '—', amount: i.amount } : undefined
           usage.push({
             competitionId: p.id,
             competitionCode: paymentCode(p.number),
             category: 'payment' as const,
-            quantity: Decimal.from(l.unitCost).isPositive() ? amount.div(l.unitCost, 4).toDb() : '0',
-            share: lineTotal.isPositive() ? amount.div(lineTotal, 6).toFixed(6) : '0',
-            budgetValue: amount.toDb(),
+            ...inLine(amount),
             ...(fromQc && { fromQc }),
           })
         }

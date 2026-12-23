@@ -20,8 +20,17 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v94 |
-| dev | v94 |
+| produção | v95 |
+| dev | v95 |
+
+## v95 — produção (2026-12-23)
+
+- **Tela Acordos corporativos** (módulo Contratos). Mostra, por obra, os acordos vigentes do UAU com algum insumo no orçamento dela, menos os que excluem a obra. Migration 045, a rodar antes de publicar.
+  - Os acordos vêm da Consulta Geral nº 29 do UAU, "QC Unita - Acordos corporativos" (variável opcional `UAU_CONSULTA_ACORDOS_ID`). A rota da API só lê a Lista de Preço Referência, que está vazia na Unità.
+  - **Amarrar verba:** a verba informada fica reservada na linha do orçamento, com o selo AC-…. Passar do saldo da linha é permitido e sinalizado.
+  - **Gerar processo:** cria o GP com o fornecedor, os insumos e o preço do acordo. O valor abate da verba amarrada, sem contar duas vezes no orçamento, e só o que passar dela consome a linha de novo.
+  - Todo GP de acordo passa pela alçada, mesmo dentro do preço e da verba. Quem aprova vê o que passou do acordo.
+  - Acordo vencido não recebe verba nem gera GP, mas continua na tela com o saldo. Com o UAU fora do ar aparecem os já amarrados.
 
 ## v94 — produção (2026-12-22)
 

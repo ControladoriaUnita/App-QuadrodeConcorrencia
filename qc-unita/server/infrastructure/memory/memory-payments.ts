@@ -12,6 +12,7 @@ export function createMemoryPayments(db: MemoryDb, audit: AuditCtx): PaymentRepo
     id: r.id,
     competitionId: (r.competitionId as string) ?? null,
     competitionCode: r.competitionId ? ((db.get('competitions', r.competitionId as string)?.code as string) ?? null) : null,
+    agreementId: (r.agreementId as string) ?? null,
     workId: r.workId as string,
     number: r.number as number,
     kind: r.kind as PaymentRecord['kind'],

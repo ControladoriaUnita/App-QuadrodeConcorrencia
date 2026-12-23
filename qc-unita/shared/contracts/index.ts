@@ -297,9 +297,9 @@ export interface BudgetLineUsageDTO extends BudgetLineDTO {
   balanceShare: string
   /** Verba já puxada da linha */
   committedValue: string
-  /** competitionId/competitionCode = processo do Gerador de Processos quando category = 'payment' */
-  usage: { competitionId: string; competitionCode: string; category: CommitmentCategory | 'payment'; quantity: string; share: string; budgetValue: string
-    /** GP gerado por um QC: o valor dele na linha e o QC que já comprometeu a verba (budgetValue traz só o que passar dela) */
+  /** competitionId/competitionCode = processo do Gerador de Processos quando category = 'payment', acordo corporativo quando 'agreement' */
+  usage: { competitionId: string; competitionCode: string; category: CommitmentCategory | 'payment' | 'agreement'; quantity: string; share: string; budgetValue: string
+    /** GP gerado por um QC ou acordo: o valor dele na linha e quem já comprometeu a verba (budgetValue traz só o que passar dela) */
     fromQc?: { code: string; amount: string } }[]
 }
 
@@ -1851,6 +1851,8 @@ export interface PaymentDTO {
   code: string
   /** QC de material que gerou o processo */
   competition: { id: string; code: string } | null
+  /** Acordo corporativo que gerou o processo; used = já em outros GPs do acordo na linha */
+  agreement: { id: string; number: number; object: string; lines: { lineKey: string; unitPrice: string; amount: string; used: string }[] } | null
   kind: (typeof PAYMENT_KINDS)[number]
   status: PaymentStatus
   supplier: Pick<SupplierDTO, 'id' | 'legalName' | 'taxId' | 'erpId'> | null
@@ -1919,3 +1921,52 @@ export const savePaymentSchema = z.object({
     .max(60),
 }).refine((p) => !(p.controlStock && p.trackDelivery), { message: STOCK_OR_DELIVERY, path: ['trackDelivery'] })
 export type SavePaymentInput = z.infer<typeof savePaymentSchema>
+
+// ----------------------------------------------------------------------------- acordos corporativos
+/** Linha do orçamento com insumo do acordo: verba reservada (amount) e já em GPs (used), em R$ */
+export interface AgreementLineDTO {
+  lineKey: string
+  code: string
+  description: string
+  unit: string
+  activityWbs: string
+  activityDescription: string
+  packageCode: string | null
+  total: string
+  unitCost: string
+  unitPrice: string
+  agreementUnit: string
+  /** Saldo da linha sem contar este acordo */
+  free: string
+  amount: string
+  used: string
+  /** A linha amarrada não está mais no orçamento vigente */
+  missing: boolean
+}
+
+export interface AgreementDTO {
+  /** null = ainda sem verba amarrada na obra */
+  id: string | null
+  number: number
+  object: string
+  supplier: { id: string | null; name: string }
+  startsOn: string | null
+  endsOn: string | null
+  /** Por que não recebe verba nem gera GP (vencido, obra excluída…); null = vigente */
+  block: string | null
+  paymentDays: number | null
+  lines: AgreementLineDTO[]
+  payments: { id: string; code: string; status: PaymentStatus; total: string; erpNumber: number | null }[]
+}
+
+export interface AgreementListDTO {
+  items: AgreementDTO[]
+  /** UAU indisponível: aparecem só os acordos já amarrados */
+  warning: string | null
+  canManage: boolean
+}
+
+export const saveAgreementSchema = z.object({
+  items: z.array(z.object({ lineKey: z.string().trim().min(1).max(2500), amount: nonNegativeDecimal('Valor não pode ser negativo') })).max(2000),
+})
+export type SaveAgreementInput = z.infer<typeof saveAgreementSchema>

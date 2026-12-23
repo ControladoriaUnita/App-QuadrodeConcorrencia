@@ -17,6 +17,7 @@ import {
   type ErpPaymentPayload,
   type ErpServiceContract,
   type ERPProvider,
+  type ErpAgreement,
   type ErpCompany,
   type ErpMaterial,
   type ErpOperation,
@@ -32,6 +33,8 @@ export interface UauProviderOptions {
   retentionDiscountCode?: string
   /** Id da Consulta Geral do UAU que devolve a estrutura de cada contrato da obra; sem ele, mede sem estrutura */
   structureQueryId?: string
+  /** Id da Consulta Geral do UAU com os acordos corporativos (a API só lê a Lista de Preço Referência, vazia na Unità) */
+  agreementQueryId?: string
   /**
    * Códigos de pessoa por chamada (cod_pes). 500 ≈ 0,7 s na UAU; faixas de 1.000–2.000
    * (respostas de 2–4 MB) às vezes levam 15–45 s, então faixas menores saem bem mais rápidas.
@@ -83,6 +86,7 @@ export class UauERPProvider implements ERPProvider {
   private readonly login: string
   private readonly retentionDiscountCode: string
   private readonly structureQueryId: string | undefined
+  private readonly agreementQueryId: string | undefined
   private readonly rangeSize: number
   private readonly maxCode: number
   private readonly stopAfterEmptyCodes: number
@@ -94,6 +98,7 @@ export class UauERPProvider implements ERPProvider {
     this.login = config.login
     this.retentionDiscountCode = opts.retentionDiscountCode ?? '012'
     this.structureQueryId = opts.structureQueryId
+    this.agreementQueryId = opts.agreementQueryId
     this.rangeSize = opts.rangeSize ?? 500
     this.maxCode = opts.maxCode ?? 200_000
     this.stopAfterEmptyCodes = opts.stopAfterEmptyCodes ?? 4000
@@ -380,6 +385,35 @@ export class UauERPProvider implements ERPProvider {
     }
     for (const s of out.values()) s.entries.sort((a, b) => a.sequence.localeCompare(b.sequence, 'pt-BR', { numeric: true }))
     return out
+  }
+
+  /**
+   * Acordos corporativos pela Consulta Geral (uma linha por insumo, parâmetro Empresa): todos, inclusive
+   * vencidos, com as obras da empresa em que não valem. Guardados por 5 minutos: a leitura leva ~5 s.
+   */
+  listAgreements(company: string): Promise<ErpAgreement[]> {
+    if (!this.agreementQueryId || !/^\d+$/.test(company)) return Promise.reject(uauError('A obra não tem o código da empresa no UAU ou a consulta de acordos não está configurada.'))
+    return this.cachedList(`acordos:${company}`, async () => {
+      const res = await this.client.call(SAVED_QUERY_ROUTE, { Id: Number(this.agreementQueryId), Personalizado: 1, Parameters: ['Empresa', company] }, { timeoutMs: 30_000 })
+      if (!res.ok) throw uauError(`A UAU respondeu HTTP ${res.status} na Consulta Geral dos acordos corporativos (Id ${this.agreementQueryId}).${describe(res.data)}`)
+      const out = new Map<number, ErpAgreement>()
+      for (const r of extractRows(res.data)) {
+        const number = Number(r.Acordo)
+        const price = Decimal.from(Number(r.Preco) || 0)
+        if (!(number > 0) || !str(r.Insumo) || !price.isPositive()) continue
+        const a = out.get(number) ?? {
+          number, object: str(r.Objeto), supplierCode: str(r.Fornecedor),
+          startsOn: str(r.Inicio).slice(0, 10) || null, endsOn: str(r.Termino).slice(0, 10) || null,
+          active: Number(r.AtInat) === 0 && Number(r.Confirmado) === 1,
+          controlStock: Number(r.ControlaEstoque) === 1, trackDelivery: Number(r.AcompanhaEntrega) === 1,
+          paymentDays: Number(r.DiasPagamento) || null,
+          excludedWorks: str(r.ObrasExcluidas).split(',').map((w) => w.trim()).filter(Boolean), items: [],
+        }
+        a.items.push({ code: str(r.Insumo), unit: str(r.Unidade), unitPrice: price.toString() })
+        out.set(number, a)
+      }
+      return [...out.values()]
+    })
   }
 
   /**

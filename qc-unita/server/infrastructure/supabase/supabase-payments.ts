@@ -14,7 +14,7 @@ function must<T = any>(res: { data: unknown; error: { message: string } | null }
 }
 
 const COLS =
-  'id, work_id, number, kind, status, supplier_id, control_stock, track_delivery, delivery_on, notes, items, installments, approvals, total, erp_number, sent_at, submitted_at, cancel_reason, created_at, created_by, competition_id, competitions(code)'
+  'id, work_id, number, kind, status, supplier_id, control_stock, track_delivery, delivery_on, notes, items, installments, approvals, total, erp_number, sent_at, submitted_at, cancel_reason, created_at, created_by, competition_id, agreement_id, competitions(code)'
 
 interface Row {
   id: string
@@ -38,6 +38,7 @@ interface Row {
   created_at: string
   created_by: string | null
   competition_id: string | null
+  agreement_id: string | null
   competitions: { code: string } | null
 }
 
@@ -45,6 +46,7 @@ const toRecord = (r: Row): PaymentRecord => ({
   id: r.id,
   competitionId: r.competition_id,
   competitionCode: r.competitions?.code ?? null,
+  agreementId: r.agreement_id,
   workId: r.work_id,
   number: r.number,
   kind: r.kind,
@@ -90,6 +92,7 @@ export function createSupabasePayments(db: SupabaseClient): PaymentRepository {
             work_id: workId,
             number: 0,
             competition_id: d.competitionId ?? null,
+            agreement_id: d.agreementId ?? null,
             kind: d.kind,
             supplier_id: d.supplierId,
             control_stock: d.controlStock,

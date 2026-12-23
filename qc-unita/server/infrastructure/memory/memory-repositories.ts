@@ -35,6 +35,7 @@ import { formatTaxId } from '../../../shared/format'
 import { createMemoryOutOfScope } from './memory-out-of-scope'
 import { createMemoryContracts } from './memory-contracts'
 import { createMemoryMeasurements } from './memory-measurements'
+import { createMemoryAgreements } from './memory-agreements'
 import { createMemoryPayments } from './memory-payments'
 
 type R<T> = T & Row
@@ -241,6 +242,7 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
     quotes: createMemoryQuotes(db, audit),
     measurements: createMemoryMeasurements(db, audit),
     payments: createMemoryPayments(db, audit),
+    agreements: createMemoryAgreements(db, audit),
     devAction: createMemoryDevAction(db, audit),
 
     // ------------------------------------------------------------------ identidade
@@ -331,6 +333,9 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
       async getSupplier(id) {
         const s = db.get('suppliers', id)
         return s ? toSupplier(s) : null
+      },
+      async listSuppliersByErpId(erpIds) {
+        return db.find('suppliers', (s) => erpIds.includes(s.erpId as string)).map(toSupplier)
       },
       async ensureSupplierByTaxId(taxId, email) {
         const found = db.find('suppliers', (s) => s.taxId === taxId)[0]

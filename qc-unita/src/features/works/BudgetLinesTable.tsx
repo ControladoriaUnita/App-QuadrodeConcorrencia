@@ -14,7 +14,7 @@ import { EMPTY, formatBRL, formatPercent, formatQuantity } from '@/utils/format'
 import { usageLabel, usageTitle } from './usageText'
 
 const MAX_ROWS = 600
-const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info' } as const
+const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info', agreement: 'info' } as const
 const ONE = Decimal.from(1)
 
 /** Percentual ainda livre da linha (0..1). */

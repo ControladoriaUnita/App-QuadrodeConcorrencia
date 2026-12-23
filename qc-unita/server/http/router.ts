@@ -52,6 +52,7 @@ import {
   saveMeasurementSchema,
   sendMeasurementSchema,
   sendPaymentSchema,
+  saveAgreementSchema,
   savePaymentSchema,
   saveApprovalFlowSchema,
   saveDirectorSchema,
@@ -77,6 +78,7 @@ import * as catalog from '../application/use-cases/catalog'
 import * as contracts from '../application/use-cases/contracts'
 import * as inbox from '../application/use-cases/inbox'
 import * as measurements from '../application/use-cases/measurements'
+import * as agreements from '../application/use-cases/agreements'
 import * as paymentOrders from '../application/use-cases/payment-orders'
 import * as payments from '../application/use-cases/payments'
 import * as qcPayments from '../application/use-cases/qc-payments'
@@ -377,6 +379,12 @@ route('POST', '/measurements/:id/decide', async ({ repos, ctx, params, body }) =
 route('POST', '/measurements/:id/erp', async ({ repos, ctx, params, body }) =>
   measurements.sendMeasurementToErp(repos, getErpProvider(), ctx, parse(uuidParam, params.id), parse(sendMeasurementSchema, await body()).planningMonth))
 // Gerador de Processos
+const agreementNumber = (v: string | undefined) => parse(z.coerce.number().int().positive(), v)
+route('GET', '/works/:id/agreements', async ({ repos, ctx, params }) => agreements.listAgreements(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
+route('PUT', '/works/:id/agreements/:number', async ({ repos, ctx, params, body }) =>
+  agreements.saveAgreement(repos, getErpProvider(), ctx, parse(uuidParam, params.id), agreementNumber(params.number), parse(saveAgreementSchema, await body())))
+route('POST', '/works/:id/agreements/:number/payments', async ({ repos, ctx, params }) =>
+  agreements.createAgreementPayment(repos, getErpProvider(), ctx, parse(uuidParam, params.id), agreementNumber(params.number)), 201)
 route('GET', '/works/:id/payments', async ({ repos, ctx, params }) => payments.listPayments(repos, ctx, parse(uuidParam, params.id)))
 route('GET', '/works/:id/payments/erp', async ({ repos, ctx, params }) => paymentOrders.listPaymentOrders(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))
 route('GET', '/payments/:id/erp', async ({ repos, ctx, params }) => paymentOrders.getPaymentOrder(repos, getErpProvider(), ctx, parse(uuidParam, params.id)))

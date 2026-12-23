@@ -117,6 +117,23 @@ export interface ErpServiceContract {
   items: { item: number; code: string; description: string; unit: string; quantity: string; unitPrice: string }[]
 }
 
+/** Acordo corporativo do ERP: preços por insumo, valendo para todas as obras menos as excluídas */
+export interface ErpAgreement {
+  number: number
+  object: string
+  supplierCode: string
+  startsOn: string | null
+  endsOn: string | null
+  /** Ativo e confirmado */
+  active: boolean
+  controlStock: boolean
+  trackDelivery: boolean
+  paymentDays: number | null
+  /** Obras da empresa consultada em que o acordo não vale */
+  excludedWorks: string[]
+  items: { code: string; unit: string; unitPrice: string }[]
+}
+
 /** Estrutura copiada para o contrato no ERP (EstruturaContrato no UAU): nível = torre, item = pavimento */
 export interface ErpContractStructure {
   entries: { sequence: string; kind: 'level' | 'item'; itemCode: string; itemDescription: string }[]
@@ -214,6 +231,8 @@ export interface ERPProvider {
   /** Listas para o seletor de "Nova obra" (empresas e obras ativas), ordenadas */
   listCompanies(): Promise<ErpCompany[]>
   listWorkOptions(): Promise<ErpWorkOption[]>
+  /** Todos os acordos corporativos, com as obras excluídas da empresa; ausente = o provider não oferece */
+  listAgreements?(company: string): Promise<ErpAgreement[]>
   /** Gera o processo de pagamento (com os anexos); ausente = o provider não oferece */
   pushPayment?(payload: ErpPaymentPayload): Promise<{ erpNumber: number }>
   /** Situação dos processos no ERP (só leitura); processo que não existe mais fica de fora. withProcesses: também os demais processos da ordem */

@@ -49,7 +49,7 @@ const COL_SIZES = ['8.75rem', '5.75rem', 'minmax(12.5rem,1fr)', '4rem', '6.5rem'
 const SELECT_COL_SIZES = ['8.75rem', '5.75rem', 'minmax(12.5rem,1fr)', '4rem', '6.5rem', '6.75rem', '7.5rem', '6.5rem', '8rem', '12.25rem', '6.75rem', '6.5rem', '8.5rem']
 /** Recuo de cada nível da EAP na coluna Item */
 const indentOf = (level: number) => ({ paddingLeft: `${0.5 + level * 0.6}rem` })
-const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info' } as const
+const tone = { contracted: 'success', in_approval: 'warning', quoting: 'primary', payment: 'info', agreement: 'info' } as const
 /** Coluna das caixas de marcação, antes das demais (só com "Selecionar" ligado) */
 const MARK_COL = '2.25rem'
 /** Colunas do seletor fixas à direita (como "congelar painéis"): sempre visíveis ao rolar para o lado */

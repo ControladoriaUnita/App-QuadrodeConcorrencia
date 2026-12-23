@@ -39,6 +39,7 @@ import { createSupabaseContracts } from './supabase-contracts'
 import { createSupabaseQuotes } from './supabase-quotes'
 import { createSupabaseBackup } from './supabase-backup'
 import { createSupabaseMeasurements } from './supabase-measurements'
+import { createSupabaseAgreements } from './supabase-agreements'
 import { createSupabasePayments } from './supabase-payments'
 import { allPages, inParallel } from './pages'
 
@@ -303,6 +304,7 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
     quotes: createSupabaseQuotes(db),
     measurements: createSupabaseMeasurements(db),
     payments: createSupabasePayments(db),
+    agreements: createSupabaseAgreements(db),
     async devAction(entity, id, action, actorId, reason) {
       // Função SQL só para a service_role: as travas são suspensas dentro dela (036)
       return must(await service.rpc('qc_dev_action', { p_entity: entity, p_id: id, p_action: action, p_actor: actorId, p_reason: reason })) as string[]
@@ -419,6 +421,9 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
       },
       async getSupplier(id) {
         return must(await db.from('suppliers').select(SUPPLIER_COLS).eq('id', id).maybeSingle()) as unknown as SupplierDTO | null
+      },
+      async listSuppliersByErpId(erpIds) {
+        return erpIds.length ? (must(await db.from('suppliers').select(SUPPLIER_COLS).in('erp_id', erpIds)) as unknown as SupplierDTO[]) : []
       },
       async ensureSupplierByTaxId(taxId, email, actorId) {
         // Pelo serviço: quem convida tem competition.edit, não supplier.manage (o caso de uso já conferiu a permissão)

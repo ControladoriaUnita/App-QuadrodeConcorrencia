@@ -9,6 +9,7 @@ import { Ban, Check, CornerUpLeft, Pencil, Plus, Send, Trash2, Upload, X } from 
 import type { PaymentDTO } from '@shared/contracts'
 import { previousStep } from '@shared/domain/approval/approval-flow'
 import { Decimal } from '@shared/domain/decimal'
+import { agreementCode, agreementWarnings } from '@shared/domain/payment/agreement'
 import { INVOICE_KINDS, PAYMENT_KIND } from '@shared/domain/payment/payment'
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, KpiStrip, Skeleton, Textarea } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
@@ -39,7 +40,7 @@ export function PaymentsPage() {
 
   const items = list.data?.items ?? []
   const active = items.filter((p) => p.status !== 'cancelled' && p.status !== 'rejected')
-  const fromQc = active.filter((p) => p.competition)
+  const reserved = active.filter((p) => p.competition || p.agreement)
   const sum = (ps: PaymentDTO[]) => formatBRL(Decimal.sum(ps.map((p) => p.total)))
   const open = items.find((p) => p.id === openId) ?? null
   const saveError = ((editing === 'new' ? m.create.error : m.update.error) as ApiError | null) ?? null
@@ -62,7 +63,7 @@ export function PaymentsPage() {
       <KpiStrip
         className="mb-3"
         items={[
-          { label: 'Verba comprometida', value: sum(active), hint: fromQc.length ? `${sum(fromQc)} já reservados pelos QCs` : `${active.length} processo(s)` },
+          { label: 'Verba comprometida', value: sum(active), hint: reserved.length ? `${sum(reserved)} já reservados por QCs e acordos` : `${active.length} processo(s)` },
           { label: 'Em aprovação', value: sum(items.filter((p) => p.status === 'submitted')) },
           { label: 'Aprovados', value: sum(items.filter((p) => p.status === 'approved')) },
           { label: 'No UAU', value: sum(items.filter((p) => p.erpNumber !== null)) },
@@ -103,7 +104,7 @@ export function PaymentsPage() {
                     onKeyDown={(e) => e.key === 'Enter' && setOpenId(openId === p.id ? null : p.id)}
                     className={cn('cursor-pointer hover:bg-primary-soft/40', openId === p.id && 'bg-primary-soft/30')}
                   >
-                    <td className={cn(td, 'font-semibold')}>{p.code}{p.competition && <span className="ml-2 text-xs font-normal text-text-muted">{p.competition.code}</span>}</td>
+                    <td className={cn(td, 'font-semibold')}>{p.code}{(p.competition || p.agreement) && <span className="ml-2 text-xs font-normal text-text-muted">{p.competition?.code ?? agreementCode(p.agreement!.number)}</span>}</td>
                     <td className={td}>{PAYMENT_KIND[p.kind].label}</td>
                     <td className={td}>{p.supplier?.legalName ?? EMPTY}</td>
                     <td className={td}><Badge tone={PAYMENT_STATUS[p.status].tone}>{PAYMENT_STATUS[p.status].label}</Badge></td>
@@ -201,6 +202,12 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
           </p>
         )}
 
+        {p.agreement && (
+          <p className="text-sm text-text-muted">
+            Gerado pelo <Link className="font-medium text-primary hover:underline" to={workPath.agreements(workId)}>acordo corporativo nº {p.agreement.number}</Link> ({p.agreement.object}). Passa sempre pela alçada.
+          </p>
+        )}
+
         {p.erpNumber !== null && <PaymentOrderPanel paymentId={p.id} />}
 
         <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-3">
@@ -222,7 +229,9 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
           <tbody>
             {p.items.map((i) => (
               <tr key={`${i.qcKey ?? ''}|${i.lineKey}`}>
-                <td className={td}><span className="font-medium">{i.code}</span> {i.description}</td>
+                <td className={td}><span className="font-medium">{i.code}</span> {i.description}
+                  {p.agreement && agreementWarnings(i, p.agreement.lines.find((l) => l.lineKey === i.lineKey)).map((w) => <p key={w} className="text-xs font-medium text-warning">{w}</p>)}
+                </td>
                 <td className={td}>{i.packageCode ?? EMPTY}</td>
                 <td className={cn(td, 'text-right')}>{formatQuantity(i.quantity)} {i.unit}</td>
                 <td className={cn(td, 'text-right')}>{formatBRL(i.amount)}</td>

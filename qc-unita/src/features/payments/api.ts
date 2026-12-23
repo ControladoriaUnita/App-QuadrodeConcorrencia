@@ -34,7 +34,7 @@ export function useCreateQcPayment(competitionId: string) {
 export function usePaymentMutations(workId: string) {
   const qc = useQueryClient()
   // O processo consome a verba das linhas e entra na fila de aprovações
-  const onSuccess = () => Promise.all(['payments', 'budget-lines', 'competitions', 'competition'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
+  const onSuccess = () => Promise.all(['payments', 'agreements', 'budget-lines', 'competitions', 'competition'].map((k) => qc.invalidateQueries({ queryKey: [k] })))
   const post = (path: string, body?: unknown) => api(path, { method: 'POST', ...(body !== undefined && { body }) })
   return {
     create: useMutation({ mutationFn: (b: SavePaymentInput) => api<{ id: string; number: number }>(`/works/${workId}/payments`, { method: 'POST', body: b }), onSuccess }),

@@ -14,6 +14,7 @@ import { currentStep, decide } from '../../../shared/domain/approval/approval-fl
 import { planFromFlows } from '../../../shared/domain/approval/flows'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
+import { agreementUsed } from '../../../shared/domain/payment/agreement'
 import { INVOICE_SCOPE_CODE, PAYMENT_KIND, paymentCode, paymentIssues, paymentTotal } from '../../../shared/domain/payment/payment'
 import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { AppError, can, isGlobalAdmin, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
@@ -55,6 +56,13 @@ export async function toDtos(repos: Repositories, ctx: RequestContext, records: 
   const personName = new Map(people.map((p) => [p.id, p.fullName]))
   const suppliers = new Map<string, Awaited<ReturnType<Repositories['catalog']['getSupplier']>>>()
   for (const id of new Set(records.map((r) => r.supplierId).filter((x): x is string => !!x))) suppliers.set(id, await repos.catalog.getSupplier(id))
+  const agreements = new Map<string, PaymentDTO['agreement']>()
+  for (const p of records) {
+    const a = p.agreementId ? await repos.agreements.get(p.agreementId) : null
+    if (!a) continue
+    const used = agreementUsed(await repos.payments.list({ workId: p.workId }), a.id, p.id)
+    agreements.set(p.id, { id: a.id, number: a.number, object: a.object, lines: a.items.map((i) => ({ lineKey: i.lineKey, unitPrice: i.unitPrice, amount: i.amount, used: (used.get(i.lineKey) ?? Decimal.ZERO).toDb() })) })
+  }
   return records.map((p) => {
     const approvals: ApprovalDTO[] = p.approvals.map((a) => ({
       stepOrder: a.stepOrder,
@@ -75,6 +83,7 @@ export async function toDtos(repos: Repositories, ctx: RequestContext, records: 
       number: p.number,
       code: label(p),
       competition: p.competitionId ? { id: p.competitionId, code: p.competitionCode ?? '' } : null,
+      agreement: agreements.get(p.id) ?? null,
       kind: p.kind,
       status: p.status,
       supplier: supplier ? { id: supplier.id, legalName: supplier.legalName, taxId: supplier.taxId, erpId: supplier.erpId } : null,
@@ -145,11 +154,16 @@ export async function updatePayment(repos: Repositories, ctx: RequestContext, id
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
   if (p.status !== 'draft' && p.status !== 'rejected') throw new DomainError('PAYMENT_LOCKED', `O ${label(p)} já foi enviado e não muda mais.`)
   // Reprovado volta a rascunho ao ser corrigido; o plano é refeito no próximo envio
+  // GP de acordo: fornecedor do acordo e só linhas com verba amarrada a ele
+  const agreement = p.agreementId ? await repos.agreements.get(p.agreementId) : null
+  if (agreement && input.items.some((i) => !agreement.items.some((l) => l.lineKey === i.lineKey))) {
+    throw new AppError('PAYMENT_LINE', `Um dos itens não tem verba amarrada ao acordo corporativo nº ${agreement.number}.`, 422)
+  }
   // GP de QC: fornecedor e insumos são os aprovados no quadro
   const items = p.competitionId ? await qcPaymentItems(repos, p, input.items) : null
   const content = items
     ? { ...(await toContent(repos, p.workId, { ...input, supplierId: p.supplierId, items: [] })), items, total: paymentTotal(items).toDb() }
-    : await toContent(repos, p.workId, input)
+    : await toContent(repos, p.workId, p.agreementId ? { ...input, supplierId: p.supplierId } : input)
   await repos.payments.update(id, { ...content, status: 'draft', approvals: [] }, ctx.actor.id)
 }
 

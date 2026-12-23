@@ -3,13 +3,15 @@
  * itens (linhas do orçamento vigente, com o IP da linha, quantidade e valor) e parcelas (vencimento,
  * valor, nota fiscal e código de barras). Mostra o saldo de cada linha e avisa quando o valor passa
  * dele (deixa salvar). No GP gerado por um QC de material, fornecedor e insumos são os aprovados no
- * quadro, com o saldo dele no lugar do saldo da linha. Validação pelo mesmo schema da API.
+ * quadro, com o saldo dele no lugar do saldo da linha. No GP de um acordo corporativo, só as linhas
+ * com verba amarrada, ao preço do acordo. Validação pelo mesmo schema da API.
  */
 import { useMemo, useState } from 'react'
 import { ListTree, Plus, Trash2 } from 'lucide-react'
 import type { PaymentDTO, PaymentInstallmentDTO, SavePaymentInput } from '@shared/contracts'
 import { PAYMENT_KINDS, savePaymentSchema } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
+import { agreementCode, agreementWarnings } from '@shared/domain/payment/agreement'
 import { INVOICE_KINDS, INVOICE_SCOPES, PAYMENT_KIND, paymentCode } from '@shared/domain/payment/payment'
 import { amountsByKey } from '@shared/domain/payment/qc-purchase'
 import { Alert, Button, Combobox, DecimalInput, Dialog, Field, Input, Select, Textarea } from '@/components/ui'
@@ -42,6 +44,8 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const lines = useBudgetLines(workId, { excludeCompetitionId: payment?.id })
   const suppliers = useSuppliers()
   const fromQc = !!payment?.competition
+  const agreement = payment?.agreement ?? null
+  const terms = new Map(agreement?.lines.map((l) => [l.lineKey, l]))
   const balance = useQcPayments(payment?.competition?.id ?? '', payment?.id)
   const qcItems = balance.data?.suppliers.find((s) => s.id === payment?.supplier?.id)?.items ?? []
 
@@ -65,14 +69,14 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const lineOptions = useMemo(
     () =>
       (lines.data ?? [])
-        .filter((l) => !items.some((i) => i.lineKey === l.lineKey))
+        .filter((l) => !items.some((i) => i.lineKey === l.lineKey) && (!agreement || agreement.lines.some((a) => a.lineKey === l.lineKey)))
         .map((l) => ({
           value: l.lineKey,
           label: `${l.code} — ${l.description}`,
           hint: `${l.activityWbs} · ${l.packageCode ?? 'sem IP'} · saldo ${formatBRL(Decimal.from(l.total).minus(l.committedValue))}`,
           keywords: `${l.code} ${l.packageCode ?? ''} ${l.activityWbs} ${l.activityDescription}`,
         })),
-    [lines.data, items],
+    [lines.data, items, agreement],
   )
   const supplierOptions = useMemo(
     () => (suppliers.data ?? []).map((s) => ({ value: s.id, label: s.legalName, hint: s.erpId ? `UAU ${s.erpId}` : 'sem código no UAU', keywords: `${s.taxId} ${s.tradeName ?? ''}` })),
@@ -124,7 +128,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
       onClose={onClose}
       width="min(96vw, 64rem)"
       title={payment ? `Editar ${paymentCode(payment.number)}` : 'Novo processo de pagamento'}
-      description={fromQc ? `Itens aprovados no ${payment!.competition!.code}. Ajuste as quantidades para a entrega ou nota da vez; o que ficar de fora continua no saldo do QC.` : 'Cada item consome a verba de uma linha do orçamento da obra. Salve como rascunho e envie para aprovação quando estiver completo.'}
+      description={fromQc ? `Itens aprovados no ${payment!.competition!.code}. Ajuste as quantidades para a entrega ou nota da vez; o que ficar de fora continua no saldo do QC.` : agreement ? `Itens com verba amarrada ao ${agreementCode(agreement.number)}. Ajuste as quantidades para a compra da vez; o que ficar de fora continua no saldo do acordo.` : 'Cada item consome a verba de uma linha do orçamento da obra. Salve como rascunho e envie para aprovação quando estiver completo.'}
       footer={
         <>
           <Button variant="ghost" className="mr-auto" onClick={onClose}>Cancelar</Button>
@@ -161,7 +165,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
             label="Fornecedor"
             hint={supplier && !supplier.erpId ? 'Sem código no UAU: o processo pode ser aprovado, mas só vai ao UAU depois do cadastro lá.' : undefined}
           >
-            <Combobox disabled={fromQc} options={supplierOptions} value={supplierId || null} onChange={setSupplierId} loading={suppliers.isLoading} placeholder="Busque pelo nome ou CNPJ" />
+            <Combobox disabled={fromQc || !!agreement} options={supplierOptions} value={supplierId || null} onChange={setSupplierId} loading={suppliers.isLoading} placeholder="Busque pelo nome ou CNPJ" />
           </Field>
         </div>
 
@@ -216,19 +220,21 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
           )}
           {!fromQc && items.map((it, k) => {
             const l = byKey.get(it.lineKey)
+            const t = terms.get(it.lineKey)
             const free = l ? Decimal.from(l.total).minus(l.committedValue) : null
-            const over = free && it.amount && Decimal.from(it.amount).gt(free)
+            const over = !t && free && it.amount && Decimal.from(it.amount).gt(free)
             return (
               <div key={it.lineKey} className="grid items-end gap-2 rounded-control border border-border p-2 sm:grid-cols-[1fr_8rem_9rem_auto]">
                 <div className="text-sm">
                   <p className="font-medium">{l ? `${l.code} — ${l.description}` : payment?.items.find((x) => x.lineKey === it.lineKey)?.description ?? it.lineKey}</p>
                   <p className="text-xs text-text-muted">
-                    {l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · verba ${formatBRL(l.total)} · saldo ${formatBRL(free!)}` : 'Linha fora do orçamento vigente'}
+                    {t ? `${l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · ` : ''}acordo a ${formatBRL(t.unitPrice)} · saldo ${formatBRL(Decimal.from(t.amount).minus(t.used))}` : l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · verba ${formatBRL(l.total)} · saldo ${formatBRL(free!)}` : 'Linha fora do orçamento vigente'}
                   </p>
+                  {t && agreementWarnings({ quantity: it.quantity ?? '', amount: it.amount ?? '' }, t).map((w) => <p key={w} className="text-xs font-medium text-warning">{w}</p>)}
                   {over && <p className="text-xs font-medium text-error">Passa do saldo da linha em {formatBRL(Decimal.from(it.amount!).minus(free!))}.</p>}
                 </div>
                 <Field label="Quantidade">
-                  <DecimalInput value={it.quantity} fractionDigits={4} trimZeros onCommit={(v) => setItem(k, { quantity: v })} placeholder="0" aria-label="Quantidade" className="border-border bg-surface" />
+                  <DecimalInput value={it.quantity} fractionDigits={4} trimZeros onCommit={(v) => setItem(k, { quantity: v, ...(t && { amount: Decimal.from(v || '0').times(t.unitPrice).toFixed(2) }) })} placeholder="0" aria-label="Quantidade" className="border-border bg-surface" />
                 </Field>
                 <Field label="Valor (R$)">
                   <DecimalInput value={it.amount} onCommit={(v) => setItem(k, { amount: v })} placeholder="0,00" aria-label="Valor" className="border-border bg-surface" />
@@ -238,14 +244,14 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
             )
           })}
           {!fromQc && <div className="flex flex-wrap gap-2">
-            <Button icon={<ListTree className="size-4" />} disabled={!lines.data} onClick={() => setPicking(sharesOf(items))}>
+            {!agreement && <Button icon={<ListTree className="size-4" />} disabled={!lines.data} onClick={() => setPicking(sharesOf(items))}>
               Escolher no orçamento
-            </Button>
+            </Button>}
             <Combobox
               className="min-w-64 flex-1"
               options={lineOptions}
               value={null}
-              onChange={(lineKey) => setItems((list) => [...list, { lineKey, quantity: '1', amount: null }])}
+              onChange={(lineKey) => setItems((list) => [...list, { lineKey, quantity: agreement ? null : '1', amount: null }])}
               loading={lines.isLoading}
               placeholder="Ou busque a linha (código, IP ou EAP)"
               aria-label="Incluir linha do orçamento"
