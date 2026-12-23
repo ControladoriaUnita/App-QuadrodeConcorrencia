@@ -39,7 +39,7 @@ const SUPPLIERS: ErpSupplier[] = [
   { erpId: 'F-1008', legalName: 'Mineira Obras e Serviços Ltda', tradeName: 'Mineira Obras', taxId: '89012345000167', contactName: 'Tiago Rocha', phone: '(31) 4002-1008', email: 'obras@mineira.example', cndValidUntil: inDays(60), city: 'Belo Horizonte', state: 'MG', active: true },
 ]
 
-/** Acordos corporativos simulados: um vigente, um vencido e um em que a obra 2041 está excluída */
+/** Acordos corporativos simulados: um vigente, um vencido, um em que a obra 2041 está excluída e um sem insumo no orçamento */
 const agreement = (number: number, object: string, over: Partial<ErpAgreement> = {}): ErpAgreement => ({
   number, object, supplierCode: 'F-1002', startsOn: inDays(-60), endsOn: inDays(300), active: true, controlStock: true, trackDelivery: true, paymentDays: 28, excludedWorks: [],
   items: [{ code: 'IM00012', unit: 'kg', unitPrice: '0.7' }, { code: 'IM00013', unit: 'm³', unitPrice: '190' }],
@@ -49,6 +49,7 @@ const AGREEMENTS = [
   agreement(35, 'CIMENTO E AREIA'),
   agreement(36, 'AREIA - VENCIDO', { endsOn: inDays(-1) }),
   agreement(37, 'CIMENTO - OUTRA OBRA', { excludedWorks: ['UAU-OBRA-2041'] }),
+  agreement(38, 'ARGAMASSA PRONTA', { items: [{ code: 'IM99001', unit: 'sc', unitPrice: '25' }] }),
 ]
 
 /** Contratos de serviço da obra no UAU simulado (os mesmos em qualquer obra): o 501 tem estrutura, o 502 não */

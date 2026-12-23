@@ -1,15 +1,15 @@
 /**
- * Acordos corporativos da obra: lidos do UAU (Consulta Geral), amarrados às linhas do orçamento
- * vigente (a verba fica reservada na hora) e acompanhados por GPs, que abatem da reserva.
+ * Acordos corporativos da obra: lidos do UAU (Consulta Geral). Cada insumo do acordo é vinculado a
+ * quaisquer linhas do orçamento vigente (a verba fica reservada na hora) e acompanhado por GPs, que
+ * abatem da reserva.
  *
- * Aparece o acordo vigente com algum insumo no orçamento da obra; o que já tem verba amarrada continua
- * na tela depois de vencer. Leitura com payment.read; amarrar e gerar GP com payment.manage. O GP do
+ * Aparecem os acordos vigentes para a obra; o que já tem verba amarrada continua na tela depois de vencer. Leitura com payment.read; amarrar e gerar GP com payment.manage. O GP do
  * acordo passa sempre pela alçada (ver submitPayment).
  */
-import type { AgreementDTO, AgreementListDTO, SaveAgreementInput } from '../../../shared/contracts'
+import type { AgreementDTO, AgreementItemDTO, AgreementLineDTO, AgreementListDTO, SaveAgreementInput } from '../../../shared/contracts'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
-import { agreementBlock, agreementUsed } from '../../../shared/domain/payment/agreement'
+import { agreementBlock, agreementKey, agreementUsed } from '../../../shared/domain/payment/agreement'
 import { paymentCode, paymentTotal } from '../../../shared/domain/payment/payment'
 import type { ErpAgreement, ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { AppError, can, notFound, requirePermission, type RequestContext } from '../context'
@@ -50,46 +50,43 @@ export async function listAgreements(repos: Repositories, erp: ERPProvider, ctx:
   const suppliers = await repos.catalog.listSuppliersByErpId([...new Set([...live, ...saved].map((a) => a.supplierCode))])
   const supplierBy = new Map(suppliers.map((s) => [s.erpId!, s]))
   const codes = new Set(lines.map((l) => norm(l.code)))
+  const lineBy = new Map(lines.map((l) => [l.lineKey, l]))
+  const usable = live.filter((a) => savedBy.has(a.number) || !agreementBlock(a, work, today(ctx)))
+  const names = await repos.catalog.materialDescriptions([...new Set(usable.flatMap((a) => a.items.map((i) => i.code)))])
 
   const items = [...new Set([...byNumber.keys(), ...savedBy.keys()])].flatMap((number): AgreementDTO[] => {
     const a = byNumber.get(number)
     const s = savedBy.get(number)
     const own = s ? payments.filter((p) => p.agreementId === s.id) : []
     const block = a ? agreementBlock(a, work, today(ctx)) : 'error' in remote ? 'Não foi possível consultar o UAU' : 'Não encontrado no UAU'
-    if (!s?.items.length && !own.length && (block || !a!.items.some((i) => codes.has(norm(i.code))))) return []
+    if (!s?.items.length && !own.length && block) return []
 
-    const priceBy = new Map(a?.items.map((i) => [norm(i.code), i]))
-    const linked = new Map(s?.items.map((i) => [i.lineKey, i]))
     const used = s ? agreementUsed(payments, s.id) : new Map<string, Decimal>()
-    const mine = new Set([s?.id, ...own.map((p) => p.id)])
-    const rows: AgreementDTO['lines'] = lines
-      .filter((l) => priceBy.has(norm(l.code)) || linked.has(l.lineKey))
-      .map((l) => {
-        const price = priceBy.get(norm(l.code))
-        const link = linked.get(l.lineKey)
-        return {
-          lineKey: l.lineKey, code: l.code, description: l.description, unit: l.unit, activityWbs: l.activityWbs, activityDescription: l.activityDescription,
-          packageCode: l.packageCode, total: l.total, unitCost: l.unitCost,
-          unitPrice: price?.unitPrice ?? link!.unitPrice, agreementUnit: price?.unit ?? link!.agreementUnit,
-          free: Decimal.from(l.total).minus(Decimal.sum(l.usage.filter((u) => !mine.has(u.competitionId)).map((u) => u.budgetValue))).toDb(),
-          amount: link?.amount ?? '0', used: (used.get(l.lineKey) ?? Decimal.ZERO).toDb(), missing: false,
-        }
-      })
-    // Linha amarrada que saiu do orçamento vigente: segue à vista, para ser desfeita
-    const present = new Set(rows.map((r) => r.lineKey))
+    const itemBy = new Map<string, AgreementItemDTO>()
+    for (const i of a?.items ?? []) itemBy.set(norm(i.code), { code: i.code, description: names.get(i.code) ?? '', unit: i.unit, unitPrice: i.unitPrice, inBudget: codes.has(norm(i.code)) })
+    // Insumo que saiu do acordo (ou UAU fora do ar): o vínculo segue à vista
     for (const i of s?.items ?? []) {
-      if (present.has(i.lineKey)) continue
-      rows.push({
-        lineKey: i.lineKey, code: i.code, description: i.description, unit: i.unit, activityWbs: '', activityDescription: '', packageCode: null, total: '0', unitCost: '0',
-        unitPrice: i.unitPrice, agreementUnit: i.agreementUnit, free: '0', amount: i.amount, used: (used.get(i.lineKey) ?? Decimal.ZERO).toDb(), missing: true,
-      })
+      if (!itemBy.has(norm(i.agreementCode))) itemBy.set(norm(i.agreementCode), { code: i.agreementCode, description: i.agreementDescription, unit: i.agreementUnit, unitPrice: i.unitPrice, inBudget: codes.has(norm(i.agreementCode)) })
     }
+    const rows = (s?.items ?? []).map((i): AgreementLineDTO => {
+      const item = itemBy.get(norm(i.agreementCode))!
+      const key = agreementKey(i.agreementCode, i.lineKey)
+      // Linha que saiu do orçamento vigente: segue à vista, para ser desfeita
+      const l = lineBy.get(i.lineKey)
+      return {
+        key, lineKey: i.lineKey, agreementCode: i.agreementCode, agreementDescription: item.description || i.agreementDescription, agreementUnit: item.unit, unitPrice: item.unitPrice,
+        code: l?.code ?? i.code, description: l?.description ?? i.description, unit: l?.unit ?? i.unit,
+        activityWbs: l?.activityWbs ?? '', activityDescription: l?.activityDescription ?? '', packageCode: l?.packageCode ?? null, total: l?.total ?? '0', unitCost: l?.unitCost ?? '0',
+        amount: i.amount, used: (used.get(key) ?? Decimal.ZERO).toDb(), missing: !l,
+      }
+    })
     const supplierCode = a?.supplierCode ?? s!.supplierCode
     const supplier = supplierBy.get(supplierCode)
     return [{
       id: s?.id ?? null, number, object: a?.object ?? s!.object,
       supplier: { id: supplier?.id ?? null, name: supplier ? supplier.tradeName || supplier.legalName : `Fornecedor UAU nº ${supplierCode}` },
       startsOn: a?.startsOn ?? null, endsOn: a?.endsOn ?? null, block, paymentDays: a?.paymentDays ?? null,
+      items: [...itemBy.values()],
       lines: rows,
       payments: own.map((p) => ({ id: p.id, code: paymentCode(p.number), status: p.status, total: p.total, erpNumber: p.erpNumber })),
     }]
@@ -120,27 +117,33 @@ export async function saveAgreement(repos: Repositories, erp: ERPProvider, ctx: 
   const budgetId = (await repos.catalog.getWork(workId))?.currentBudgetId
   const lines = new Map((budgetId ? await repos.catalog.listBudgetLines(budgetId) : []).map((l) => [l.lineKey, l]))
   const priceBy = new Map(agreement.items.map((i) => [norm(i.code), i]))
-  const before = new Map(saved?.items.map((i) => [i.lineKey, i]))
-  const next = new Map(input.items.map((i) => [i.lineKey, Decimal.from(i.amount).round(2)]))
+  const before = new Map(saved?.items.map((i) => [agreementKey(i.agreementCode, i.lineKey), i]))
+  const next = new Map(input.items.map((i) => [agreementKey(i.agreementCode, i.lineKey), { ...i, amount: Decimal.from(i.amount).round(2) }]))
 
   const used = saved ? agreementUsed(await repos.payments.list({ workId }), saved.id) : new Map<string, Decimal>()
-  for (const [lineKey, i] of before) {
-    const amount = next.get(lineKey) ?? Decimal.ZERO
-    if (amount.lt(i.amount) && amount.lt(used.get(lineKey) ?? Decimal.ZERO)) {
-      throw new DomainError('AGREEMENT_IN_USE', `O insumo ${i.code} já tem ${used.get(lineKey)!.toFixed(2)} em GPs deste acordo: a verba não pode ficar abaixo disso.`)
+  for (const [key, i] of before) {
+    const amount = next.get(key)?.amount ?? Decimal.ZERO
+    if (amount.lt(i.amount) && amount.lt(used.get(key) ?? Decimal.ZERO)) {
+      throw new DomainError('AGREEMENT_IN_USE', `O insumo ${i.agreementCode} já tem ${used.get(key)!.toFixed(2)} em GPs deste acordo na linha ${i.code}: a verba não pode ficar abaixo disso.`)
     }
   }
+  const names = await repos.catalog.materialDescriptions([...new Set([...next.values()].flatMap((i) => priceBy.get(norm(i.agreementCode))?.code ?? []))])
   const items: WorkAgreementRecord['items'] = []
-  for (const [lineKey, amount] of next) {
+  for (const [key, { agreementCode, lineKey, amount }] of next) {
     if (!amount.isPositive()) continue
-    const old = before.get(lineKey)
+    const old = before.get(key)
     if (block && amount.gt(old?.amount ?? '0')) throw new DomainError('AGREEMENT_BLOCKED', `Este acordo não recebe mais verba: ${block.toLowerCase()}.`)
     const l = lines.get(lineKey)
-    const price = priceBy.get(norm(l?.code ?? old?.code ?? ''))
-    if (l && price) items.push({ lineKey, code: l.code, description: l.description, unit: l.unit, agreementUnit: price.unit, unitPrice: price.unitPrice, amount: amount.toDb() })
+    const price = priceBy.get(norm(agreementCode))
+    if (l && price) {
+      items.push({
+        agreementCode: price.code, agreementDescription: names.get(price.code) ?? old?.agreementDescription ?? '', agreementUnit: price.unit, unitPrice: price.unitPrice,
+        lineKey, code: l.code, description: l.description, unit: l.unit, amount: amount.toDb(),
+      })
+    }
     // Linha fora do orçamento ou insumo que saiu do acordo: só mantém ou reduz o que já estava
     else if (old && !amount.gt(old.amount)) items.push({ ...old, amount: amount.toDb() })
-    else throw new AppError('AGREEMENT_LINE', 'Uma das linhas não está no orçamento vigente ou o insumo dela não está no acordo.', 422)
+    else throw new AppError('AGREEMENT_LINE', 'Uma das linhas não está no orçamento vigente ou o insumo não está mais no acordo.', 422)
   }
   return { id: await save(repos, ctx, workId, agreement, items) }
 }
@@ -156,7 +159,7 @@ export async function createAgreementPayment(repos: Repositories, erp: ERPProvid
   if (!supplier) throw new AppError('AGREEMENT_SUPPLIER', `O fornecedor do acordo (UAU nº ${agreement.supplierCode}) não está no app: sincronize os fornecedores.`, 422)
 
   const priceBy = new Map(agreement.items.map((i) => [norm(i.code), i]))
-  const links = saved.items.map((i) => ({ ...i, unitPrice: priceBy.get(norm(i.code))?.unitPrice ?? i.unitPrice }))
+  const links = saved.items.map((i) => ({ ...i, unitPrice: priceBy.get(norm(i.agreementCode))?.unitPrice ?? i.unitPrice }))
   // Preço reajustado no UAU: o GP e a tela passam a conferir pelo atual
   if (links.some((l, k) => l.unitPrice !== saved.items[k]!.unitPrice)) await save(repos, ctx, workId, agreement, links)
 
@@ -165,9 +168,9 @@ export async function createAgreementPayment(repos: Repositories, erp: ERPProvid
   const used = agreementUsed(await repos.payments.list({ workId }), saved.id)
   const items = links.flatMap((i) => {
     const l = lines.get(i.lineKey)
-    const left = Decimal.from(i.amount).minus(used.get(i.lineKey) ?? Decimal.ZERO)
-    if (!l || !priceBy.has(norm(i.code)) || !left.isPositive()) return []
-    return [{ lineKey: i.lineKey, code: l.code, description: l.description, unit: l.unit, packageCode: l.packageCode, quantity: left.div(i.unitPrice, 4).toDb(), amount: left.toDb() }]
+    const left = Decimal.from(i.amount).minus(used.get(agreementKey(i.agreementCode, i.lineKey)) ?? Decimal.ZERO)
+    if (!l || !priceBy.has(norm(i.agreementCode)) || !left.isPositive()) return []
+    return [{ lineKey: i.lineKey, code: i.agreementCode, description: i.agreementDescription, unit: i.agreementUnit, packageCode: l.packageCode, quantity: left.div(i.unitPrice, 4).toDb(), amount: left.toDb() }]
   })
   if (!items.length) throw new DomainError('AGREEMENT_NO_BALANCE', 'Toda a verba amarrada a este acordo já está em processos.')
   const total = paymentTotal(items).toDb()

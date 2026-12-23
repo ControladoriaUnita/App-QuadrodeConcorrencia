@@ -14,7 +14,7 @@ import { currentStep, decide } from '../../../shared/domain/approval/approval-fl
 import { planFromFlows } from '../../../shared/domain/approval/flows'
 import { DomainError } from '../../../shared/domain/competition/revision'
 import { Decimal } from '../../../shared/domain/decimal'
-import { agreementUsed } from '../../../shared/domain/payment/agreement'
+import { agreementKey, agreementUsed } from '../../../shared/domain/payment/agreement'
 import { INVOICE_SCOPE_CODE, PAYMENT_KIND, paymentCode, paymentIssues, paymentTotal } from '../../../shared/domain/payment/payment'
 import type { ERPProvider } from '../../infrastructure/erp/erp-provider'
 import { AppError, can, isGlobalAdmin, notFound, requirePermission, roleIdsFor, type RequestContext } from '../context'
@@ -61,7 +61,10 @@ export async function toDtos(repos: Repositories, ctx: RequestContext, records: 
     const a = p.agreementId ? await repos.agreements.get(p.agreementId) : null
     if (!a) continue
     const used = agreementUsed(await repos.payments.list({ workId: p.workId }), a.id, p.id)
-    agreements.set(p.id, { id: a.id, number: a.number, object: a.object, lines: a.items.map((i) => ({ lineKey: i.lineKey, unitPrice: i.unitPrice, amount: i.amount, used: (used.get(i.lineKey) ?? Decimal.ZERO).toDb() })) })
+    agreements.set(p.id, { id: a.id, number: a.number, object: a.object, lines: a.items.map((i) => {
+      const key = agreementKey(i.agreementCode, i.lineKey)
+      return { key, agreementCode: i.agreementCode, agreementDescription: i.agreementDescription, agreementUnit: i.agreementUnit, code: i.code, description: i.description, unitPrice: i.unitPrice, amount: i.amount, used: (used.get(key) ?? Decimal.ZERO).toDb() }
+    }) })
   }
   return records.map((p) => {
     const approvals: ApprovalDTO[] = p.approvals.map((a) => ({
@@ -154,16 +157,19 @@ export async function updatePayment(repos: Repositories, ctx: RequestContext, id
   const p = await loadPayment(repos, ctx, id, 'payment.manage')
   if (p.status !== 'draft' && p.status !== 'rejected') throw new DomainError('PAYMENT_LOCKED', `O ${label(p)} já foi enviado e não muda mais.`)
   // Reprovado volta a rascunho ao ser corrigido; o plano é refeito no próximo envio
-  // GP de acordo: fornecedor do acordo e só linhas com verba amarrada a ele
+  // GP de acordo: fornecedor e insumos do acordo, pagos só pelas linhas com verba amarrada
   const agreement = p.agreementId ? await repos.agreements.get(p.agreementId) : null
-  if (agreement && input.items.some((i) => !agreement.items.some((l) => l.lineKey === i.lineKey))) {
-    throw new AppError('PAYMENT_LINE', `Um dos itens não tem verba amarrada ao acordo corporativo nº ${agreement.number}.`, 422)
-  }
+  const links = agreement && input.items.map((i) => {
+    const link = agreement.items.find((l) => agreementKey(l.agreementCode, l.lineKey) === i.lineKey)
+    if (!link) throw new AppError('PAYMENT_LINE', `Um dos itens não tem verba amarrada ao acordo corporativo nº ${agreement.number}.`, 422)
+    return link
+  })
   // GP de QC: fornecedor e insumos são os aprovados no quadro
   const items = p.competitionId ? await qcPaymentItems(repos, p, input.items) : null
-  const content = items
+  const content: PaymentContent = items
     ? { ...(await toContent(repos, p.workId, { ...input, supplierId: p.supplierId, items: [] })), items, total: paymentTotal(items).toDb() }
-    : await toContent(repos, p.workId, p.agreementId ? { ...input, supplierId: p.supplierId } : input)
+    : await toContent(repos, p.workId, links ? { ...input, supplierId: p.supplierId, items: input.items.map((i, k) => ({ ...i, lineKey: links[k]!.lineKey })) } : input)
+  if (links) content.items = content.items.map((i, k) => ({ ...i, code: links[k]!.agreementCode, description: links[k]!.agreementDescription, unit: links[k]!.agreementUnit }))
   await repos.payments.update(id, { ...content, status: 'draft', approvals: [] }, ctx.actor.id)
 }
 
@@ -236,11 +242,12 @@ export async function decidePayment(repos: Repositories, ctx: RequestContext, id
 }
 
 // ----------------------------------------------------------------------------- UAU
-/** GP de QC tem uma linha por linha do orçamento: o mesmo insumo no mesmo IP vai ao UAU como um item só */
-function erpItems(items: PaymentRecord['items']) {
+/** GP de QC ou acordo tem um item por linha do orçamento: o mesmo insumo no mesmo IP vai ao UAU como um item só */
+function erpItems({ items, agreementId }: PaymentRecord) {
   const out = new Map<string, { code: string; description: string; unit: string; quantity: string; amount: string; planningCode: string }>()
   for (const [k, i] of items.entries()) {
-    const key = i.qcKey ? `${i.qcKey}|${i.packageCode}` : String(k)
+    const source = i.qcKey ?? (agreementId && i.code)
+    const key = source ? `${source}|${i.packageCode}` : String(k)
     const e = out.get(key)
     if (e) Object.assign(e, { quantity: Decimal.from(e.quantity).plus(i.quantity).toDb(), amount: Decimal.from(e.amount).plus(i.amount).toDb() })
     else out.set(key, { code: i.code, description: i.description, unit: i.unit, quantity: i.quantity, amount: i.amount, planningCode: i.packageCode! })
@@ -276,7 +283,7 @@ export async function sendPaymentToErp(repos: Repositories, erp: ERPProvider, ct
     trackDelivery: p.trackDelivery,
     deliveryOn: (p.deliveryOn ?? deliveryOn)!,
     notes: p.notes ? `${label(p)} · ${p.notes}` : label(p),
-    items: erpItems(p.items),
+    items: erpItems(p),
     installments: p.installments.map((i) => ({
       dueOn: i.dueOn,
       amount: i.amount,

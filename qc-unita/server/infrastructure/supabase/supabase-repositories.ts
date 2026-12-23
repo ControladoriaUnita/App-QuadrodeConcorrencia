@@ -508,6 +508,10 @@ export function createSupabaseRepositories(db: SupabaseClient, service: Supabase
         const r = must(await db.from('materials').select('id').eq('code', code).maybeSingle()) as { id: string } | null
         return r?.id ?? null
       },
+      async materialDescriptions(codes) {
+        const pages = await Promise.all(chunk(codes, 200).map(async (part) => must(await db.from('materials').select('code, description').in('code', part)) as { code: string; description: string }[]))
+        return new Map(pages.flat().map((m) => [m.code, m.description]))
+      },
       async listMaterials(q) {
         let query = db.from('materials').select('code, description, unit, active', { count: 'exact' })
         query = q.type === 'ip' ? query.ilike('code', 'IP%') : q.type === 'im-is' ? query.or('code.ilike.IM%,code.ilike.IS%') : query.not('code', 'ilike', 'IP%')

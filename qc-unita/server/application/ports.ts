@@ -209,6 +209,8 @@ export interface CatalogRepository {
   getBudgetLines(ids: string[], workId: string): Promise<BudgetLineDTO[]>
   /** Insumo do cadastro pelo código (null se não existir) */
   findMaterialIdByCode(code: string): Promise<string | null>
+  /** Descrição dos insumos do cadastro, por código */
+  materialDescriptions(codes: string[]): Promise<Map<string, string>>
   /** Cadastro de insumos: IPs (código "IP…") ou os demais, com busca por código ou descrição */
   listMaterials(query: MaterialQuery): Promise<MaterialPageDTO>
   /**
@@ -597,7 +599,8 @@ export interface WorkAgreementRecord {
   number: number
   object: string
   supplierCode: string
-  items: { lineKey: string; code: string; description: string; unit: string; agreementUnit: string; unitPrice: string; amount: string }[]
+  /** agreement… = insumo do acordo; os demais são da linha do orçamento que o paga */
+  items: { agreementCode: string; agreementDescription: string; agreementUnit: string; unitPrice: string; lineKey: string; code: string; description: string; unit: string; amount: string }[]
 }
 
 export interface AgreementRepository {

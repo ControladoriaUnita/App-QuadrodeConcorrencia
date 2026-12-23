@@ -9,7 +9,7 @@ import { Ban, Check, CornerUpLeft, Pencil, Plus, Send, Trash2, Upload, X } from 
 import type { PaymentDTO } from '@shared/contracts'
 import { previousStep } from '@shared/domain/approval/approval-flow'
 import { Decimal } from '@shared/domain/decimal'
-import { agreementCode, agreementWarnings } from '@shared/domain/payment/agreement'
+import { agreementCode, agreementKey, agreementWarnings } from '@shared/domain/payment/agreement'
 import { INVOICE_KINDS, PAYMENT_KIND } from '@shared/domain/payment/payment'
 import { Alert, Badge, Button, Card, CardHeader, ConfirmDialog, EmptyState, Input, KpiStrip, Skeleton, Textarea } from '@/components/ui'
 import type { ApiError } from '@/lib/api'
@@ -227,16 +227,20 @@ function PaymentDetail({ workId, payment: p, onEdit, onClosed }: { workId: strin
             </tr>
           </thead>
           <tbody>
-            {p.items.map((i) => (
-              <tr key={`${i.qcKey ?? ''}|${i.lineKey}`}>
+            {p.items.map((i) => {
+              const link = p.agreement?.lines.find((l) => l.key === agreementKey(i.code, i.lineKey))
+              return (
+              <tr key={`${i.qcKey ?? i.code}|${i.lineKey}`}>
                 <td className={td}><span className="font-medium">{i.code}</span> {i.description}
-                  {p.agreement && agreementWarnings(i, p.agreement.lines.find((l) => l.lineKey === i.lineKey)).map((w) => <p key={w} className="text-xs font-medium text-warning">{w}</p>)}
+                  {link && link.code !== link.agreementCode && <p className="text-xs text-text-muted">Pago pela verba de {link.code} — {link.description}</p>}
+                  {p.agreement && agreementWarnings(i, link).map((w) => <p key={w} className="text-xs font-medium text-warning">{w}</p>)}
                 </td>
                 <td className={td}>{i.packageCode ?? EMPTY}</td>
                 <td className={cn(td, 'text-right')}>{formatQuantity(i.quantity)} {i.unit}</td>
                 <td className={cn(td, 'text-right')}>{formatBRL(i.amount)}</td>
               </tr>
-            ))}
+              )
+            })}
           </tbody>
         </table>
 

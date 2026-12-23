@@ -20,8 +20,16 @@ Três barreiras impedem que uma versão com teste quebrado chegue aos usuários:
 
 | Ambiente | Versão |
 |---|---|
-| produção | v95 |
-| dev | v95 |
+| produção | v96 |
+| dev | v96 |
+
+## v96 — produção (2026-12-23)
+
+- **Acordos corporativos: qualquer linha do orçamento paga um insumo do acordo**, na dinâmica dos insumos referência do QC. Sem migration; as verbas amarradas na v95 continuam valendo.
+  - Em "Amarrar verba", cada insumo do acordo recebe linhas de qualquer insumo ou IP, em % ou R$. Um insumo pode ter várias linhas, e uma linha pode pagar vários insumos. O selo "Outro insumo" marca os diferentes.
+  - "Vincular insumos iguais" liga de uma vez as linhas de mesmo código com saldo. A tela avisa quando a linha passa do saldo e quando o acordo está acima do orçado.
+  - O GP leva o código, a unidade e o preço do insumo do acordo, com o IP e a verba da linha vinculada; quem aprova vê "Pago pela verba de…". O mesmo insumo no mesmo IP vai ao UAU como um item só.
+  - Acordos vigentes sem insumo igual no orçamento aparecem ao marcar a caixa no topo da tela.
 
 ## v95 — produção (2026-12-23)
 

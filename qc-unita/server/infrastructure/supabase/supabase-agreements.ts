@@ -9,13 +9,17 @@ function must<T>(res: { data: unknown; error: { message: string } | null }): T {
   return res.data as T
 }
 
+/** Até a v95 a linha só podia ser do próprio insumo do acordo, que não era gravado à parte */
+const toRecord = (r: WorkAgreementRecord): WorkAgreementRecord => ({ ...r, items: r.items.map((i) => ({ ...i, agreementCode: i.agreementCode ?? i.code, agreementDescription: i.agreementDescription ?? i.description })) })
+
 export function createSupabaseAgreements(db: SupabaseClient): AgreementRepository {
   return {
     async list(workId) {
-      return must<WorkAgreementRecord[]>(await db.from('work_agreements').select(COLS).eq('work_id', workId).order('number'))
+      return must<WorkAgreementRecord[]>(await db.from('work_agreements').select(COLS).eq('work_id', workId).order('number')).map(toRecord)
     },
     async get(id) {
-      return must<WorkAgreementRecord | null>(await db.from('work_agreements').select(COLS).eq('id', id).maybeSingle())
+      const r = must<WorkAgreementRecord | null>(await db.from('work_agreements').select(COLS).eq('id', id).maybeSingle())
+      return r && toRecord(r)
     },
     async save(workId, d, actorId) {
       const row = { work_id: workId, number: d.number, object: d.object, supplier_code: d.supplierCode, items: d.items, updated_by: actorId }

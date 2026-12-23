@@ -4,7 +4,7 @@
 import type { BudgetImportInput, BudgetLineDTO, BudgetLineUsageDTO, BudgetStructureDTO, CreateWorkInput, PlanningCodeDTO, SetBudgetGroupNameInput, SetLinePlanningInput, WorkCompetitionDTO, WorkDTO, WorkListDTO, WorkMaterialDTO, WorkOverviewDTO } from '../../../shared/contracts'
 import { Decimal } from '../../../shared/domain/decimal'
 import { summarizeWork } from '../../../shared/domain/work/overview'
-import { agreementCode } from '../../../shared/domain/payment/agreement'
+import { agreementCode, agreementKey } from '../../../shared/domain/payment/agreement'
 import { paymentCode } from '../../../shared/domain/payment/payment'
 import { mappingResolver, nameGroups } from '../../../shared/domain/budget/mappings'
 import { AppError, can, notFound, requireDev, requirePermission, type RequestContext } from '../context'
@@ -125,7 +125,7 @@ export async function listBudgetLinesUsage(
   for (const l of links) covered.set(`${l.competitionId}|${l.lineKey}`, (covered.get(`${l.competitionId}|${l.lineKey}`) ?? Decimal.ZERO).plus(l.budgetValue))
   for (const a of agreements) {
     codeOf.set(a.id, agreementCode(a.number))
-    for (const i of a.items) covered.set(`${a.id}|${i.lineKey}`, Decimal.from(i.amount))
+    for (const i of a.items) covered.set(`${a.id}|${agreementKey(i.agreementCode, i.lineKey)}`, Decimal.from(i.amount))
   }
   return lines
     .filter((l) => !q || `${l.code} ${l.description} ${l.activityWbs} ${l.activityDescription} ${l.packageCode ?? ''}`.toLowerCase().includes(q))
@@ -154,7 +154,7 @@ export async function listBudgetLinesUsage(
       for (const p of paid) {
         for (const i of p.items.filter((x) => x.lineKey === l.lineKey)) {
           const source = p.competitionId ?? p.agreementId
-          const key = `${source}|${l.lineKey}`
+          const key = `${source}|${p.agreementId ? agreementKey(i.code, l.lineKey) : l.lineKey}`
           const left = covered.get(key) ?? Decimal.ZERO
           const amount = Decimal.max(Decimal.ZERO, Decimal.from(i.amount).minus(left))
           if (covered.has(key)) covered.set(key, Decimal.max(Decimal.ZERO, left.minus(i.amount)))

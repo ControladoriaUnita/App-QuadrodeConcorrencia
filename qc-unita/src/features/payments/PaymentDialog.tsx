@@ -11,7 +11,7 @@ import { ListTree, Plus, Trash2 } from 'lucide-react'
 import type { PaymentDTO, PaymentInstallmentDTO, SavePaymentInput } from '@shared/contracts'
 import { PAYMENT_KINDS, savePaymentSchema } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
-import { agreementCode, agreementWarnings } from '@shared/domain/payment/agreement'
+import { agreementCode, agreementKey, agreementWarnings } from '@shared/domain/payment/agreement'
 import { INVOICE_KINDS, INVOICE_SCOPES, PAYMENT_KIND, paymentCode } from '@shared/domain/payment/payment'
 import { amountsByKey } from '@shared/domain/payment/qc-purchase'
 import { Alert, Button, Combobox, DecimalInput, Dialog, Field, Input, Select, Textarea } from '@/components/ui'
@@ -45,7 +45,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const suppliers = useSuppliers()
   const fromQc = !!payment?.competition
   const agreement = payment?.agreement ?? null
-  const terms = new Map(agreement?.lines.map((l) => [l.lineKey, l]))
+  const terms = new Map(agreement?.lines.map((l) => [l.key, l]))
   const balance = useQcPayments(payment?.competition?.id ?? '', payment?.id)
   const qcItems = balance.data?.suppliers.find((s) => s.id === payment?.supplier?.id)?.items ?? []
 
@@ -58,7 +58,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
   const [items, setItems] = useState<ItemRow[]>(() =>
     fromQc
       ? [...amountsByKey(payment!.items)].map(([lineKey, a]) => ({ lineKey, quantity: a.quantity.toDb(), amount: a.amount.toDb() }))
-      : (payment?.items.map((i) => ({ lineKey: i.lineKey, quantity: i.quantity, amount: i.amount })) ?? []))
+      : (payment?.items.map((i) => ({ lineKey: agreement ? agreementKey(i.code, i.lineKey) : i.lineKey, quantity: i.quantity, amount: i.amount })) ?? []))
   const [installments, setInstallments] = useState<PaymentInstallmentDTO[]>(payment?.installments ?? [newInstallment()])
   const [touched, setTouched] = useState(false)
   /** Orçamento completo aberto para escolher os insumos: id da linha → % (0..1) */
@@ -67,9 +67,15 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
 
   const byKey = useMemo(() => new Map((lines.data ?? []).map((l) => [l.lineKey, l])), [lines.data])
   const lineOptions = useMemo(
-    () =>
-      (lines.data ?? [])
-        .filter((l) => !items.some((i) => i.lineKey === l.lineKey) && (!agreement || agreement.lines.some((a) => a.lineKey === l.lineKey)))
+    () => agreement
+      ? agreement.lines.filter((l) => !items.some((i) => i.lineKey === l.key)).map((l) => ({
+          value: l.key,
+          label: `${l.agreementCode} — ${l.agreementDescription}`,
+          hint: `pago por ${l.code} — ${l.description} · saldo ${formatBRL(Decimal.from(l.amount).minus(l.used))}`,
+          keywords: `${l.code} ${l.description}`,
+        }))
+      : (lines.data ?? [])
+        .filter((l) => !items.some((i) => i.lineKey === l.lineKey))
         .map((l) => ({
           value: l.lineKey,
           label: `${l.code} — ${l.description}`,
@@ -219,16 +225,17 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
             />
           )}
           {!fromQc && items.map((it, k) => {
-            const l = byKey.get(it.lineKey)
             const t = terms.get(it.lineKey)
+            // A chave do acordo é insumo|linha (agreementKey)
+            const l = byKey.get(agreement ? it.lineKey.slice(it.lineKey.indexOf('|') + 1) : it.lineKey)
             const free = l ? Decimal.from(l.total).minus(l.committedValue) : null
             const over = !t && free && it.amount && Decimal.from(it.amount).gt(free)
             return (
               <div key={it.lineKey} className="grid items-end gap-2 rounded-control border border-border p-2 sm:grid-cols-[1fr_8rem_9rem_auto]">
                 <div className="text-sm">
-                  <p className="font-medium">{l ? `${l.code} — ${l.description}` : payment?.items.find((x) => x.lineKey === it.lineKey)?.description ?? it.lineKey}</p>
+                  <p className="font-medium">{t ? `${t.agreementCode} — ${t.agreementDescription}` : l ? `${l.code} — ${l.description}` : payment?.items.find((x) => x.lineKey === it.lineKey)?.description ?? it.lineKey}</p>
                   <p className="text-xs text-text-muted">
-                    {t ? `${l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · ` : ''}acordo a ${formatBRL(t.unitPrice)} · saldo ${formatBRL(Decimal.from(t.amount).minus(t.used))}` : l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · verba ${formatBRL(l.total)} · saldo ${formatBRL(free!)}` : 'Linha fora do orçamento vigente'}
+                    {t ? `Pago por ${t.code} — ${t.description} · ${l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · ` : ''}acordo a ${formatBRL(t.unitPrice)} / ${t.agreementUnit} · saldo ${formatBRL(Decimal.from(t.amount).minus(t.used))}` : l ? `${l.activityWbs} · IP ${l.packageCode ?? EMPTY} · verba ${formatBRL(l.total)} · saldo ${formatBRL(free!)}` : 'Linha fora do orçamento vigente'}
                   </p>
                   {t && agreementWarnings({ quantity: it.quantity ?? '', amount: it.amount ?? '' }, t).map((w) => <p key={w} className="text-xs font-medium text-warning">{w}</p>)}
                   {over && <p className="text-xs font-medium text-error">Passa do saldo da linha em {formatBRL(Decimal.from(it.amount!).minus(free!))}.</p>}
@@ -253,7 +260,7 @@ export function PaymentDialog({ workId, payment, saving, error, onClose, onSave 
               value={null}
               onChange={(lineKey) => setItems((list) => [...list, { lineKey, quantity: agreement ? null : '1', amount: null }])}
               loading={lines.isLoading}
-              placeholder="Ou busque a linha (código, IP ou EAP)"
+              placeholder={agreement ? 'Incluir outro insumo amarrado ao acordo' : 'Ou busque a linha (código, IP ou EAP)'}
               aria-label="Incluir linha do orçamento"
             />
           </div>}

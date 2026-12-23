@@ -1,5 +1,5 @@
 /**
- * Acordos corporativos da obra: os acordos vigentes do UAU com insumo no orçamento, a verba amarrada
+ * Acordos corporativos da obra: os acordos vigentes do UAU, a verba do orçamento amarrada
  * a cada um (reservada nas linhas do orçamento, com o selo AC-…) e os GPs que a consomem.
  */
 import { useState } from 'react'
@@ -7,19 +7,20 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { Link2, Plus } from 'lucide-react'
 import type { AgreementDTO } from '@shared/contracts'
 import { Decimal } from '@shared/domain/decimal'
-import { Alert, Badge, Button, Card, CardHeader, DecimalInput, Dialog, EmptyState, KpiStrip, Skeleton } from '@/components/ui'
+import { Alert, Badge, Button, Card, CardHeader, EmptyState, KpiStrip, Skeleton } from '@/components/ui'
 import { usePaymentOrders } from '@/features/payments/api'
 import { DELIVERY_STATUS, PAYMENT_STATUS } from '@/features/payments/status'
 import { workPath } from '@/features/works/currentWork'
 import { useWorkModel, WorkHeader, WorkPageSkeleton } from '@/features/works/WorkHeader'
 import { cn } from '@/utils/cn'
-import { EMPTY, formatBRL, formatDate } from '@/utils/format'
+import { formatBRL, formatDate } from '@/utils/format'
 import { useAgreementMutations, useAgreements } from './api'
+import { LinkDialog } from './LinkDialog'
 
 const th = 'border-b border-border bg-ink-50 px-3 py-2 text-left text-xs font-semibold text-text-muted whitespace-nowrap'
 const td = 'border-b border-border px-3 py-2 align-top'
 const sum = (lines: AgreementDTO['lines'], k: 'amount' | 'used') => Decimal.sum(lines.map((l) => l[k]))
-const sameUnit = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase()
+const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase()
 
 export function AgreementsPage() {
   const { workId = '' } = useParams()
@@ -29,10 +30,13 @@ export function AgreementsPage() {
   const orders = usePaymentOrders(workId, !!list.data?.items.some((a) => a.payments.some((p) => p.erpNumber !== null)))
   const navigate = useNavigate()
   const [editing, setEditing] = useState<AgreementDTO | null>(null)
+  const [showAll, setShowAll] = useState(false)
 
   if (q.error) return <Alert tone="error" title="Não foi possível carregar a obra">{(q.error as Error).message}</Alert>
   if (!data || !ov) return <WorkPageSkeleton />
-  const items = list.data?.items ?? []
+  const every = list.data?.items ?? []
+  const outside = every.filter((a) => !a.lines.length && !a.payments.length && !a.items.some((i) => i.inBudget))
+  const items = showAll ? every : every.filter((a) => !outside.includes(a))
   const all = items.flatMap((a) => a.lines)
   const tied = sum(all, 'amount')
   const used = sum(all, 'used')
@@ -53,20 +57,26 @@ export function AgreementsPage() {
       {list.data?.warning && <Alert tone="warning" title="Não deu para consultar os acordos no UAU">{list.data.warning} Aparecem só os que já têm verba amarrada.</Alert>}
       {m.createPayment.error && <Alert tone="error" title={(m.createPayment.error as Error).message} />}
       {orders.error && <Alert tone="warning" title="Não deu para consultar a situação dos GPs no UAU">{(orders.error as Error).message}</Alert>}
+      {outside.length > 0 && (
+        <label className="mb-3 inline-flex items-center gap-2 text-sm text-ink-700">
+          <input type="checkbox" className="size-4 accent-primary" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+          Mostrar também {outside.length} acordo(s) vigente(s) sem insumo igual no orçamento
+        </label>
+      )}
       {list.isLoading ? (
         <Card><div className="grid gap-2 p-5" role="status" aria-label="Consultando os acordos no UAU">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-9" />)}</div></Card>
       ) : !items.length && !list.error ? (
-        <Card><EmptyState title="Nenhum acordo para esta obra" description="Aparecem aqui os acordos vigentes no UAU com algum insumo do orçamento da obra, menos os que excluem a obra." /></Card>
+        <Card><EmptyState title="Nenhum acordo para esta obra" description="Aparecem aqui os acordos vigentes no UAU com algum insumo do orçamento da obra. Os que excluem a obra ficam de fora." /></Card>
       ) : (
         <div className="grid gap-3">
           {items.map((a) => {
-            const lines = a.lines.filter((l) => Decimal.from(l.amount).isPositive() || Decimal.from(l.used).isPositive())
+            const { lines } = a
             const left = sum(lines, 'amount').minus(sum(lines, 'used'))
             return (
               <Card key={a.number} role="region" aria-label={`Acordo ${a.number}`}>
                 <CardHeader
                   title={`AC-${a.number} · ${a.object}`}
-                  description={`${a.supplier.name}${a.endsOn ? ` · válido até ${formatDate(a.endsOn)}` : ''} · ${new Set(a.lines.map((l) => l.code)).size} insumo(s) no orçamento`}
+                  description={`${a.supplier.name}${a.endsOn ? ` · válido até ${formatDate(a.endsOn)}` : ''} · ${a.items.length} insumo(s), ${a.items.filter((i) => i.inBudget).length} igual(is) no orçamento`}
                   actions={
                     <span className="flex flex-wrap items-center gap-1">
                       <Badge tone={a.block ? 'warning' : 'success'}>{a.block ?? 'Vigente'}</Badge>
@@ -98,8 +108,8 @@ export function AgreementsPage() {
                     <table className="tabular w-full border-separate border-spacing-0 text-sm" aria-label={`Verbas do acordo ${a.number}`}>
                       <thead>
                         <tr>
-                          <th className={th}>Insumo</th>
-                          <th className={th}>Linha do orçamento</th>
+                          <th className={th}>Insumo do acordo</th>
+                          <th className={th}>Pago pela linha do orçamento</th>
                           {['Preço do acordo', 'Verba amarrada', 'Em processos', 'Saldo'].map((h) => <th key={h} className={cn(th, 'text-right whitespace-nowrap')}>{h}</th>)}
                         </tr>
                       </thead>
@@ -107,9 +117,12 @@ export function AgreementsPage() {
                         {lines.map((l) => {
                           const rest = Decimal.from(l.amount).minus(l.used)
                           return (
-                            <tr key={l.lineKey}>
-                              <td className={td}><span className="font-medium">{l.code}</span> {l.description}</td>
-                              <td className={td}>{l.missing ? <span className="text-warning">Fora do orçamento vigente</span> : `${l.activityWbs} · ${l.packageCode ?? 'sem IP'}`}</td>
+                            <tr key={l.key}>
+                              <td className={td}><span className="font-medium">{l.agreementCode}</span> {l.agreementDescription}</td>
+                              <td className={td}>
+                                <span className="font-medium">{l.code}</span> {l.description} {!same(l.code, l.agreementCode) && <Badge tone="info">Outro insumo</Badge>}
+                                <p className={cn('text-xs', l.missing ? 'text-warning' : 'text-text-muted')}>{l.missing ? 'Fora do orçamento vigente' : `${l.activityWbs} · ${l.packageCode ?? 'sem IP'}`}</p>
+                              </td>
                               <td className={cn(td, 'text-right whitespace-nowrap')}>{formatBRL(l.unitPrice)} / {l.agreementUnit}</td>
                               <td className={cn(td, 'text-right whitespace-nowrap')}>{formatBRL(l.amount)}</td>
                               <td className={cn(td, 'text-right whitespace-nowrap')}>{formatBRL(l.used)}</td>
@@ -153,6 +166,7 @@ export function AgreementsPage() {
       )}
       {editing && (
         <LinkDialog
+          workId={workId}
           agreement={editing}
           saving={m.save.isPending}
           error={m.save.error as Error | null}
@@ -161,98 +175,5 @@ export function AgreementsPage() {
         />
       )}
     </div>
-  )
-}
-
-function LinkDialog({ agreement: a, saving, error, onClose, onSave }: {
-  agreement: AgreementDTO
-  saving: boolean
-  error: Error | null
-  onClose: () => void
-  onSave: (items: { lineKey: string; amount: string }[]) => Promise<unknown>
-}) {
-  const [amounts, setAmounts] = useState(() => new Map(a.lines.filter((l) => Decimal.from(l.amount).isPositive()).map((l) => [l.lineKey, l.amount])))
-  const set = (entries: [string, string | null][]) =>
-    setAmounts((old) => {
-      const next = new Map(old)
-      for (const [k, v] of entries) if (v && Decimal.from(v).isPositive()) next.set(k, v)
-      else next.delete(k)
-      return next
-    })
-  return (
-    <Dialog
-      open
-      onClose={onClose}
-      width="min(98vw, 80rem)"
-      title={`Amarrar verba ao AC-${a.number} · ${a.object}`}
-      description="A verba informada fica reservada na linha do orçamento para este acordo, e os processos (GP) abatem dela. Deixe em branco o que não será comprado pelo acordo."
-      footer={
-        <>
-          <Button variant="ghost" className="mr-auto" onClick={onClose}>Cancelar</Button>
-          <span className="self-center text-sm">Total <strong>{formatBRL(Decimal.sum(amounts.values()))}</strong></span>
-          <Button
-            variant="primary"
-            loading={saving}
-            onClick={async () => {
-              try {
-                await onSave([...amounts].map(([lineKey, amount]) => ({ lineKey, amount })))
-                onClose()
-              } catch {
-                /* a recusa da API aparece no topo do diálogo */
-              }
-            }}
-          >
-            Salvar verbas
-          </Button>
-        </>
-      }
-    >
-      <div className="grid gap-3">
-        {error && <Alert tone="error" title={error.message} />}
-        {a.block && <Alert tone="warning" title={a.block}>Só dá para reduzir a verba já amarrada.</Alert>}
-        {!a.block && (
-          <Button className="justify-self-start" disabled={!a.lines.some((l) => Decimal.from(l.free).isPositive())} onClick={() => set(a.lines.filter((l) => Decimal.from(l.free).isPositive()).map((l) => [l.lineKey, l.free]))}>
-            Usar todo o saldo livre
-          </Button>
-        )}
-        <div className="overflow-auto">
-          <table className="tabular w-full border-separate border-spacing-0 text-sm">
-            <thead>
-              <tr>
-                <th className={th}>Insumo</th>
-                <th className={th}>Linha do orçamento</th>
-                {['Orçado', 'Preço do acordo', 'Verba da linha', 'Saldo livre', 'Verba no acordo (R$)'].map((h) => <th key={h} className={cn(th, 'text-right whitespace-nowrap')}>{h}</th>)}
-              </tr>
-            </thead>
-            <tbody>
-              {a.lines.map((l) => {
-                const value = amounts.get(l.lineKey) ?? null
-                const over = !l.missing && value && Decimal.from(value).gt(l.free)
-                return (
-                  <tr key={l.lineKey}>
-                    <td className={td}>
-                      <span className="font-medium">{l.code}</span> {l.description}
-                      {!sameUnit(l.unit, l.agreementUnit) && <p className="text-xs font-medium text-warning">Unidade diferente: {l.unit} no orçamento, {l.agreementUnit} no acordo. Confira a quantidade no processo.</p>}
-                    </td>
-                    <td className={td}>
-                      {l.missing ? <span className="text-warning">Fora do orçamento vigente</span> : <>{l.activityWbs} · {l.packageCode ?? 'sem IP'}<p className="text-xs text-text-muted">{l.activityDescription}</p></>}
-                    </td>
-                    <td className={cn(td, 'text-right whitespace-nowrap')}>{l.missing ? EMPTY : formatBRL(l.unitCost)}</td>
-                    <td className={cn(td, 'text-right whitespace-nowrap', !l.missing && sameUnit(l.unit, l.agreementUnit) && Decimal.from(l.unitPrice).gt(l.unitCost) && 'font-medium text-warning')}>{formatBRL(l.unitPrice)}</td>
-                    <td className={cn(td, 'text-right whitespace-nowrap')}>{formatBRL(l.total)}</td>
-                    <td className={cn(td, 'text-right whitespace-nowrap')}>{formatBRL(l.free)}</td>
-                    <td className={cn(td, 'w-44')}>
-                      <DecimalInput value={value} onCommit={(v) => set([[l.lineKey, v]])} placeholder="0,00" aria-label={`Verba de ${l.code} ${l.activityWbs}`} className="border-border bg-surface" />
-                      {over && <p className="text-xs font-medium text-error">Passa do saldo em {formatBRL(Decimal.from(value).minus(l.free))}.</p>}
-                      {Decimal.from(l.used).isPositive() && <p className="text-xs text-text-muted">{formatBRL(l.used)} já em processos</p>}
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </Dialog>
   )
 }

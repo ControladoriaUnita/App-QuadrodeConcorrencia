@@ -1851,8 +1851,8 @@ export interface PaymentDTO {
   code: string
   /** QC de material que gerou o processo */
   competition: { id: string; code: string } | null
-  /** Acordo corporativo que gerou o processo; used = já em outros GPs do acordo na linha */
-  agreement: { id: string; number: number; object: string; lines: { lineKey: string; unitPrice: string; amount: string; used: string }[] } | null
+  /** Acordo corporativo que gerou o processo: cada insumo do acordo, a linha do orçamento que o paga e o já usado em outros GPs */
+  agreement: { id: string; number: number; object: string; lines: { key: string; agreementCode: string; agreementDescription: string; agreementUnit: string; code: string; description: string; unitPrice: string; amount: string; used: string }[] } | null
   kind: (typeof PAYMENT_KINDS)[number]
   status: PaymentStatus
   supplier: Pick<SupplierDTO, 'id' | 'legalName' | 'taxId' | 'erpId'> | null
@@ -1902,7 +1902,7 @@ export const savePaymentSchema = z.object({
   items: z
     .array(
       z.object({
-        /** Linha do orçamento; no GP de um QC, a chave do insumo do QC (código + descrição) */
+        /** Linha do orçamento; no GP de um QC, a chave do insumo do QC (código + descrição); no de um acordo, a do vínculo (agreementKey) */
         lineKey: z.string().trim().min(1).max(2500),
         quantity: nonNegativeDecimal('Quantidade não pode ser negativa'),
         amount: nonNegativeDecimal('Valor não pode ser negativo'),
@@ -1923,8 +1923,21 @@ export const savePaymentSchema = z.object({
 export type SavePaymentInput = z.infer<typeof savePaymentSchema>
 
 // ----------------------------------------------------------------------------- acordos corporativos
-/** Linha do orçamento com insumo do acordo: verba reservada (amount) e já em GPs (used), em R$ */
+/** Insumo do acordo; inBudget = o mesmo código está no orçamento da obra */
+export interface AgreementItemDTO {
+  code: string
+  description: string
+  unit: string
+  unitPrice: string
+  inBudget: boolean
+}
+
+/** Linha do orçamento (code, description…) que paga um insumo do acordo (agreement…): verba reservada (amount) e já em GPs (used), em R$ */
 export interface AgreementLineDTO {
+  /** agreementKey */
+  key: string
+  agreementCode: string
+  agreementDescription: string
   lineKey: string
   code: string
   description: string
@@ -1936,8 +1949,6 @@ export interface AgreementLineDTO {
   unitCost: string
   unitPrice: string
   agreementUnit: string
-  /** Saldo da linha sem contar este acordo */
-  free: string
   amount: string
   used: string
   /** A linha amarrada não está mais no orçamento vigente */
@@ -1955,6 +1966,8 @@ export interface AgreementDTO {
   /** Por que não recebe verba nem gera GP (vencido, obra excluída…); null = vigente */
   block: string | null
   paymentDays: number | null
+  items: AgreementItemDTO[]
+  /** Só as linhas com verba amarrada */
   lines: AgreementLineDTO[]
   payments: { id: string; code: string; status: PaymentStatus; total: string; erpNumber: number | null }[]
 }
@@ -1967,6 +1980,6 @@ export interface AgreementListDTO {
 }
 
 export const saveAgreementSchema = z.object({
-  items: z.array(z.object({ lineKey: z.string().trim().min(1).max(2500), amount: nonNegativeDecimal('Valor não pode ser negativo') })).max(2000),
+  items: z.array(z.object({ agreementCode: z.string().trim().min(1).max(60), lineKey: z.string().trim().min(1).max(2500), amount: nonNegativeDecimal('Valor não pode ser negativo') })).max(2000),
 })
 export type SaveAgreementInput = z.infer<typeof saveAgreementSchema>

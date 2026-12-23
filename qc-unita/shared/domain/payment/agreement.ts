@@ -6,6 +6,9 @@ import { Decimal } from '../decimal'
 
 export const agreementCode = (number: number) => `AC-${number}`
 
+/** Um insumo do acordo pode usar várias linhas do orçamento, e uma linha pode atender a vários insumos dele */
+export const agreementKey = (code: string, lineKey: string) => `${code.trim().toUpperCase()}|${lineKey}`
+
 export interface AgreementTerms {
   startsOn: string | null
   endsOn: string | null
@@ -25,12 +28,15 @@ export function agreementBlock(a: AgreementTerms, workCode: string, today: strin
 
 const ACTIVE = ['draft', 'submitted', 'approved']
 
-/** R$ já lançado em GPs do acordo, por linha do orçamento */
-export function agreementUsed(payments: { id: string; agreementId: string | null; status: string; items: { lineKey: string; amount: string }[] }[], agreementId: string, exceptId?: string) {
+/** R$ já lançado em GPs do acordo, por insumo do acordo e linha do orçamento (agreementKey) */
+export function agreementUsed(payments: { id: string; agreementId: string | null; status: string; items: { code: string; lineKey: string; amount: string }[] }[], agreementId: string, exceptId?: string) {
   const out = new Map<string, Decimal>()
   for (const p of payments) {
     if (p.agreementId !== agreementId || p.id === exceptId || !ACTIVE.includes(p.status)) continue
-    for (const i of p.items) out.set(i.lineKey, (out.get(i.lineKey) ?? Decimal.ZERO).plus(i.amount))
+    for (const i of p.items) {
+      const key = agreementKey(i.code, i.lineKey)
+      out.set(key, (out.get(key) ?? Decimal.ZERO).plus(i.amount))
+    }
   }
   return out
 }

@@ -431,6 +431,9 @@ export function createMemoryRepositories(db: MemoryDb, audit: AuditCtx): Reposit
       async findMaterialIdByCode(code) {
         return db.find('materials', (m) => m.code === code)[0]?.id ?? null
       },
+      async materialDescriptions(codes) {
+        return new Map(db.find('materials', (m) => codes.includes(m.code as string)).map((m) => [m.code as string, m.description as string]))
+      },
       async listMaterials(q) {
         const terms = (q.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
         const all = db
